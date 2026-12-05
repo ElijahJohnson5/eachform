@@ -37,6 +37,14 @@ import {
   startStack,
   stopStack,
 } from './studio-publish/stack.ts';
+import {
+  customization,
+  goHome,
+  openHistory,
+  openStudio as openStudioPage,
+  restore,
+  runsVersion,
+} from './studio-ui.ts';
 
 const JOB = JOBS.acmeCommercialHigh;
 const RELAY = '/api/eachform/studio';
@@ -106,26 +114,31 @@ async function installedArtifact(): Promise<unknown> {
 /** Opens Studio as tenant A's admin. */
 async function openStudio(): Promise<Page> {
   const { page } = await signIn(browser, USERS.acmeAdmin.email, stack().appUrl);
-  await page.goto('/studio');
-  await page.getByTestId(`feature-${FEATURE}`).waitFor();
+  await openStudioPage(page);
+  await customization(page, FEATURE).waitFor();
   return page;
 }
 
-/** Waits until Studio shows the newest publication of the feature in `state`. */
+/** Waits until Home shows the feature's newest request in `state`. */
 async function newestPublication(page: Page, state: string): Promise<void> {
-  await page
-    .getByTestId(`feature-${FEATURE}`)
-    .getByTestId('publication')
-    .first()
+  await goHome(page);
+  await customization(page, FEATURE)
+    .getByTestId('studio-status')
     .and(page.locator(`[data-state="${state}"]`))
     .waitFor({ timeout: 180_000 });
 }
 
-/** Previews `version` in Studio and requests it; returns the request's id from the provider. */
-async function previewAndRequest(page: Page, version: '1.1.0' | '2.0.0'): Promise<void> {
+/** Opens the preview of a version FieldOps offers (from the feature's History). */
+async function previewOffer(page: Page, version: '1.1.0' | '2.0.0'): Promise<void> {
+  await openHistory(page, FEATURE);
   await page.getByRole('button', { name: `Preview ${version}` }).click();
-  await page.getByRole('heading', { name: `Preview: ${FEATURE} ${version}` }).waitFor();
-  await page.getByRole('button', { name: `Request publication of ${version}` }).click();
+  await page.getByRole('heading', { name: `Equipment management ${version}` }).waitFor();
+}
+
+/** Previews `version` in Studio and publishes it (the provider reviews it). */
+async function previewAndRequest(page: Page, version: '1.1.0' | '2.0.0'): Promise<void> {
+  await previewOffer(page, version);
+  await page.getByRole('button', { name: `Publish version ${version}` }).click();
   await newestPublication(page, 'awaiting_approval');
 }
 
@@ -175,10 +188,12 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
     const audit = await actionAudit();
     const before = await generation();
     const page = await openStudio();
-    await page.getByRole('button', { name: 'Preview 1.1.0' }).click();
+    await previewOffer(page, '1.1.0');
     const preview = page.getByTestId('preview-page');
+    // It opens on the page the revision changes.
     await preview.getByText('Sample inverter', { exact: true }).waitFor();
     expect(await preview.getByText('Torque wrench').count()).toBe(0);
+    await page.getByRole('button', { name: 'Job equipment' }).click();
 
     // Allowed: the supervisor adds equipment, in the preview copy only.
     await preview.getByLabel('Name').fill('Preview drill');
@@ -253,7 +268,12 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
     await installBaseline(revision('1.0.0'), 'tenant-a');
     await page.reload();
     await newestPublication(page, 'stale');
-    await page.getByText('Review the revision again and request it again.').waitFor();
+    await openHistory(page, FEATURE);
+    await page
+      .getByTestId('publication')
+      .and(page.locator('[data-state="stale"]'))
+      .getByText('Something changed after you asked to publish. Publish again.')
+      .waitFor();
     await page.context().close();
   });
 
@@ -266,7 +286,7 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
     const approved = await approve(acmeRequest, revision('1.1.0').artifact, acmeBinding);
     expect({ code: approved.code, stderr: approved.stderr }).toMatchObject({ code: 0 });
     await newestPublication(page, 'active');
-    await page.getByText('Your organization runs revision 1.1.0.').waitFor();
+    await runsVersion(page, FEATURE, /^Version 1\.1\.0, from FieldOps/);
     await page.context().close();
 
     const { page: supervisor } = await signIn(browser, USERS.acmeSupervisor.email, stack().appUrl);
@@ -276,18 +296,20 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
       .getByRole('link', { name: 'Equipment to service' })
       .waitFor();
     await supervisor.goto(`/custom/job-equipment?jobId=${JOB.id}`);
-    await supervisor.getByText('TW-1042', { exact: true }).waitFor();
+    // The page can show the serial more than once (the list and the record): one is enough.
+    await supervisor.getByText('TW-1042', { exact: true }).first().waitFor();
     await supervisor.context().close();
   });
 
   it('restores 1.0.0 as a new deployment; the record stays readable and editable', async () => {
     const page = await openStudio();
-    await page.getByRole('button', { name: 'Restore 1.0.0' }).click();
+    const dialog = await restore(page, FEATURE, '1.0.0');
+    await dialog.waitFor({ state: 'hidden' });
     // A restore has no exception from the publish policy (Review everything here, ADR-0027).
     await newestPublication(page, 'awaiting_approval');
     await approveWaiting(eachform, APP_ENV, 'tenant-a');
     await newestPublication(page, 'active');
-    await page.getByText('Your organization runs revision 1.0.0.').waitFor();
+    await runsVersion(page, FEATURE, /^Version 1\.0\.0, from FieldOps/);
     await page.context().close();
     expect(await installedArtifact()).toBe(revision('1.0.0').artifact);
 
@@ -308,9 +330,9 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
 
   it('publishes 2.0.0, then refuses a rollback past its newer storage layout', async () => {
     const page = await openStudio();
-    await page.getByRole('button', { name: 'Preview 2.0.0' }).click();
+    await previewOffer(page, '2.0.0');
     await page.getByText(/Adds “location” to equipment records \(layout 2\)/).waitFor();
-    await page.getByRole('button', { name: 'Request publication of 2.0.0' }).click();
+    await page.getByRole('button', { name: 'Publish version 2.0.0' }).click();
     await newestPublication(page, 'awaiting_approval');
     const request = await latestRequest('tenant-a');
     const approved = await approve(
@@ -322,8 +344,8 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
     await newestPublication(page, 'active');
 
     const before = await generation();
-    await page.getByRole('button', { name: 'Restore 1.0.0' }).click();
-    const refusal = page.getByTestId('studio-problem');
+    const dialog = await restore(page, FEATURE, '1.0.0');
+    const refusal = dialog.getByTestId('studio-problem');
     await refusal.waitFor();
     expect(await refusal.textContent()).toBe(
       "Revision 1.0.0 cannot be restored: 'equipment' records may have been saved by revision 2.0.0 in a newer layout that revision 1.0.0 cannot keep. Your records are unchanged and the current revision keeps running.",

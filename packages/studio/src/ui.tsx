@@ -1,0 +1,201 @@
+'use client';
+
+// Small building blocks shared by Studio's screens: icons, the status pill, the technical-details
+// disclosure, the busy indicator and a modal dialog that keeps focus inside it.
+
+import { useEffect, useId, useRef } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
+
+import { useStudioConfig } from './config.tsx';
+import type { StudioStatus } from './status.ts';
+
+type IconName = 'close' | 'back' | 'send' | 'clock' | 'check' | 'alert' | 'plus' | 'spark';
+
+const PATHS: Readonly<Record<IconName, string>> = {
+  close: 'M6 6l12 12M18 6L6 18',
+  back: 'M15 5l-7 7 7 7',
+  send: 'M12 19V6M6 11l6-6 6 6',
+  clock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  alert:
+    'M12 8v5M12 16.5v.5M10.3 4.2L2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z',
+  plus: 'M12 5v14M5 12h14',
+  spark:
+    'M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M6.3 17.7l2.8-2.8M14.9 9.1l2.8-2.8',
+};
+
+/** A decorative stroke icon; the control next to it carries the accessible name. */
+export function Icon({ name }: { readonly name: IconName }): ReactNode {
+  return (
+    <svg
+      className="ef-icon"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+/** The status pill: the Console's word, colored by tone. */
+export function StatusPill({
+  status,
+  state,
+}: {
+  readonly status: StudioStatus;
+  /** The control plane's state behind it, for tests and support. */
+  readonly state?: string | undefined;
+}): ReactNode {
+  return (
+    <span
+      className={`ef-pill ef-pill--${status.tone}`}
+      data-testid="studio-status"
+      data-status={status.kind}
+      {...(state === undefined ? {} : { 'data-state': state })}
+    >
+      <span className="ef-pill__dot" aria-hidden="true" />
+      {status.label}
+    </span>
+  );
+}
+
+/** A working indicator: three dots that rest under reduced motion. */
+export function Busy({ label }: { readonly label: string }): ReactNode {
+  return (
+    <span className="ef-busy" role="status">
+      <span className="ef-busy__dots" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      {label}
+    </span>
+  );
+}
+
+export interface TechnicalRow {
+  readonly label: string;
+  readonly value: string | number | null | undefined;
+}
+
+/**
+ * Digests, generations, bindings and lineage, for provider staff: rendered only when the host
+ * passes `showTechnicalDetails`, and folded away even then.
+ */
+export function TechnicalDetails({ rows }: { readonly rows: readonly TechnicalRow[] }): ReactNode {
+  const { showTechnicalDetails } = useStudioConfig();
+  const shown = rows.filter((row) => row.value !== null && row.value !== undefined);
+  if (!showTechnicalDetails || shown.length === 0) return null;
+  return (
+    <details className="ef-technical" data-testid="technical-details">
+      <summary>Technical details</summary>
+      <dl>
+        {shown.map((row) => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd>
+              <code>{String(row.value)}</code>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), summary';
+
+/** The elements Tab can reach inside `root`, in order. */
+export function focusableIn(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (element) => !element.closest('[hidden], [inert]'),
+  );
+}
+
+/** Keeps Tab and Shift+Tab inside `root`. Returns whether it moved focus. */
+export function trapTab(event: KeyboardEvent<HTMLElement>, root: HTMLElement): boolean {
+  if (event.key !== 'Tab') return false;
+  const items = focusableIn(root);
+  const first = items[0];
+  const last = items.at(-1);
+  if (!first || !last) {
+    event.preventDefault();
+    return true;
+  }
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !root.contains(active))) {
+    event.preventDefault();
+    last.focus();
+    return true;
+  }
+  if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+    return true;
+  }
+  return false;
+}
+
+/**
+ * A modal dialog inside Studio: focus moves in when it opens and back when it closes, Tab stays
+ * inside, Escape closes it (and only it, not the drawer around it).
+ */
+export function Dialog({
+  title,
+  onClose,
+  children,
+  footer,
+  testId,
+}: {
+  readonly title: string;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+  readonly footer?: ReactNode;
+  readonly testId?: string;
+}): ReactNode {
+  const titleId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panel.current?.focus();
+    return () => previous?.focus();
+  }, []);
+  return (
+    <div className="ef-dialog" role="presentation">
+      <div className="ef-dialog__scrim" aria-hidden="true" onClick={onClose} />
+      <div
+        ref={panel}
+        className="ef-dialog__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        data-testid={testId}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+            return;
+          }
+          if (panel.current) trapTab(event, panel.current);
+        }}
+      >
+        <div className="ef-dialog__head">
+          <h3 id={titleId} className="ef-dialog__title">
+            {title}
+          </h3>
+          <button type="button" className="ef-icon-button" aria-label="Close" onClick={onClose}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="ef-dialog__body">{children}</div>
+        {footer ? <div className="ef-dialog__foot">{footer}</div> : null}
+      </div>
+    </div>
+  );
+}

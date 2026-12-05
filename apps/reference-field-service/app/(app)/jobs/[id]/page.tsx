@@ -1,4 +1,5 @@
 import { EachformSlot } from '@eachform/react';
+import { StudioLauncher } from '@eachform/studio';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -49,7 +50,15 @@ export default async function JobPage({ params }: JobPageProps) {
             </span>
           </p>
         </div>
-        {job.status !== 'completed' && <CompleteJobForm jobId={job.id} />}
+        <div className="flex flex-wrap items-start gap-3">
+          {/* Renders only where the Studio drawer is mounted (admins). */}
+          <StudioLauncher
+            surface="job.details.sidebar"
+            context={{ jobId: job.id }}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          />
+          {job.status !== 'completed' && <CompleteJobForm jobId={job.id} />}
+        </div>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-3">

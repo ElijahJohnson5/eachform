@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { Agent } from 'node:https';
 
 import { CSRF_HEADER, CSRF_HEADER_VALUE, STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
@@ -6,6 +6,8 @@ import type { TrustedContext } from './context.ts';
 import { httpsRequest } from './https-request.ts';
 import { isJsonObject, type JsonObject } from './json-data.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
+import { resolvedAuthor, studioInstanceFor } from './studio-author.ts';
+import type { StudioAuthor } from './studio-author.ts';
 import { handleAuthoring } from './studio-authoring-relay.ts';
 import type { StudioSession } from './studio-authoring-relay.ts';
 import { authoringOperation } from './studio-authoring.ts';
@@ -19,6 +21,8 @@ import {
 import { secureTlsOptions, type SecureTlsInput } from './tls.ts';
 
 export { STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
+export { studioInstanceFor } from './studio-author.ts';
+export type { StudioAuthor } from './studio-author.ts';
 export type { StudioRefusal } from './studio-publishing.ts';
 export type {
   AuthoringConversation,
@@ -59,6 +63,19 @@ export interface StudioCapabilities {
   readonly contractDigest: string | null;
 }
 
+/**
+ * What the relay's `capabilities` operation answers: the control plane's capabilities, plus what
+ * only the host knows. `instance` binds the browser to this tenant and actor (send it back in
+ * `STUDIO_INSTANCE_HEADER`); `canPublish` sets the Publish button (the relay re-checks it on every
+ * publish and restore); `authoring` says whether conversational drafts are on and for which
+ * features (`null` features: any installed feature, the engine refuses one it cannot refine).
+ */
+export interface StudioBootstrap extends StudioCapabilities {
+  readonly instance: string;
+  readonly canPublish: boolean;
+  readonly authoring: { readonly features: readonly string[] | null } | null;
+}
+
 export interface StudioDraft {
   readonly featureId: string;
   readonly draftId: string;
@@ -74,13 +91,22 @@ export interface StudioOptions {
     readonly brokerToken: string;
     readonly tls?: SecureTlsInput;
   };
-  /** Resolve a currently authorized administrator from the host's verified browser session. */
-  readonly resolveAuthor: (request: Request) => Promise<TrustedContext | null>;
+  /**
+   * Resolve a currently authorized administrator from the host's verified browser session: their
+   * trusted context, or `{ context, canPublish }` to say whether they may also publish and restore
+   * (default: yes). `null` refuses Studio.
+   */
+  readonly resolveAuthor: (request: Request) => Promise<TrustedContext | StudioAuthor | null>;
   /**
    * Conversational draft authoring (ADR-0023): the host's engine. Without it the authoring
    * operations are not found.
    */
   readonly authoring?: StudioAuthoring;
+  /**
+   * The features the engine can refine (its plans' feature ids), so Studio offers only those.
+   * Without it Studio offers every installed feature and shows the engine's refusal for others.
+   */
+  readonly authoringFeatures?: readonly string[];
 }
 
 export interface StudioHandlers {
@@ -93,19 +119,6 @@ function studioResponse(status: number, body: unknown): Response {
     status,
     headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
   });
-}
-
-/**
- * The opaque id of a Studio page rendered for this tenant and actor. Render it into the page and
- * send it back in `STUDIO_INSTANCE_HEADER`: when the host session has since moved to another
- * tenant or actor (a switch or sign-in in another tab), the relay answers 409
- * `studio_context_changed` instead of acting for the new one. It grants nothing: tenant and actor
- * always come from `resolveAuthor`.
- */
-export function studioInstanceFor(context: TrustedContext): string {
-  return createHash('sha256')
-    .update(JSON.stringify(['eachform-studio-instance-v1', context.tenantId, context.actor.id]))
-    .digest('base64url');
 }
 
 type Operation = {
@@ -262,9 +275,14 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
    * response that refuses it (not an administrator, a page rendered for another tenant or actor,
    * the tenant not enabled).
    */
-  async function open(request: Request): Promise<StudioSession | Response> {
-    const context = await options.resolveAuthor(request);
+  async function open(
+    request: Request,
+    requirePublisher = false,
+  ): Promise<StudioSession | Response> {
+    const author = resolvedAuthor(await options.resolveAuthor(request));
+    const context = author?.context;
     if (
+      !author ||
       !context ||
       !context.actor.roles.includes('admin') ||
       !OPAQUE_ID.test(context.tenantId) ||
@@ -277,6 +295,10 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
     const instance = request.headers.get(STUDIO_INSTANCE_HEADER);
     if (instance !== null && instance !== studioInstanceFor(context)) {
       return studioResponse(409, { code: 'studio_context_changed' });
+    }
+    // Publishing and restoring re-check the host's eligibility now, whatever the page showed.
+    if (requirePublisher && !author.canPublish) {
+      return studioResponse(403, { code: 'studio_publisher_required' });
     }
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
     const exchange = await send('POST', 'sessions', brokerToken, signal, {
@@ -295,8 +317,12 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
     if (typeof token !== 'string' || !BEARER.test(token)) {
       return studioResponse(503, { code: 'studio_unavailable' });
     }
-    return { context, token, signal };
+    return { context, canPublish: author.canPublish, token, signal };
   }
+
+  const authoringOn = options.authoring
+    ? { features: options.authoringFeatures ? [...options.authoringFeatures] : null }
+    : null;
 
   return {
     async handle(request, segments): Promise<Response> {
@@ -325,7 +351,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
       }
 
       try {
-        const session = await open(request);
+        const session = await open(request, target.publishing?.publishes === true);
         if (session instanceof Response) return session;
         const { context, token, signal } = session;
 
@@ -347,10 +373,19 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
             : studioResponse(503, { code: 'studio_unavailable' });
         }
         const body = await responseObject(result);
-        const data =
-          body &&
-          (target.path === 'capabilities' ? readCapabilities(body, context) : readDraft(body));
-        if (!data || ('draftId' in data && segments[1] && data.draftId !== segments[1])) {
+        if (target.path === 'capabilities') {
+          const found = body && readCapabilities(body, context);
+          if (!found) return studioResponse(503, { code: 'studio_unavailable' });
+          const bootstrap: StudioBootstrap = {
+            ...found,
+            instance: studioInstanceFor(context),
+            canPublish: session.canPublish,
+            authoring: authoringOn,
+          };
+          return studioResponse(200, bootstrap);
+        }
+        const data = body && readDraft(body);
+        if (!data || (segments[1] && data.draftId !== segments[1])) {
           return studioResponse(503, { code: 'studio_unavailable' });
         }
         return studioResponse(result.status === 201 ? 201 : 200, data);

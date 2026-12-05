@@ -176,12 +176,14 @@ describe('fields render through the default adapters', () => {
       ],
     };
     renderSlot(harness([panelWith(root, { lines, status: 'open' })]));
-    const [full, empty] = await screen.findAllByRole('list');
+    const [full, ...others] = await screen.findAllByRole('list');
     const items = within(full ?? document.body).getAllByRole('listitem');
     expect(items).toHaveLength(100);
     expect(textOf(items[0])).toContain('Line 0');
     expect(textOf(items[99])).toContain('Line 99Large');
-    expect(within(empty ?? document.body).queryAllByRole('listitem')).toHaveLength(0);
+    // A non-array renders as an empty list: no items, and the default says so.
+    expect(others).toHaveLength(0);
+    expect(screen.getByText('Nothing to show yet.')).toBeDefined();
     expect(screen.queryByText('Line 100')).toBeNull();
   });
 

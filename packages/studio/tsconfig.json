@@ -1,0 +1,5 @@
+{
+  // Solution: the browser library (DOM globals only) and its tests, which also get Node types.
+  "files": [],
+  "references": [{ "path": "./tsconfig.lib.json" }, { "path": "./tsconfig.test.json" }]
+}

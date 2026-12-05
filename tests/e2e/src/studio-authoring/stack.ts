@@ -245,6 +245,7 @@ export interface Published {
   readonly feature: string;
   readonly planManifest: string;
   readonly artifact: string;
+  readonly buildId: string;
 }
 
 /**
@@ -299,7 +300,25 @@ export async function publishPlan(
     '--trust-root',
     TRUST_ROOT,
   );
-  return { feature, planManifest, artifact };
+  return { feature, planManifest, artifact, buildId: String(build['id']) };
+}
+
+/**
+ * Offers a published feature to Studio tenants with its committed preview fixtures, so Studio's
+ * Home lists it (the features Studio shows are the ones the provider offers).
+ */
+export async function offer(published: Published): Promise<void> {
+  await eachform(
+    'engineer',
+    'studio',
+    'offer',
+    published.buildId,
+    ...APP_ENV,
+    '--digest',
+    published.artifact,
+    '--fixtures',
+    `${FIELDOPS}/previews/${published.feature}.preview.json`,
+  );
 }
 
 /** Installs a published feature for `tenant` with grants and record operations. */

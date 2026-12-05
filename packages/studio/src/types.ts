@@ -1,0 +1,209 @@
+// What the host's Studio relay answers, narrowed for rendering. The relay checked every answer
+// against the request and the host's own tenant before forwarding it (`@eachform/server/studio`);
+// the readers in `read.ts` only check the members Studio reads.
+
+import type { JsonObject, JsonValue } from '@eachform/react';
+import type { PreviewPageSpec, PreviewRecord, PreviewSample } from '@eachform/react/preview';
+
+import type { Review, ReviewChange } from './review-text.ts';
+
+/** The relay's `capabilities` answer: who Studio acts for and what the host allows. */
+export interface Bootstrap {
+  readonly tenantId: string;
+  readonly actorId: string;
+  /** Technical details only. */
+  readonly appId: string;
+  readonly environmentId: string;
+  readonly contractDigest: string | null;
+  /** The relay binding for this tenant and actor (absent from an older relay). */
+  readonly instance?: string;
+  /** Whether this person may publish and restore (the relay re-checks it). */
+  readonly canPublish: boolean;
+  /** Conversational drafts: off (`null`), or on for these features (`null`: any installed). */
+  readonly authoring: { readonly features: readonly string[] | null } | null;
+}
+
+/** Where a draft or a revision came from. */
+export interface Origin {
+  readonly kind: string;
+  readonly draftVersion: number;
+}
+
+/** Why the publish policy did not simply permit a change (ADR-0027), in plain language. */
+export interface DecisionReason {
+  readonly message: string;
+  /** A supported change the organization could make instead. */
+  readonly alternative?: string | null;
+  readonly code?: string;
+  readonly outcome?: string;
+  readonly rule?: string | null;
+}
+
+/**
+ * The publish policy's decision on a request, or its prediction for a preview (ADR-0027).
+ * Optional: a control plane without the policy sends none, and Studio falls back to the
+ * request's state and reason.
+ */
+export interface PublicationDecision {
+  /** `permit`, `review` or `deny` (other values: a newer policy; shown by state). */
+  readonly outcome: string;
+  /** `policy` (the provider's rules) or `provider` (a person at the provider). */
+  readonly decidedBy?: string;
+  readonly reasons?: readonly DecisionReason[];
+  /** Supported changes the organization could make instead. */
+  readonly alternatives?: readonly string[];
+  readonly rules?: readonly string[];
+  readonly decidedAt?: string | null;
+}
+
+/** A publication request and where it stands (ADR-0020's state machine). */
+export interface Publication {
+  readonly id: string;
+  readonly kind: 'publish' | 'rollback';
+  readonly state: string;
+  readonly version: string;
+  readonly artifactDigest: string;
+  readonly bindingDigest?: string;
+  readonly requestedAt?: string;
+  readonly decidedAt?: string | null;
+  readonly reason: string | null;
+  readonly nextStep: string | null;
+  readonly observedGeneration?: number | null;
+  readonly decision?: PublicationDecision | null;
+}
+
+export interface FeatureOffer {
+  readonly id: string;
+  readonly version: string;
+  readonly artifactDigest: string;
+  readonly offeredAt?: string;
+  /** A build of this organization's own Studio draft (ADR-0024), or `null`. */
+  readonly origin?: Origin | null;
+}
+
+export interface FeatureRevision {
+  readonly version: string;
+  readonly artifactDigest: string;
+  /** When this organization started running it. */
+  readonly since?: string;
+  readonly current: boolean;
+  /** A revision published from this organization's Studio draft (ADR-0025), or `null`. */
+  readonly origin?: Origin | null;
+}
+
+/** One feature the provider offers, with this organization's state (`GET features`). */
+export interface FeatureState {
+  readonly feature: string;
+  readonly active: {
+    readonly version: string;
+    readonly artifactDigest: string;
+    /** `enabled`, or `disabled` when the provider turned it off. */
+    readonly state: string;
+    readonly origin?: Origin | null;
+    readonly observedGeneration?: number | null;
+    readonly observedAt?: string | null;
+  } | null;
+  readonly offers: readonly FeatureOffer[];
+  /** Recent publication requests, newest first. */
+  readonly requests: readonly Publication[];
+  /** Revisions this organization ran, newest first. */
+  readonly history: readonly FeatureRevision[];
+}
+
+/** The synthetic data a preview renders (a provider's preview fixtures). */
+export interface PreviewFixtureData {
+  readonly description?: string;
+  readonly pageContext: JsonObject;
+  readonly resources: Readonly<Record<string, JsonValue>>;
+  readonly records: Readonly<Record<string, readonly PreviewRecord[]>>;
+  readonly samples: readonly PreviewSample[];
+}
+
+/** The control plane's preview package of one offered revision. */
+export interface PreviewPackage {
+  readonly offer: {
+    readonly id: string;
+    readonly feature: string;
+    readonly version: string;
+    readonly artifactDigest: string;
+    readonly manifestDigest: string;
+    readonly reportDigest: string;
+  };
+  readonly pages: readonly PreviewPageSpec[];
+  readonly fixtures: PreviewFixtureData;
+  readonly review: Review;
+  readonly active: { readonly version: string; readonly artifactDigest: string } | null;
+  readonly changes: readonly ReviewChange[];
+  readonly binding: { readonly digest: string; readonly document: unknown } | null;
+  readonly problem: { readonly code: string; readonly message: string } | null;
+  /** What the publish policy would decide if the organization published now (a prediction). */
+  readonly decision?: PublicationDecision | null;
+}
+
+export interface ConversationBase {
+  readonly version: string;
+  readonly installedAt: string | null;
+  readonly artifactDigest: string;
+  readonly origin:
+    | { readonly kind: 'provider' }
+    | { readonly kind: 'studio_draft'; readonly draftVersion: number };
+}
+
+export interface AuthoringTurn {
+  readonly seq: number;
+  readonly from: 'admin' | 'studio';
+  readonly kind: string;
+  readonly text: string;
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly details: readonly string[];
+}
+
+export interface AuthoringPreview {
+  readonly feature: string;
+  readonly pages: readonly (PreviewPageSpec & {
+    readonly navigation: { readonly label: string } | null;
+  })[];
+  readonly fixtures: PreviewFixtureData | null;
+}
+
+/** A build of a saved draft for review (ADR-0024). */
+export interface DraftBuild {
+  readonly id: string;
+  readonly draftVersion: number;
+  readonly state: 'building' | 'ready' | 'failed';
+  readonly artifactDigest: string | null;
+  readonly offer: string | null;
+  readonly code: string | null;
+  readonly reason: string | null;
+  readonly publication: Publication | null;
+}
+
+/** A conversation as the relay shows it (ADR-0023). */
+export interface AuthoringView {
+  readonly conversation: {
+    readonly id: string;
+    readonly feature: string;
+    readonly version: number;
+    readonly state: 'open' | 'clarifying' | 'previewing';
+    /** The installed revision it refines (ADR-0025). */
+    readonly base: ConversationBase;
+    /** Whether that is still the installed revision. */
+    readonly current: boolean;
+    readonly turnsLeft: number;
+  };
+  readonly notice: string | null;
+  readonly turns: readonly AuthoringTurn[];
+  readonly installed: { readonly version: string; readonly preview: AuthoringPreview } | null;
+  readonly draft: {
+    readonly version: number;
+    readonly planDigest: string;
+    readonly preview: AuthoringPreview;
+    readonly review: Review & {
+      readonly uses: { readonly resources: readonly string[]; readonly actions: readonly string[] };
+    };
+    readonly changes: readonly ReviewChange[];
+    readonly warnings: readonly string[];
+  } | null;
+  /** Builds of this conversation's drafts, newest first. */
+  readonly candidates?: readonly DraftBuild[];
+}

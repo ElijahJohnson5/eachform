@@ -58,6 +58,7 @@ import {
   step,
   supervisorPage,
 } from './studio-draft-publish/steps.ts';
+import { answer, editor, editorStatus, openStudio, restore, runsVersion } from './studio-ui.ts';
 
 let browser: Browser;
 let base: Base;
@@ -98,7 +99,7 @@ beforeAll(async () => {
   if (created.status !== 200) throw new Error(`live record: ${created.text}`);
   recordId = (await storedRecords())[0]?.id ?? '';
   ({ page: admin } = await signIn(browser, USERS.acmeAdmin.email, stack().appUrl));
-  await admin.goto('/studio');
+  await openStudio(admin);
 });
 
 afterAll(async () => {
@@ -116,16 +117,7 @@ describe('M4 slice 2: publishing a Studio draft', () => {
       'Add a page that lists all out of service equipment for the shop leads.',
       'clarification',
     );
-    await admin
-      .getByTestId('authoring-turn')
-      .last()
-      .getByRole('button', { name: /^Supervisors/ })
-      .click();
-    await admin
-      .getByTestId('authoring-turn')
-      .last()
-      .and(admin.locator('[data-kind="draft"]'))
-      .waitFor();
+    await answer(admin, /^Supervisors/);
     await send(
       admin,
       'Change the navigation label to Shop: out of service and show the serial number first.',
@@ -216,7 +208,8 @@ describe('M4 slice 2: publishing a Studio draft', () => {
     // The page still shows the conversation (requests do not change it): refine it there.
     await send(admin, MESSAGES.retitle, 'draft');
     refusals['stale (draft)'] = await staleApproval('draft', builds.draft2, binding);
-    await step(admin, 'build');
+    // Draft 3 is unchecked: a draft again, with Publish to check it.
+    await step(admin, 'draft');
     const cookie = await sessionCookie(USERS.acmeAdmin.email);
     const asked = await relay(cookie, 'POST', `offers/${builds.draft2.offer}/publication`, {
       bindingDigest: binding,
@@ -238,13 +231,9 @@ describe('M4 slice 2: publishing a Studio draft', () => {
       request: approved.id,
     };
     expect(approved.artifact).toBe(prop(candidate, 'artifactDigest'));
-    await admin
-      .getByTestId('draft-publication')
-      .and(admin.locator('[data-state="active"]'))
-      .waitFor(LONG);
-    await admin
-      .getByText('Your organization runs revision 1.1.0 (your Studio draft 3).')
-      .waitFor(LONG);
+    await editorStatus(admin, 'data-state', 'active', LONG);
+    await admin.getByTestId('draft-status').getByText('Live for your team.').waitFor();
+    await runsVersion(admin, FEATURE, /^Version 1\.1\.0, from your Studio draft 3/);
     const active = await nextGeneration(before);
 
     // plan → lowered manifest → artifact → review binding → approval → snapshot → runtime cache.
@@ -375,11 +364,11 @@ describe('M4 slice 2: publishing a Studio draft', () => {
   });
 
   it('restores 1.0.0 as a new deployment; the record stays readable and editable', async () => {
-    const publishing = admin.getByTestId(`feature-${FEATURE}`);
-    await publishing.getByRole('button', { name: 'Restore 1.0.0' }).click();
+    const dialog = await restore(admin, FEATURE, '1.0.0');
+    await dialog.waitFor({ state: 'hidden' });
     // A restore has no exception from the publish policy (Review everything here, ADR-0027).
     await approveWaiting(eachform, APP_ENV, 'tenant-a');
-    await admin.getByText('Your organization runs revision 1.0.0.').waitFor(LONG);
+    await runsVersion(admin, FEATURE, /^Version 1\.0\.0, from FieldOps/);
     expect(await installedArtifact()).toBe(base.artifact);
     const cookie = await sessionCookie(USERS.acmeSupervisor.email);
     const listed = await supervisorPage(cookie, 'job-equipment', { jobId: JOB.id });
@@ -403,38 +392,31 @@ describe('M4 slice 2: publishing a Studio draft', () => {
   });
 
   it('shows a draft the sample data rejects as a failed build, with the reason', async () => {
-    await admin.getByRole('button', { name: 'Start over' }).click();
     await startConversation(admin);
     await send(admin, MESSAGES.required, 'draft');
-    await admin
-      .getByTestId('draft-publishing')
-      .getByRole('button', { name: 'Build draft 1 for review' })
-      .click();
+    await editor(admin).getByRole('button', { name: 'Publish', exact: true }).click();
     const failed = admin.getByTestId('draft-build-failed');
     await failed.waitFor(LONG);
     refusals['build failure'] = (await failed.textContent()) ?? '';
     expect(refusals['build failure']).toContain("does not accept FieldOps' sample data");
-    await admin.getByRole('button', { name: 'Build draft 1 again' }).waitFor();
+    const dialog = admin.getByTestId('publish-dialog');
+    await dialog.getByRole('button', { name: 'Check again' }).waitFor();
+    await dialog.getByRole('button', { name: 'Change the draft' }).click();
+    await editorStatus(admin, 'data-status', 'blocked');
     expect(await installedArtifact()).toBe(base.artifact);
   });
 
   it('publishes a draft with a new storage layout, then refuses to restore past it', async () => {
-    await admin.getByRole('button', { name: 'Start over' }).click();
     await startConversation(admin);
     await send(admin, MESSAGES.location, 'draft');
     await buildReviewRequest(admin, 1, '2.0.0');
     const previous = await generation();
     await approveLatest();
-    await admin
-      .getByText('Your organization runs revision 2.0.0 (your Studio draft 1).')
-      .waitFor(LONG);
+    await runsVersion(admin, FEATURE, /^Version 2\.0\.0, from your Studio draft 1/);
     // The text follows the installation; wait for the runtime to run it before comparing.
     const before = await nextGeneration(previous);
-    await admin
-      .getByTestId(`feature-${FEATURE}`)
-      .getByRole('button', { name: 'Restore 1.0.0' })
-      .click();
-    const refusal = admin.getByTestId('studio-problem');
+    const dialog = await restore(admin, FEATURE, '1.0.0');
+    const refusal = dialog.getByTestId('studio-problem');
     await refusal.waitFor();
     refusals['incompatible restore'] = (await refusal.textContent()) ?? '';
     expect(refusals['incompatible restore']).toBe(

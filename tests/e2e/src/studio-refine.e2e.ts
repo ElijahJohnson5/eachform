@@ -68,6 +68,7 @@ import {
   startRefused,
   turnByRelay,
 } from './studio-refine/steps.ts';
+import { answer, openStudio, restore, runsVersion } from './studio-ui.ts';
 
 let browser: Browser;
 let base: Base;
@@ -109,7 +110,7 @@ beforeAll(async () => {
   if (created.status !== 200) throw new Error(`live record: ${created.text}`);
   recordId = (await storedRecords())[0]?.id ?? '';
   ({ page } = await signIn(browser, USERS.acmeAdmin.email, stack().appUrl));
-  await page.goto('/studio');
+  await openStudio(page);
 });
 
 afterAll(async () => {
@@ -174,16 +175,7 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
       'Add a page that lists all out of service equipment for the shop leads.',
       'clarification',
     );
-    await page
-      .getByTestId('authoring-turn')
-      .last()
-      .getByRole('button', { name: /^Supervisors/ })
-      .click();
-    await page
-      .getByTestId('authoring-turn')
-      .last()
-      .and(page.locator('[data-kind="draft"]'))
-      .waitFor();
+    await answer(page, /^Supervisors/);
     await send(
       page,
       'Change the navigation label to Shop: out of service and show the serial number first.',
@@ -192,20 +184,17 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     await buildReviewRequest(page, 2, '1.1.0');
     await approveAndRecord(first, conversation);
     expect(prop(await latestRequest('tenant-a'), 'binding', 'origin', 'base')).toBe(base.artifact);
-    await page
-      .getByText('Your organization runs revision 1.1.0 (your Studio draft 2).')
-      .waitFor(LONG);
+    await runsVersion(page, FEATURE, /^Version 1\.1\.0, from your Studio draft 2/);
     logChain('first publish', first);
     await supervisorSees('Out-of-service equipment');
   });
 
   it('starts a fresh conversation on the installed Studio revision and refines it, keeping the first change', async () => {
-    await page.getByRole('button', { name: 'Start over' }).click();
     const conversation = await startConversation(page);
     await page
       .getByTestId('authoring-base')
       .getByText(
-        /^Refining Equipment management 1\.1\.0 \(your Studio draft 2\), installed [A-Z][a-z]{2} \d{1,2}, \d{4}\./,
+        /^Changes start from the live version, 1\.1\.0, from your Studio draft 2 \(live since [A-Z][a-z]{2} \d{1,2}, \d{4}\)\./,
       )
       .waitFor();
     const view = await shown(conversation);
@@ -256,9 +245,7 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     const open = String(prop(await startByRelay(), 'conversation', 'id'));
     await turnByRelay(open, MESSAGES.concurrent);
     await approveAndRecord(second, second.conversation);
-    await page
-      .getByText('Your organization runs revision 1.2.0 (your Studio draft 1).')
-      .waitFor(LONG);
+    await runsVersion(page, FEATURE, /^Version 1\.2\.0, from your Studio draft 1/);
     logChain('second publish', second);
     await supervisorSees('Out-of-service equipment (refined)');
 
@@ -302,13 +289,11 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     const binding = String(prop(preview.body, 'binding', 'digest'));
 
     const before = await generation();
-    const publishing = page.getByTestId(`feature-${FEATURE}`);
-    await publishing.getByRole('button', { name: 'Restore 1.1.0' }).click();
+    const dialog = await restore(page, FEATURE, '1.1.0');
+    await dialog.waitFor({ state: 'hidden' });
     // A restore has no exception from the publish policy (Review everything here, ADR-0027).
     await approveWaiting(eachform, APP_ENV, 'tenant-a');
-    await page
-      .getByText('Your organization runs revision 1.1.0 (your Studio draft 2).')
-      .waitFor(LONG);
+    await runsVersion(page, FEATURE, /^Version 1\.1\.0, from your Studio draft 2/);
     expect(await installedArtifact()).toBe(first.artifact);
     await nextGeneration(before);
     restoreGeneration = await runtimeRuns(first.artifact);
@@ -355,11 +340,10 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     expect(edited.status).toBe(200);
 
     // A new conversation starts from the first draft's plan again (selected by the artifact).
-    await page.getByRole('button', { name: 'Start over' }).click();
     const conversation = await startConversation(page);
     await page
       .getByTestId('authoring-base')
-      .getByText(/1\.1\.0 \(your Studio draft 2\)/)
+      .getByText(/1\.1\.0, from your Studio draft 2/)
       .waitFor();
     expect(prop(await shown(conversation), 'conversation', 'base', 'origin')).toMatchObject({
       conversation: first.conversation,

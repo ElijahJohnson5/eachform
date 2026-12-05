@@ -36,6 +36,12 @@ import {
   startStack,
   stopStack,
 } from './studio-publish/stack.ts';
+import {
+  customization,
+  openHistory,
+  openStudio as openStudioPage,
+  runsVersion,
+} from './studio-ui.ts';
 
 const NAME = 'studio_auto_publish';
 const WORK = `${REPO}target/e2e-auto-publish-inputs`;
@@ -135,8 +141,8 @@ function shown(id: string, state: string): Promise<unknown> {
 
 async function openStudio(): Promise<Page> {
   const { page } = await signIn(browser, USERS.acmeAdmin.email, stack().appUrl);
-  await page.goto('/studio');
-  await page.getByTestId(`feature-${FEATURE}`).waitFor();
+  await openStudioPage(page);
+  await customization(page, FEATURE).waitFor();
   return page;
 }
 
@@ -187,16 +193,17 @@ describe('E1-b: publish policy and auto-publish', () => {
     expect(prop(preview.body, 'decision', 'outcome')).toBe('permit');
 
     const page = await openStudio();
+    await openHistory(page, FEATURE);
     await page.getByRole('button', { name: 'Preview 1.1.0' }).click();
-    await page.getByRole('heading', { name: `Preview: ${FEATURE} 1.1.0` }).waitFor();
-    await page.getByRole('button', { name: 'Request publication of 1.1.0' }).click();
+    await page.getByRole('heading', { name: 'Equipment management 1.1.0' }).waitFor();
+    // Studio says what the policy predicts before the admin publishes.
     await page
-      .getByTestId(`feature-${FEATURE}`)
-      .getByTestId('publication')
-      .first()
-      .and(page.locator('[data-state="active"]'))
-      .waitFor({ timeout: 180_000 });
-    await page.getByText('Your organization runs revision 1.1.0.').waitFor();
+      .getByTestId('policy-outlook')
+      .and(page.locator('[data-outcome="permit"]'))
+      .getByText('FieldOps’s rules let this change go live right away.')
+      .waitFor();
+    await page.getByRole('button', { name: 'Publish version 1.1.0' }).click();
+    await runsVersion(page, FEATURE, /^Version 1\.1\.0, from FieldOps/, { timeout: 180_000 });
     await page.context().close();
 
     expect(await installedArtifact()).toBe(revision('1.1.0').artifact);

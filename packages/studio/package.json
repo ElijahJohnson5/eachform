@@ -1,0 +1,52 @@
+{
+  "name": "@eachform/studio",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Studio for tenant admins: change how the host app works for their organization, in a drawer or on a page.",
+  "files": [
+    "dist",
+    "styles.css",
+    "!dist/**/*.test.*",
+    "!dist/**/.tsbuildinfo",
+    "!dist/test"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "@eachform/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./styles.css"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./styles.css": "./styles.css"
+    }
+  },
+  "dependencies": {
+    "@eachform/react": "workspace:*"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  }
+}

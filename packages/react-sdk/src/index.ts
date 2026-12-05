@@ -49,6 +49,7 @@ export {
   DefaultLink,
   DefaultList,
   DefaultListItem,
+  DefaultLoading,
   DefaultPanel,
   DefaultPanelFallback,
   DefaultSelect,
@@ -57,6 +58,7 @@ export {
   DefaultText,
   defaultComponents,
 } from './components.tsx';
+export { humanizeEnum } from './humanize.ts';
 export type {
   AlertProps,
   BadgeProps,

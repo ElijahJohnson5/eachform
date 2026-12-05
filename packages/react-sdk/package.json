@@ -21,6 +21,11 @@
       "@eachform/source": "./src/preview-pages.ts",
       "types": "./dist/preview-pages.d.ts",
       "default": "./dist/preview-pages.js"
+    },
+    "./styles": {
+      "@eachform/source": "./src/default-styles.ts",
+      "types": "./dist/default-styles.d.ts",
+      "default": "./dist/default-styles.js"
     }
   },
   "publishConfig": {
@@ -32,6 +37,10 @@
       "./preview": {
         "types": "./dist/preview-pages.d.ts",
         "default": "./dist/preview-pages.js"
+      },
+      "./styles": {
+        "types": "./dist/default-styles.d.ts",
+        "default": "./dist/default-styles.js"
       }
     }
   },

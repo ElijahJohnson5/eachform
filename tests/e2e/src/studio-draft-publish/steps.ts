@@ -4,13 +4,14 @@ import type { Page } from 'playwright';
 import { expect } from 'vitest';
 
 import { call, JOBS, sessionCookie, USERS } from '../harness.ts';
+import { editorStatus, LONG, publishDraft, startConversation as startIn } from '../studio-ui.ts';
 import { approve, FEATURE, latestRequest, prop, stack } from './stack.ts';
 
+export { LONG, send } from '../studio-ui.ts';
 export const RELAY = '/api/eachform/studio';
 export const JOB = JOBS.acmeCommercialHigh;
 const STALE =
   'refused: This request is out of date and cannot be approved. Changed since the request:';
-export const LONG = { timeout: 240_000 };
 
 export function browserHeaders(cookie: string): Record<string, string> {
   return {
@@ -46,53 +47,30 @@ export async function requestAgain(offer: string): Promise<string> {
   return binding;
 }
 
-export async function send(page: Page, message: string, kind: string): Promise<void> {
-  const panel = page.getByTestId('authoring-panel');
-  const before = await panel.getByTestId('authoring-turn').count();
-  await panel.getByLabel('Your request').fill(message);
-  await panel.getByRole('button', { name: 'Send' }).click();
-  await panel
-    .getByTestId('authoring-turn')
-    .nth(before + 1)
-    .and(page.locator(`[data-kind="${kind}"]`))
-    .waitFor();
-}
-
-/** Starts a conversation on Equipment Management in the browser; returns its id. */
+/** Starts a new conversation on Equipment Management in the browser; returns its id. */
 export async function startConversation(page: Page): Promise<string> {
-  const panel = page.getByTestId('authoring-panel');
-  await panel.getByLabel('Feature', { exact: true }).selectOption(FEATURE);
-  const started = page.waitForResponse(
-    (response) =>
-      response.url().endsWith(`${RELAY}/authoring/conversations`) &&
-      response.request().method() === 'POST',
-  );
-  await panel.getByRole('button', { name: 'Start a conversation' }).click();
-  return String(prop(await (await started).json(), 'conversation', 'id'));
+  const started = await startIn(page, FEATURE);
+  expect(started.status).toBe(201);
+  return String(prop(started.body, 'conversation', 'id'));
 }
 
-export const step = (page: Page, kind: string) =>
-  page
-    .getByTestId('draft-publishing')
-    .and(page.locator(`[data-step="${kind}"]`))
-    .waitFor(LONG);
+/** Waits until the Editor shows the current draft's status (`draft`, `checking`, `ready`, …). */
+export const step = (page: Page, kind: string) => editorStatus(page, 'data-status', kind, LONG);
 
-/** Builds the current draft, reviews the tested build and requests it, all in the browser. */
+/**
+ * Publishes draft `draft` from the Editor: Publish checks exactly that draft (a tested build),
+ * the dialog shows the checked version's changes, and Publish requests it.
+ */
 export async function buildReviewRequest(
   page: Page,
   draft: number,
   version: string,
 ): Promise<void> {
-  const panel = page.getByTestId('draft-publishing');
-  await panel.getByRole('button', { name: `Build draft ${draft} for review` }).click();
-  await step(page, 'review');
-  await panel.getByRole('button', { name: 'Review build' }).click();
-  await panel.getByRole('heading', { name: `Preview: ${FEATURE} ${version}` }).waitFor();
-  await panel.getByRole('button', { name: `Request publication of ${version}` }).click();
-  await panel
-    .getByTestId('draft-publication')
-    .and(page.locator('[data-state="awaiting_approval"]'))
+  await page
+    .getByTestId('authoring-preview')
+    .getByRole('heading', { name: `Draft ${draft}`, exact: true })
     .waitFor();
+  await publishDraft(page, version);
 }
 
 export async function approveLatest(): Promise<{ id: string; artifact: string; binding: string }> {
