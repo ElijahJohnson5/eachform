@@ -209,7 +209,9 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       });
     }
 
-    // A turn without an id (an older browser): answered once, not leased or streamed.
+    // A turn without an id (an older browser or a script): answered once, not leased or streamed.
+    // The save still names a turn, made here, because the control plane records what each saved
+    // turn applied (its batches and their undo) under its id.
     const answer = await engine.respond({
       conversation: loaded,
       message: body.message,
@@ -219,7 +221,11 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
     if (answer.kind === 'refuse') return respond(409, answer.refusal);
     const saving = await relay.session(false);
     if (isFailure(saving)) return respond(saving.status, saving.body);
-    const save = blank ? { ...answer.save, baseArtifactDigest: null } : answer.save;
+    const save = {
+      ...answer.save,
+      ...(blank ? { baseArtifactDigest: null } : {}),
+      turnId: crypto.randomUUID(),
+    };
     const saved = await conversationOf(
       await call('POST', `${path}/turns`, save, saving),
       operation.id,
