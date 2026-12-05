@@ -13,6 +13,15 @@ export const routes = {
   credential: (org: string, id: string): string => `/orgs/${e(org)}/credentials/${e(id)}`,
   audit: (org: string): string => `/orgs/${e(org)}/audit`,
   app: (org: string, app: string): string => `/orgs/${e(org)}/apps/${e(app)}`,
+  reviews: (org: string, app: string): string => `${routes.app(org, app)}/reviews`,
+  review: (org: string, app: string, env: string, id: string): string =>
+    `${routes.environment(org, app, env)}/reviews/${e(id)}`,
+  reviewApproval: (org: string, app: string, env: string, id: string): string =>
+    `${routes.review(org, app, env, id)}/approval`,
+  reviewRefusal: (org: string, app: string, env: string, id: string): string =>
+    `${routes.review(org, app, env, id)}/refusal`,
+  features: (org: string, app: string): string => `${routes.app(org, app)}/features`,
+  activity: (org: string, app: string): string => `${routes.app(org, app)}/activity`,
   environments: (org: string, app: string): string => `${routes.app(org, app)}/environments`,
   environment: (org: string, app: string, env: string): string =>
     `${routes.app(org, app)}/environments/${e(env)}`,
