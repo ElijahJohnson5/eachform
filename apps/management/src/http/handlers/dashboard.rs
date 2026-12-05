@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::actions::access::Member;
-use crate::actions::{contracts, environments, snapshots};
+use crate::actions::{console_nav, contracts, environments, snapshots};
 use crate::models::{
     Ability, Artifact, AuditEvent, BuildRun, BuildStatus, DesiredState, Environment, ExternalTenant, Feature,
     FeatureDraft, HostApplication, Installation, Membership, Organization, Role, RuntimeInstance, RuntimeState, User,
@@ -48,6 +48,8 @@ pub struct ApplicationOverview {
     pub slug: String,
     pub name: String,
     pub feature_count: u64,
+    /// Tenant requests waiting for a provider decision, in every environment.
+    pub pending_reviews: u64,
     pub environments: Vec<EnvironmentOverview>,
 }
 
@@ -187,6 +189,7 @@ async fn organization_overview(member: &Member, organization: Organization) -> l
                 .filter(Feature::application_id.eq(application.id) & Feature::owner_tenant_id.is_null())
                 .count()
                 .await?,
+            pending_reviews: console_nav::pending_reviews(&environment_list).await?,
             environments: environment_rows,
         });
     }
