@@ -13,6 +13,7 @@ import type { FeaturePlan, PlanView } from '@eachform/protocol';
 import {
   collectionOf,
   fieldSchemaOf,
+  isBoardView,
   isCollectionView,
   isSummaryView,
   linksOf,
@@ -21,6 +22,7 @@ import {
   viewOf,
   viewsOver,
 } from './access.ts';
+import { boardAddedLines, boardLines } from './changelog-board.ts';
 import { summaryAddedLine, summaryLines } from './changelog-summary.ts';
 import { viewFieldLines } from './changelog-views.ts';
 import {
@@ -49,9 +51,9 @@ function viewIn(plan: FeaturePlan, page: string, view: string): PlanView | undef
   return found === undefined ? undefined : viewOf(found, view)?.view;
 }
 
-/** The collection a record view is over (`''` for a resource view or a summary). */
+/** The collection a record view or board is over (`''` for a resource view or a summary). */
 function collectionOfView(view: PlanView | undefined): string {
-  return view !== undefined && isCollectionView(view) ? view.collection : '';
+  return view !== undefined && (isCollectionView(view) || isBoardView(view)) ? view.collection : '';
 }
 
 /** Lines for one operation applied to `before`, giving `after`. */
@@ -173,6 +175,7 @@ export function changeLines(
     case 'setNavigation':
       return [navigationLine(before, op.page, op.navigation)];
     case 'addView':
+      if (isBoardView(op.view)) return boardAddedLines(after, op.page, op.view);
       return isSummaryView(op.view)
         ? [summaryAddedLine(after, op.page, op.view)]
         : [`Added ${viewNoun(after, op.view)} to ${pageName(after, op.page)}`];
@@ -261,6 +264,8 @@ export function changeLines(
     case 'setSummaryTiles':
     case 'setSummaryGroups':
       return summaryLines(before, after, op);
+    case 'setBoard':
+      return boardLines(before, after, op);
     case 'replacePlan':
       return [replaceLine(before, after)];
     default:

@@ -79,7 +79,7 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
     found.set('storage', {
       id: 'storage',
       line: `storage (record storage): field types ${storage.fieldTypes.join(', ')}, view kinds ${storage.viewKinds.join(', ')}, limits`,
-      text: `storage records collection field types view kinds limits ${storage.fieldTypes.join(' ')} ${storage.viewKinds.join(' ')}${storage.viewKinds.includes('summary') ? ' summary at a glance count total sum breakdown tiles dashboard' : ''}`,
+      text: `storage records collection field types view kinds limits ${storage.fieldTypes.join(' ')} ${storage.viewKinds.join(' ')}${storage.viewKinds.includes('summary') ? ' summary at a glance count total sum breakdown tiles dashboard' : ''}${storage.viewKinds.includes('board') ? ' board kanban columns cards drag move status pipeline lanes' : ''}`,
       detail: () => ({
         id: 'storage',
         fieldTypes: storage.fieldTypes,
@@ -88,6 +88,12 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
         referenceEntities: referableEntities(catalog),
         listSort:
           'A list view may take "sort": { "field": <top-level field>, "direction": "asc" | "desc" }; without it, records are listed by creation time.',
+        ...(storage.viewKinds.includes('board')
+          ? {
+              board:
+                'A board view ({ "kind": "board", "collection", "groupBy": <choice field>, "fields": [title, …up to 4 more], "moves"?: [{ "from": [values], "to": value }], "where"?, "sort"?, "links"?, "options"?, "columnLimit"? }) shows one column per choice of groupBy in its declared order. Moves are transitions: they need the access class\'s transition operation and its roles; leave moves out for a read-only board. Change it with setBoard, its card fields with setViewFields, its filter with setViewFilter.',
+            }
+          : {}),
         viewKinds: storage.viewKinds,
         limits: storage.limits,
         surfaces: Object.keys(storage.surfaces),

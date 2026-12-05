@@ -14,6 +14,7 @@ import { choiceLabel, fieldLabel } from './ops/describe.ts';
 import {
   isCollectionView,
   isResourceView,
+  isBoardView,
   isSummaryView,
   pageViews,
   viewOperations,
@@ -83,6 +84,9 @@ function labels(page: NonNullable<FeaturePlan['pages'][string]>): string[] {
       for (const group of view.groups ?? []) out.push(group.label);
       continue;
     }
+    if (isBoardView(view)) {
+      for (const label of Object.values(view.options ?? {})) if (label) out.push(label);
+    }
     for (const field of view.fields) if (field.label) out.push(field.label);
     for (const link of view.links ?? []) out.push(link.label);
   }
@@ -105,10 +109,12 @@ export function reviewOf(plan: Plan, permissionText: (name: string) => string | 
     });
     for (const { view } of pageViews(page, '')) {
       if (isResourceView(view)) resources.push(view.source.resource);
-      if (isSummaryView(view)) {
-        // A summary reads what a list of the same records may (ADR-0036).
+      if (isSummaryView(view) || isBoardView(view)) {
+        // A summary or a board reads what a list of the same records may (ADR-0036, ADR-0037);
+        // a board's moves also transition records.
         const set = operations.get(view.collection) ?? new Set<string>();
         for (const operation of viewOperations(view.kind)) set.add(operation);
+        if (isBoardView(view) && (view.moves ?? []).length > 0) set.add('transition');
         operations.set(view.collection, set);
       }
       if (isCollectionView(view)) {

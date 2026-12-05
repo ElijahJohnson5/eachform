@@ -19,6 +19,7 @@ import {
   collectionOf,
   entriesOf,
   fieldSchemaOf,
+  isBoardView,
   isSummaryView,
   linksOf,
   pageOf,
@@ -234,6 +235,8 @@ function candidate(op: PlanOp, before: FeaturePlan, after: FeaturePlan): PlanOp[
     case 'setSummaryTiles':
     case 'setSummaryGroups':
       return restoreSummary(op, before);
+    case 'setBoard':
+      return restoreBoard(op, before);
     case 'replacePlan':
       return [{ op: 'replacePlan', plan: before }];
     default:
@@ -308,6 +311,28 @@ function restoreSummary(
   return op.op === 'setSummaryTiles'
     ? [{ ...op, tiles: structuredClone(view.tiles ?? []) }]
     : [{ ...op, groups: structuredClone(view.groups ?? []) }];
+}
+
+/** The board's previous grouping, labels, moves and column limit (only the members `op` set). */
+function restoreBoard(op: Extract<PlanOp, { op: 'setBoard' }>, before: FeaturePlan): PlanOp[] {
+  const page = pageOf(before, op.page);
+  const view = page === undefined ? undefined : viewOf(page, op.view)?.view;
+  if (view === undefined || !isBoardView(view)) return [];
+  return [
+    {
+      op: 'setBoard',
+      page: op.page,
+      view: op.view,
+      ...(op.groupBy === undefined ? {} : { groupBy: view.groupBy }),
+      ...(op.options === undefined
+        ? {}
+        : { options: view.options === undefined ? null : { ...view.options } }),
+      ...(op.moves === undefined
+        ? {}
+        : { moves: view.moves === undefined ? null : structuredClone(view.moves) }),
+      ...(op.columnLimit === undefined ? {} : { columnLimit: view.columnLimit ?? null }),
+    },
+  ];
 }
 
 /** The previous binding, or the removed step before its old successor. */

@@ -46,7 +46,10 @@ export type MemberKind =
   | 'viewRef'
   | 'viewRefs'
   | 'summaryTiles'
-  | 'summaryGroups';
+  | 'summaryGroups'
+  | 'boardOptions'
+  | 'boardMoves'
+  | 'columnLimit';
 
 export interface MemberSpec {
   readonly kind: MemberKind;
@@ -125,6 +128,14 @@ export const OP_MEMBERS: Readonly<Record<PlanOpKind, Readonly<Record<string, Mem
   removeActionStep: { page, view, step: m('stepId') },
   setSummaryTiles: { page, view, tiles: m('summaryTiles') },
   setSummaryGroups: { page, view, groups: m('summaryGroups') },
+  setBoard: {
+    page,
+    view,
+    groupBy: m('fieldName', OPTIONAL),
+    options: m('boardOptions', { optional: true, nullable: true }),
+    moves: m('boardMoves', { optional: true, nullable: true }),
+    columnLimit: m('columnLimit', { optional: true, nullable: true }),
+  },
   replacePlan: { plan: m('plan') },
 };
 
@@ -164,6 +175,8 @@ export const OP_SUMMARIES: Readonly<Record<PlanOpKind, string>> = {
     'Set a summary’s tiles, complete and in order: each counts records or adds up a numeric field (optionally of records matching `where`), with its label, format and link.',
   setSummaryGroups:
     'Set a summary’s breakdowns, complete and in order: each counts records or adds up a field per value of indexed field `by`.',
+  setBoard:
+    'Change a board: the choice field its columns are (`groupBy`), how columns read (`options`; null: as forms label them), the moves a card may make (`moves`: each from one of `from` to `to`; null or []: read only) and cards per column before “show more” (`columnLimit`; null: 6).',
   replacePlan: 'Replace the whole plan (fallback only).',
 };
 
@@ -325,6 +338,29 @@ function placed(kind: MemberKind, value: unknown): { doc: Doc; at: string } | un
       return {
         doc: inPage({
           views: [{ id: 'wrapper', kind: 'summary', collection: 'wrapper', [member]: value }],
+        }),
+        at: `${V}/${member}`,
+      };
+    }
+    case 'boardOptions':
+    case 'boardMoves':
+    case 'columnLimit': {
+      const member =
+        kind === 'boardOptions' ? 'options' : kind === 'boardMoves' ? 'moves' : 'columnLimit';
+      // An empty list of moves is a read-only board: placed as none.
+      const placedValue = kind === 'boardMoves' && Array.isArray(value) && value.length === 0;
+      return {
+        doc: inPage({
+          views: [
+            {
+              id: 'wrapper',
+              kind: 'board',
+              collection: 'wrapper',
+              groupBy: 'wrapper',
+              fields: [{ label: 'Wrapper', value: { field: 'wrapper' } }],
+              ...(placedValue ? {} : { [member]: value }),
+            },
+          ],
         }),
         at: `${V}/${member}`,
       };

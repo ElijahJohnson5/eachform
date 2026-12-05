@@ -48,4 +48,5 @@ export { toolDefinitions, TOOL_NAMES } from './tool-defs.ts';
 export { buildToolBrief, TOOL_SYSTEM_PROMPT } from './tool-prompt.ts';
 export { outlineOf } from './outline.ts';
 export type { DraftOutline, OutlineField, OutlinePage, OutlineView } from './outline.ts';
+export type { OutlineBoard } from './outline-board.ts';
 export { DRAFT_MOVED } from './engine-turns.ts';

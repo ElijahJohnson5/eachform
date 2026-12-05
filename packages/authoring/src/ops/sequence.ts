@@ -7,6 +7,7 @@
 import type { FeaturePlan } from '@eachform/protocol';
 
 import { addActionStep, bindStepInput, removeActionStep } from './apply-actions.ts';
+import { setBoard } from './apply-board.ts';
 import {
   addCollection,
   addEnumValue,
@@ -98,6 +99,8 @@ function mutate(plan: FeaturePlan, op: PlanOp, context: ApplyContext): OpFailure
       return setSummaryTiles(plan, op);
     case 'setSummaryGroups':
       return setSummaryGroups(plan, op);
+    case 'setBoard':
+      return setBoard(plan, op);
     case 'replacePlan':
       // Handled by applyOne (the plan is replaced, not mutated).
       return undefined;

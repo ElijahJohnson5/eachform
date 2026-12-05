@@ -177,6 +177,7 @@ export function placeName(plan: FeaturePlan, pageId: string, viewId: string): st
 export function viewNoun(plan: FeaturePlan, view: PlanView): string {
   if (view.title !== undefined) return `the section ${quote(view.title)}`;
   if (view.kind === 'summary') return `a summary of ${collectionName(plan, view.collection)}`;
+  if (view.kind === 'board') return `a board of ${collectionName(plan, view.collection)}`;
   if (!isCollectionView(view)) return view.kind === 'list' ? 'a list' : 'a details section';
   const records = collectionName(plan, view.collection);
   switch (view.kind) {

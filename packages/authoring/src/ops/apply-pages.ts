@@ -8,6 +8,7 @@ import type { FeaturePlan, PlanLink, PlanPage, PlanView } from '@eachform/protoc
 import {
   allViews,
   asTuple,
+  isBoardView,
   isCollectionView,
   isSummaryView,
   pageOf,
@@ -192,11 +193,19 @@ export function setViewFilter(plan: FeaturePlan, op: SetViewFilterOp): Result {
     else view.where = structuredClone({ ...op.where });
     return undefined;
   }
+  if (isBoardView(view) && (op.limit === undefined || op.limit === null)) {
+    // A board shows what its filter matches, in its order; it has no limit of its own.
+    if (op.where === null) delete view.where;
+    else view.where = structuredClone({ ...op.where });
+    if (op.sort === null) delete view.sort;
+    else if (op.sort !== undefined) view.sort = { ...op.sort };
+    return undefined;
+  }
   if (!isCollectionView(view) || view.kind !== 'list') {
     return failure(
       'ops.view.kind',
-      `view \`${op.view}\` of page \`${op.page}\` is not a list of records, so it has no ${isSummaryView(view) ? 'limit' : 'filter'}`,
-      'Filter only a collection view of kind `list` or `summary`; only a list has a limit.',
+      `view \`${op.view}\` of page \`${op.page}\` is not a list of records, so it has no ${isSummaryView(view) || isBoardView(view) ? 'limit' : 'filter'}`,
+      'Filter only a collection view of kind `list`, `summary` or `board`; only a list has a limit.',
     );
   }
   if (op.where === null) delete view.where;

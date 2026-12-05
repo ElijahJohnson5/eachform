@@ -20,6 +20,7 @@ import {
   collectionOf,
   entriesOf,
   entryKey,
+  isBoardView,
   isCollectionView,
   isInputField,
   isSummaryView,
@@ -29,6 +30,8 @@ import {
 } from './ops/access.ts';
 import { choiceLabel, choiceOptions, fieldLabel, sortWords, words } from './ops/describe.ts';
 import type { ViewField } from './ops/types.ts';
+import { boardOutline } from './outline-board.ts';
+import type { OutlineBoard } from './outline-board.ts';
 
 export interface OutlineField {
   /** Stable within its view (`field:serial`, `input:note`). */
@@ -53,7 +56,7 @@ export interface OutlineView {
   readonly fields: readonly OutlineField[];
   /** Record fields of the collection this view does not show (list, detail, edit, create). */
   readonly hidden: readonly OutlineField[];
-  /** Whether "+ Field" adds to this view (a collection list, detail, edit or create view). */
+  /** Whether "+ Field" adds to this view (a collection list, detail, edit or create view, a board). */
   readonly canAddField: boolean;
   /** Whether a new field may be required (its collection was never published). */
   readonly requiredAllowed: boolean;
@@ -70,6 +73,8 @@ export interface OutlineView {
     readonly tiles: readonly PlanSummaryTile[];
     readonly groups: readonly PlanSummaryGroup[];
   };
+  /** A board's grouping, columns, labels, moves and column limit (`setBoard`). Absent otherwise. */
+  readonly board?: OutlineBoard;
 }
 
 export interface ListOrder {
@@ -109,7 +114,13 @@ export interface DraftOutline {
   readonly references: readonly { readonly entity: string; readonly label: string }[];
 }
 
-const FIELD_VIEW_KINDS: ReadonlySet<string> = new Set(['list', 'detail', 'edit', 'create']);
+const FIELD_VIEW_KINDS: ReadonlySet<string> = new Set([
+  'list',
+  'detail',
+  'edit',
+  'create',
+  'board',
+]);
 const isForm = (kind: string): boolean => kind === 'edit' || kind === 'create';
 
 function fieldOf(entry: ViewField, kind: PlanView['kind']): OutlineField {
@@ -140,7 +151,8 @@ function viewOutline(
   index: number,
   published: FeaturePlan | null,
 ): OutlineView {
-  const collection = isCollectionView(view) || isSummaryView(view) ? view.collection : null;
+  const collection =
+    isCollectionView(view) || isSummaryView(view) || isBoardView(view) ? view.collection : null;
   const definition = collection === null ? undefined : collectionOf(plan, collection);
   const fields = entriesOf(view).map((entry) =>
     withChoices(plan, collection, definition, fieldOf(entry, view.kind)),
@@ -181,6 +193,7 @@ function viewOutline(
     ...(isSummaryView(view)
       ? { summary: { tiles: view.tiles ?? [], groups: view.groups ?? [] } }
       : {}),
+    ...(isBoardView(view) ? { board: boardOutline(plan, view) } : {}),
   };
 }
 

@@ -94,6 +94,8 @@ export function changeNoun(op: PlanOp, plan: FeaturePlan): string {
       return `change to the numbers on ${quote(placeName(plan, op.page, op.view))}`;
     case 'setSummaryGroups':
       return `change to the breakdowns on ${quote(placeName(plan, op.page, op.view))}`;
+    case 'setBoard':
+      return `change to the board ${quote(placeName(plan, op.page, op.view))}`;
     case 'replacePlan':
       return 'rewrite of the draft';
     default:
