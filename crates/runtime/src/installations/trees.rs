@@ -129,6 +129,12 @@ pub(super) fn check_page_tree(
                 }
             }
             UiNode::Link { page: slug, .. } => opens_feature_page(manifest, page, slug)?,
+            // A board's card links (ADR-0038) follow the same rule as link nodes.
+            UiNode::Board { links, .. } => {
+                for link in links.iter().flatten() {
+                    opens_feature_page(manifest, page, &link.page)?;
+                }
+            }
             // A summary's tile links (ADR-0036) follow the same rule as link nodes.
             UiNode::Summary { tiles, .. } => {
                 for link in tiles.iter().flatten().filter_map(|tile| tile.link.as_ref()) {

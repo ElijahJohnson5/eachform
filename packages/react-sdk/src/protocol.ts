@@ -30,6 +30,11 @@ export type {
   BadgeNode,
   BlockReason,
   Binding,
+  BoardColumn,
+  BoardLink,
+  BoardMove,
+  BoardMoveRequest,
+  BoardNode,
   ButtonInputValue,
   ButtonNode,
   ButtonPress,
@@ -123,6 +128,8 @@ export interface ValidPanel {
   readonly diagnosticId: string;
   readonly tree: UiTree;
   readonly data: Readonly<Record<string, JsonObject | null>>;
+  /** Per board with moves: whether the actor may move cards at all (ADR-0038). */
+  readonly boards?: Readonly<Record<string, { readonly canMove: boolean }>>;
   /** The request's day (ADR-0037), present when the tree binds `now.today`. */
   readonly now?: { readonly today: string; readonly timeZone: string };
 }
@@ -261,6 +268,20 @@ export const LIMITS: Readonly<{
   maxGroupOptions: number;
   /** Characters of a summary group option key. */
   maxGroupOptionKeyLength: number;
+  /** Boards in one tree (semantic). */
+  maxBoards: number;
+  /** Columns of one board. */
+  maxBoardColumns: number;
+  /** Moves of one board, and `from` values of one move. */
+  maxBoardMoves: number;
+  /** Fields a board card shows under its title. */
+  maxBoardFields: number;
+  /** Links of one board card. */
+  maxBoardLinks: number;
+  /** Largest `columnLimit` of a board. */
+  maxColumnLimit: number;
+  /** Cards per column when a board sets no `columnLimit` (semantic). */
+  defaultColumnLimit: number;
 }> = {
   maxNodes: 200,
   maxDepth: 12,
@@ -311,6 +332,13 @@ export const LIMITS: Readonly<{
   defaultGroupTop: 6,
   maxGroupOptions: 32,
   maxGroupOptionKeyLength: 64,
+  maxBoards: 2,
+  maxBoardColumns: 12,
+  maxBoardMoves: 12,
+  maxBoardFields: 4,
+  maxBoardLinks: 2,
+  maxColumnLimit: 20,
+  defaultColumnLimit: 6,
 };
 
 // Patterns are the schemas' `pattern` strings verbatim (`.source` is compared in the tests).

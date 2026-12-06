@@ -58,6 +58,7 @@ export type {
   ReferenceSelectProps,
   TextAreaProps,
 } from './kind-props.ts';
+import { DefaultBoard } from './board-default.tsx';
 import { DefaultReveal } from './reveal.tsx';
 import { DefaultSummary } from './summary.tsx';
 
@@ -93,6 +94,13 @@ export type {
   ValueKind,
 } from './component-props.ts';
 export { DefaultSummary } from './summary.tsx';
+export { DefaultBoard } from './board-default.tsx';
+export type {
+  BoardCardProps,
+  BoardColumnProps,
+  BoardProps,
+  BoardTargetProps,
+} from './board-props.ts';
 
 export function DefaultStack({ gap, children }: StackProps): ReactNode {
   return <div className={`eachform-stack eachform-stack--${gap}`}>{children}</div>;
@@ -468,5 +476,6 @@ export const defaultComponents: HostComponents = {
   ConfirmDialog: DefaultConfirmDialog,
   SubmitStatus: DefaultSubmitStatus,
   Summary: DefaultSummary,
+  Board: DefaultBoard,
   Reveal: DefaultReveal,
 };

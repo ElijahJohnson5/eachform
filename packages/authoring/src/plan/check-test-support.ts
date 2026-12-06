@@ -203,7 +203,7 @@ export function pageOf(plan: Plan, id: string): Page {
 
 export function viewOf(plan: Plan, id: string, index: number): CollectionView {
   const view = pageOf(plan, id).views?.[index] ?? pageOf(plan, id).view;
-  if (!view || !('collection' in view) || view.kind === 'summary') {
+  if (!view || !('collection' in view) || view.kind === 'summary' || view.kind === 'board') {
     throw new Error(`no collection view ${id}/${index}`);
   }
   return view;

@@ -30,6 +30,7 @@ import {
   resolveValue,
 } from './preview-bind.ts';
 import type { PreviewAction, PreviewRecord, PreviewScope, PreviewWrite } from './preview-bind.ts';
+import { applyPreviewMove } from './preview-board.ts';
 import { ordered, previewOrder } from './preview-order.ts';
 import type { PreviewChoices } from './preview-order.ts';
 import type { ValidPanel } from './protocol.ts';
@@ -238,6 +239,23 @@ export function createPreviewPageClient(options: PreviewPageClientOptions): Each
       const page = pageOf(submission.slug);
       const panel = page ? panelOf(page, submission.pageContext) : null;
       if (!page || !panel) return Promise.resolve(rejected('Not part of this preview.'));
+      if (submission.move !== undefined) {
+        const moved = applyPreviewMove(
+          panel,
+          submission.formId,
+          submission.move,
+          submission.pageContext,
+          options.store,
+          options.onWrite,
+        );
+        if ('refused' in moved) return Promise.resolve(moved.refused);
+        return Promise.resolve({
+          kind: 'ok',
+          panel: panelOf(page, submission.pageContext),
+          idempotencyKey: PREVIEW_IDEMPOTENCY_KEY,
+          message: moved.moved,
+        });
+      }
       const refused = applyPreviewSubmit(
         panel,
         submission.formId,

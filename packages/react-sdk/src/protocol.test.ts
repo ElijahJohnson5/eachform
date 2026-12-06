@@ -1,8 +1,10 @@
 // The browser bundle carries copies of the protocol limits (importing them would pull Ajv into
 // it). This test pins every copy to the canonical schemas, registry and semantic constants.
 import {
+  DEFAULT_COLUMN_LIMIT,
   DEFAULT_GROUP_TOP,
   DOCUMENTS,
+  MAX_BOARDS,
   MAX_BUTTONS,
   MAX_COMPUTATION_DEPTH,
   MAX_CONDITION_DEPTH,
@@ -168,6 +170,19 @@ describe('copied protocol constants', () => {
     expect(LIMITS.maxLinkContext).toBe(ui('$defs/summaryLink/properties/context/maxProperties'));
     expect(MEASURE_KEY_PATTERN.source).toBe(ui('$defs/measureKey/pattern'));
     expect(CURRENCY_CODE_PATTERN.source).toBe(common('currencyCode/pattern'));
+  });
+
+  it('match the board (ADR-0038) schema bounds', () => {
+    const board = '$defs/boardNode/properties';
+    expect(LIMITS.maxBoards).toBe(MAX_BOARDS);
+    expect(LIMITS.defaultColumnLimit).toBe(DEFAULT_COLUMN_LIMIT);
+    expect(LIMITS.maxBoardColumns).toBe(ui(`${board}/columns/maxItems`));
+    expect(LIMITS.maxBoardMoves).toBe(ui(`${board}/moves/maxItems`));
+    expect(LIMITS.maxBoardMoves).toBe(ui('$defs/boardMove/properties/from/maxItems'));
+    expect(LIMITS.maxBoardFields).toBe(ui(`${board}/fields/maxItems`));
+    expect(LIMITS.maxBoardLinks).toBe(ui(`${board}/links/maxItems`));
+    expect(LIMITS.maxColumnLimit).toBe(ui(`${board}/columnLimit/maximum`));
+    expect(LIMITS.maxLinkContext).toBe(ui('$defs/boardLink/properties/context/maxProperties'));
   });
 
   it('match the slot-response pre-parse limits', () => {

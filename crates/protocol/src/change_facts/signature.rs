@@ -24,6 +24,16 @@ pub(super) struct Signature {
     pub operations: BTreeMap<String, BTreeSet<RecordOperation>>,
     /// Record fields shown or edited, as (collection, field).
     pub fields: BTreeSet<(String, String)>,
+    /// Every single move a transition step or a board allows, per collection (ADR-0038):
+    /// `<field>\n<from>\n<to>`.
+    pub edges: BTreeMap<String, BTreeSet<String>>,
+    /// The moves boards allow, per collection, in the same form.
+    pub board_edges: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// One single move, as [`Signature::edges`] holds it.
+fn edge(field: &str, from: &str, to: &str) -> String {
+    format!("{field}\n{from}\n{to}")
 }
 
 fn canonical(value: &impl serde::Serialize) -> Result<String, ChangeFactsError> {
@@ -94,6 +104,11 @@ pub(super) fn signature(tree: &UiTree, raw: &Value) -> Result<Signature, ChangeF
                                     ))
                                 })?;
                             operate(&collection, RecordOperation::Transition);
+                            let step = &transition.transition;
+                            let edges = out.edges.entry(collection.clone()).or_default();
+                            for from in &step.from {
+                                edges.insert(edge(&step.field, from, &step.to));
+                            }
                             uses.push((false, collection, canonical(transition)?));
                         }
                         SubmitStep::Action(action) => {
@@ -105,6 +120,32 @@ pub(super) fn signature(tree: &UiTree, raw: &Value) -> Result<Signature, ChangeF
             TreeTrigger::Button { action, input, .. } => {
                 let button = json!({ "action": action, "input": input });
                 uses.push((true, action.to_owned(), canonical(&button)?));
+            }
+        }
+    }
+    // A board's moves (ADR-0038) are the `transition` operation on its query's collection.
+    for board in tree.boards() {
+        let Some(query) = tree.queries.get(board.source) else {
+            continue;
+        };
+        let collection = &query.collection;
+        out.fields
+            .insert((collection.clone(), board.field.to_owned()));
+        if board.moves.is_empty() {
+            continue;
+        }
+        operate(collection, RecordOperation::Transition);
+        for step in board.moves {
+            for from in &step.from {
+                let single = edge(board.field, from, &step.to);
+                out.edges
+                    .entry(collection.clone())
+                    .or_default()
+                    .insert(single.clone());
+                out.board_edges
+                    .entry(collection.clone())
+                    .or_default()
+                    .insert(single);
             }
         }
     }
@@ -174,7 +215,10 @@ impl Scope<'_> {
             out.insert((collection.to_owned(), name.to_owned()));
         }
         for (key, value) in members {
-            if kind == Some("list") && key == "item" {
+            if kind == Some("board") && matches!(key.as_str(), "title" | "fields" | "links") {
+                let source = node["source"].as_str().unwrap_or_default();
+                self.fields(value, self.queries.get(source).copied(), form, out);
+            } else if kind == Some("list") && key == "item" {
                 let items = node["items"]["bind"].as_str().unwrap_or_default();
                 let listed = items
                     .strip_prefix("data.")
@@ -236,6 +280,17 @@ fn collect_labels(node: &Value, out: &mut Vec<String>) {
         }
         Some("text") => push(node["value"].as_str()),
         Some("input" | "select" | "checkbox" | "link" | "button") => push(node["label"].as_str()),
+        Some("board") => {
+            for column in node["columns"].as_array().into_iter().flatten() {
+                push(column["label"].as_str());
+            }
+            for item in node["fields"].as_array().into_iter().flatten() {
+                push(item["label"].as_str());
+            }
+            for link in node["links"].as_array().into_iter().flatten() {
+                push(link["label"].as_str());
+            }
+        }
         Some("summary") => {
             let tiles = node["tiles"].as_array().into_iter().flatten();
             for item in tiles.chain(node["groups"].as_array().into_iter().flatten()) {

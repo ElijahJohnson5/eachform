@@ -11,6 +11,7 @@ import type {
 
 import { withTimeout } from './async.ts';
 import type { JsonObject } from './json-data.ts';
+import { movableBoards } from './panel-boards.ts';
 import { PanelDrop } from './panel-scope.ts';
 import type { PanelScope } from './panel-scope.ts';
 import { queryOrder } from './query-order.ts';
@@ -130,6 +131,11 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
       if (!scope.page) throw new PanelDrop('creates_not_allowed_in_slot');
       use(form.createRecord.collection, 'create');
     }
+  }
+  // A board's moves (ADR-0038) transition records of its query's collection, when the query
+  // reads stored records (a Studio preview leaves a draft-only collection's list empty).
+  for (const { board, collection } of movableBoards(panel.tree)) {
+    if (Object.hasOwn(panel.data, board.source)) use(collection, 'transition');
   }
   const access = new Map<string, PageAccess>();
   if (used.size === 0) return { entries, access, records: undefined, store: undefined };

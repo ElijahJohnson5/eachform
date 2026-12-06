@@ -25,6 +25,7 @@ import type {
 import { DefaultReveal } from '@eachform/react';
 import NextLink from 'next/link';
 
+import { FieldOpsBoard } from './eachform-board.tsx';
 import { Label, fieldOpsKindComponents } from './eachform-kind-components.tsx';
 import { FieldOpsSummary } from './eachform-summary.tsx';
 
@@ -278,6 +279,7 @@ export const fieldOpsComponents: Partial<HostComponents> = {
   },
   // Page summaries: a strip of numbers and ranked bars (`eachform-summary.tsx`).
   Summary: FieldOpsSummary,
+  Board: FieldOpsBoard,
   // Conditional fields (ADR-0037): the SDK's reveal, styled in app/globals.css.
   Reveal: DefaultReveal,
 };

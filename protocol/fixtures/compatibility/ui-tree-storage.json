@@ -7352,6 +7352,755 @@
           "at": "data.list.orderBy"
         }
       ]
+    },
+    {
+      "name": "a board groups by a choice field that holds its columns",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issues": {
+            "query": {
+              "collection": "issues",
+              "limit": 50,
+              "orderBy": {
+                "field": "severity",
+                "direction": "desc"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "md",
+          "children": [
+            {
+              "type": "text",
+              "value": "Issues by status",
+              "tone": "strong"
+            },
+            {
+              "type": "board",
+              "id": "issues",
+              "source": "issues",
+              "field": "status",
+              "columns": [
+                {
+                  "value": "open",
+                  "label": "Open"
+                },
+                {
+                  "value": "in_progress",
+                  "label": "In progress"
+                },
+                {
+                  "value": "resolved",
+                  "label": "Resolved"
+                }
+              ],
+              "title": {
+                "bind": "item.body.summary"
+              },
+              "fields": [
+                {
+                  "label": "Severity",
+                  "value": {
+                    "bind": "item.body.severity"
+                  },
+                  "format": {
+                    "kind": "choice",
+                    "labels": {
+                      "low": "Low",
+                      "medium": "Medium",
+                      "high": "High"
+                    }
+                  }
+                },
+                {
+                  "label": "Logged",
+                  "value": {
+                    "bind": "item.createdAt"
+                  }
+                }
+              ],
+              "links": [
+                {
+                  "label": "Open issue",
+                  "page": "issue-status",
+                  "context": {
+                    "recordId": {
+                      "bind": "item.id"
+                    }
+                  }
+                }
+              ],
+              "moves": [
+                {
+                  "from": ["open"],
+                  "to": "in_progress"
+                },
+                {
+                  "from": ["open", "in_progress"],
+                  "to": "resolved"
+                },
+                {
+                  "from": ["resolved"],
+                  "to": "open"
+                }
+              ],
+              "columnLimit": 8
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["jobId", "summary", "severity", "status"],
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": ["low", "medium", "high"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 4096,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "a board's field must be declared",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issues": {
+            "query": {
+              "collection": "issues",
+              "limit": 50,
+              "orderBy": {
+                "field": "severity",
+                "direction": "desc"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "md",
+          "children": [
+            {
+              "type": "text",
+              "value": "Issues by status",
+              "tone": "strong"
+            },
+            {
+              "type": "board",
+              "id": "issues",
+              "source": "issues",
+              "field": "stage",
+              "columns": [
+                {
+                  "value": "open",
+                  "label": "Open"
+                },
+                {
+                  "value": "in_progress",
+                  "label": "In progress"
+                },
+                {
+                  "value": "resolved",
+                  "label": "Resolved"
+                }
+              ],
+              "title": {
+                "bind": "item.body.summary"
+              },
+              "fields": [
+                {
+                  "label": "Severity",
+                  "value": {
+                    "bind": "item.body.severity"
+                  },
+                  "format": {
+                    "kind": "choice",
+                    "labels": {
+                      "low": "Low",
+                      "medium": "Medium",
+                      "high": "High"
+                    }
+                  }
+                },
+                {
+                  "label": "Logged",
+                  "value": {
+                    "bind": "item.createdAt"
+                  }
+                }
+              ],
+              "links": [
+                {
+                  "label": "Open issue",
+                  "page": "issue-status",
+                  "context": {
+                    "recordId": {
+                      "bind": "item.id"
+                    }
+                  }
+                }
+              ],
+              "moves": [
+                {
+                  "from": ["open"],
+                  "to": "in_progress"
+                },
+                {
+                  "from": ["open", "in_progress"],
+                  "to": "resolved"
+                },
+                {
+                  "from": ["resolved"],
+                  "to": "open"
+                }
+              ],
+              "columnLimit": 8
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["jobId", "summary", "severity", "status"],
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": ["low", "medium", "high"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 4096,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "unknown_field",
+          "at": "board.issues"
+        }
+      ]
+    },
+    {
+      "name": "a board's field must be text",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issues": {
+            "query": {
+              "collection": "issues",
+              "limit": 50,
+              "orderBy": {
+                "field": "severity",
+                "direction": "desc"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "md",
+          "children": [
+            {
+              "type": "text",
+              "value": "Issues by status",
+              "tone": "strong"
+            },
+            {
+              "type": "board",
+              "id": "issues",
+              "source": "issues",
+              "field": "count",
+              "columns": [
+                {
+                  "value": "open",
+                  "label": "Open"
+                },
+                {
+                  "value": "in_progress",
+                  "label": "In progress"
+                },
+                {
+                  "value": "resolved",
+                  "label": "Resolved"
+                }
+              ],
+              "title": {
+                "bind": "item.body.summary"
+              },
+              "fields": [
+                {
+                  "label": "Severity",
+                  "value": {
+                    "bind": "item.body.severity"
+                  },
+                  "format": {
+                    "kind": "choice",
+                    "labels": {
+                      "low": "Low",
+                      "medium": "Medium",
+                      "high": "High"
+                    }
+                  }
+                },
+                {
+                  "label": "Logged",
+                  "value": {
+                    "bind": "item.createdAt"
+                  }
+                }
+              ],
+              "links": [
+                {
+                  "label": "Open issue",
+                  "page": "issue-status",
+                  "context": {
+                    "recordId": {
+                      "bind": "item.id"
+                    }
+                  }
+                }
+              ],
+              "moves": [
+                {
+                  "from": ["open"],
+                  "to": "in_progress"
+                },
+                {
+                  "from": ["open", "in_progress"],
+                  "to": "resolved"
+                },
+                {
+                  "from": ["resolved"],
+                  "to": "open"
+                }
+              ],
+              "columnLimit": 8
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["jobId", "summary", "severity", "status"],
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": ["low", "medium", "high"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 4096,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "board.issues"
+        }
+      ]
+    },
+    {
+      "name": "a board cannot group by the anchor",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issues": {
+            "query": {
+              "collection": "issues",
+              "limit": 50,
+              "orderBy": {
+                "field": "severity",
+                "direction": "desc"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "md",
+          "children": [
+            {
+              "type": "text",
+              "value": "Issues by status",
+              "tone": "strong"
+            },
+            {
+              "type": "board",
+              "id": "issues",
+              "source": "issues",
+              "field": "jobId",
+              "columns": [
+                {
+                  "value": "open",
+                  "label": "Open"
+                },
+                {
+                  "value": "in_progress",
+                  "label": "In progress"
+                },
+                {
+                  "value": "resolved",
+                  "label": "Resolved"
+                }
+              ],
+              "title": {
+                "bind": "item.body.summary"
+              },
+              "fields": [
+                {
+                  "label": "Severity",
+                  "value": {
+                    "bind": "item.body.severity"
+                  },
+                  "format": {
+                    "kind": "choice",
+                    "labels": {
+                      "low": "Low",
+                      "medium": "Medium",
+                      "high": "High"
+                    }
+                  }
+                },
+                {
+                  "label": "Logged",
+                  "value": {
+                    "bind": "item.createdAt"
+                  }
+                }
+              ],
+              "links": [
+                {
+                  "label": "Open issue",
+                  "page": "issue-status",
+                  "context": {
+                    "recordId": {
+                      "bind": "item.id"
+                    }
+                  }
+                }
+              ],
+              "moves": [
+                {
+                  "from": ["open"],
+                  "to": "in_progress"
+                },
+                {
+                  "from": ["open", "in_progress"],
+                  "to": "resolved"
+                },
+                {
+                  "from": ["resolved"],
+                  "to": "open"
+                }
+              ],
+              "columnLimit": 8
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["jobId", "summary", "severity", "status"],
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": ["low", "medium", "high"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 4096,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "anchor_field",
+          "at": "board.issues"
+        }
+      ]
+    },
+    {
+      "name": "every column must be a value of the field",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issues": {
+            "query": {
+              "collection": "issues",
+              "limit": 50,
+              "orderBy": {
+                "field": "severity",
+                "direction": "desc"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "md",
+          "children": [
+            {
+              "type": "text",
+              "value": "Issues by status",
+              "tone": "strong"
+            },
+            {
+              "type": "board",
+              "id": "issues",
+              "source": "issues",
+              "field": "status",
+              "columns": [
+                {
+                  "value": "open",
+                  "label": "Open"
+                },
+                {
+                  "value": "in_progress",
+                  "label": "In progress"
+                },
+                {
+                  "value": "resolved",
+                  "label": "Resolved"
+                },
+                {
+                  "value": "closed",
+                  "label": "Closed"
+                }
+              ],
+              "title": {
+                "bind": "item.body.summary"
+              },
+              "fields": [
+                {
+                  "label": "Severity",
+                  "value": {
+                    "bind": "item.body.severity"
+                  },
+                  "format": {
+                    "kind": "choice",
+                    "labels": {
+                      "low": "Low",
+                      "medium": "Medium",
+                      "high": "High"
+                    }
+                  }
+                },
+                {
+                  "label": "Logged",
+                  "value": {
+                    "bind": "item.createdAt"
+                  }
+                }
+              ],
+              "links": [
+                {
+                  "label": "Open issue",
+                  "page": "issue-status",
+                  "context": {
+                    "recordId": {
+                      "bind": "item.id"
+                    }
+                  }
+                }
+              ],
+              "moves": [
+                {
+                  "from": ["open"],
+                  "to": "in_progress"
+                },
+                {
+                  "from": ["open", "in_progress"],
+                  "to": "resolved"
+                },
+                {
+                  "from": ["resolved"],
+                  "to": "open"
+                }
+              ],
+              "columnLimit": 8
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["jobId", "summary", "severity", "status"],
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": ["low", "medium", "high"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 4096,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "option_not_allowed",
+          "at": "board.issues"
+        }
+      ]
     }
   ]
 }

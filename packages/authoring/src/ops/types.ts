@@ -15,6 +15,7 @@
  */
 
 import type {
+  BoardMove,
   FeaturePlan,
   FieldSchema,
   NavigationEntry,
@@ -280,6 +281,24 @@ export interface SetSummaryGroupsOp {
 }
 
 /**
+ * Boards (ADR-0038): what a board view groups by and how its cards move. Each member given is
+ * set; the others stay. `groupBy`: the choice field its columns are; `options`: how columns read
+ * (`null`: as the plan's forms and lists label the field); `moves`: the moves a card may make, each
+ * from one of `from` to `to` (`null` or empty: read only); `columnLimit`: cards per column before
+ * "show more" (`null`: 6). A new board is `addView` with a view of kind `board`; its card fields
+ * are `setViewFields` (the first is the card's title) and its filter and order `setViewFilter`.
+ */
+export interface SetBoardOp {
+  readonly op: 'setBoard';
+  readonly page: string;
+  readonly view: string;
+  readonly groupBy?: string;
+  readonly options?: Readonly<Record<string, string | undefined>> | null;
+  readonly moves?: readonly BoardMove[] | null;
+  readonly columnLimit?: number | null;
+}
+
+/**
  * Conditional UI (ADR-0037): when a view entry shows (`visibleWhen`) or a form field is required
  * (`requiredWhen`), depending on other fields of the record; `null` removes the condition. The
  * entry is the one showing or asking for record field `field`, or (for a computed or fixed value)
@@ -350,6 +369,7 @@ export type PlanOp =
   | RemoveActionStepOp
   | SetSummaryTilesOp
   | SetSummaryGroupsOp
+  | SetBoardOp
   | SetFieldConditionOp
   | AddComputedFieldOp
   | RemoveComputedFieldOp
@@ -386,6 +406,7 @@ export const PLAN_OP_KINDS: readonly PlanOpKind[] = [
   'removeActionStep',
   'setSummaryTiles',
   'setSummaryGroups',
+  'setBoard',
   'setFieldCondition',
   'addComputedField',
   'removeComputedField',

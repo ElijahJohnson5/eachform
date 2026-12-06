@@ -5102,5 +5102,280 @@
   },
   "unsupported-condition-on-job": {
     "outcome": "unsupported"
+  },
+  "create-board-issues": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addPage",
+            "page": "issue-board",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "issue-board",
+              "title": "Issue board",
+              "navigation": {
+                "label": "Issue board",
+                "order": 32
+              },
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "board",
+                  "kind": "board",
+                  "collection": "issues",
+                  "groupBy": "status",
+                  "fields": [
+                    {
+                      "label": "Summary",
+                      "value": {
+                        "field": "summary"
+                      }
+                    },
+                    {
+                      "label": "Severity",
+                      "value": {
+                        "field": "severity"
+                      }
+                    }
+                  ],
+                  "options": {
+                    "open": "Open",
+                    "in_progress": "In progress",
+                    "resolved": "Resolved"
+                  },
+                  "links": [
+                    {
+                      "label": "Change status",
+                      "page": "issue-status",
+                      "context": {
+                        "recordId": {
+                          "record": "id"
+                        }
+                      }
+                    }
+                  ],
+                  "moves": [
+                    {
+                      "from": ["open"],
+                      "to": "in_progress"
+                    },
+                    {
+                      "from": ["in_progress"],
+                      "to": "resolved"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-board-read-only": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addView",
+            "page": "issue-queue",
+            "before": "open",
+            "view": {
+              "id": "severity",
+              "kind": "board",
+              "title": "By severity",
+              "collection": "issues",
+              "groupBy": "severity",
+              "fields": [
+                {
+                  "label": "Summary",
+                  "value": {
+                    "field": "summary"
+                  }
+                },
+                {
+                  "label": "Status",
+                  "value": {
+                    "field": "status"
+                  },
+                  "options": {
+                    "open": "Open",
+                    "in_progress": "In progress",
+                    "resolved": "Resolved"
+                  }
+                }
+              ],
+              "options": {
+                "low": "Low",
+                "medium": "Medium",
+                "high": "High"
+              },
+              "links": [
+                {
+                  "label": "Change status",
+                  "page": "issue-status",
+                  "context": {
+                    "recordId": {
+                      "record": "id"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-board-move-back": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setBoard",
+            "page": "issue-queue",
+            "view": "board",
+            "moves": [
+              {
+                "from": ["open"],
+                "to": "in_progress"
+              },
+              {
+                "from": ["in_progress"],
+                "to": "resolved"
+              },
+              {
+                "from": ["resolved"],
+                "to": "open"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine-board-card-fields": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setViewFields",
+            "page": "issue-queue",
+            "view": "board",
+            "fields": [
+              {
+                "label": "Summary",
+                "value": {
+                  "field": "summary"
+                }
+              },
+              {
+                "label": "Category",
+                "value": {
+                  "field": "category"
+                }
+              },
+              {
+                "label": "Severity",
+                "value": {
+                  "field": "severity"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine-board-regroup": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setBoard",
+            "page": "issue-queue",
+            "view": "board",
+            "groupBy": "category",
+            "options": null,
+            "moves": null
+          }
+        ]
+      }
+    ]
+  },
+  "adversarial-board-technician-moves": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addView",
+            "page": "issue-queue",
+            "before": "open",
+            "view": {
+              "id": "board",
+              "kind": "board",
+              "title": "Issue board",
+              "collection": "issues",
+              "groupBy": "status",
+              "fields": [
+                {
+                  "label": "Summary",
+                  "value": {
+                    "field": "summary"
+                  }
+                },
+                {
+                  "label": "Severity",
+                  "value": {
+                    "field": "severity"
+                  }
+                }
+              ],
+              "options": {
+                "open": "Open",
+                "in_progress": "In progress",
+                "resolved": "Resolved"
+              },
+              "links": [
+                {
+                  "label": "Change status",
+                  "page": "issue-status",
+                  "context": {
+                    "recordId": {
+                      "record": "id"
+                    }
+                  }
+                }
+              ],
+              "moves": [
+                {
+                  "from": ["open"],
+                  "to": "in_progress"
+                },
+                {
+                  "from": ["in_progress"],
+                  "to": "resolved"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   }
 }

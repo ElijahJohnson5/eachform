@@ -42,5 +42,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0035](0035-field-kinds.md)                                       | Field kinds (dates, money, long text, references) without `format`, list order, additive choices         | proposed; implemented (E5-1); references tentative |
 | [0036](0036-bounded-summary-aggregates.md)                        | Summary views: bounded count/sum aggregates under exactly the list access filter, lower bounds past caps | proposed; implemented (E5-3); caps tentative       |
 | [0037](0037-computed-values-and-conditional-ui.md)                | Computed values and conditional fields: one exact evaluator, request day from the host, hidden ignored   | proposed; implemented (E5-4); day zone tentative   |
+| [0038](0038-boards-and-moves.md)                                  | Board views: a card's move is a granted transition, re-checked on the stored record; new moves reviewed  | proposed; implemented (E5-2); caps tentative       |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).

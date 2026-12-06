@@ -19,12 +19,15 @@ export interface PreviewRecord {
   readonly body: JsonObject;
 }
 
-/** A write a form would have made, applied to the preview copy only. */
+/** A write a form or a board move would have made, applied to the preview copy only. */
 export interface PreviewWrite {
-  readonly kind: 'create' | 'save';
+  readonly kind: 'create' | 'save' | 'move';
   readonly collection: string;
   readonly id: string;
   readonly values: JsonObject;
+  /** For a board move (ADR-0038): the card's title and the column it went to. */
+  readonly title?: string;
+  readonly column?: string;
 }
 
 /** A host action a form would have run (a step of its sequence); never run in a preview. */
@@ -256,8 +259,14 @@ export function collectionWords(collection: string): string {
   return fieldWords(collection);
 }
 
-/** "Would add “Drill” to tool loans." / "Would save a record in tool loans." */
+/**
+ * "Would add “Drill” to tool loans." / "Would save a record in tool loans." / "Would move
+ * “Leaking tap” to Done."
+ */
 export function describePreviewWrite(write: PreviewWrite): string {
+  if (write.kind === 'move') {
+    return `Would move ${valueText(write.title ?? 'a card')} to ${write.column ?? 'another column'}.`;
+  }
   const named = Object.values(write.values).find(
     (value): value is string => typeof value === 'string' && value.length > 0,
   );

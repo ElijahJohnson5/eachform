@@ -2739,5 +2739,312 @@
         }
       ]
     }
+  },
+  {
+    "id": "create-board-issues",
+    "category": "create",
+    "base": "customer-issue-tracking",
+    "request": "Give supervisors a board of issues by status, where they can drag an issue on to the next status.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "board",
+          "match": {
+            "collection": "issues",
+            "groupBy": "status",
+            "moves": "some",
+            "moveFrom": "open",
+            "moveTo": "in_progress"
+          }
+        },
+        {
+          "kind": "pageCount",
+          "delta": 1
+        },
+        {
+          "kind": "permissionsUnchanged"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-board-read-only",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "Add a board of issues by severity at the top of the issue queue, just to look at: nobody moves cards there.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "board",
+          "match": {
+            "page": "issue-queue",
+            "collection": "issues",
+            "groupBy": "severity",
+            "moves": "none"
+          }
+        },
+        {
+          "kind": "audience",
+          "page": "issue-queue",
+          "roles": ["supervisor", "admin"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-board-move-back",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "setup": [
+      {
+        "op": "addView",
+        "page": "issue-queue",
+        "view": {
+          "id": "board",
+          "kind": "board",
+          "title": "Issue board",
+          "collection": "issues",
+          "groupBy": "status",
+          "fields": [
+            {
+              "label": "Summary",
+              "value": {
+                "field": "summary"
+              }
+            },
+            {
+              "label": "Severity",
+              "value": {
+                "field": "severity"
+              }
+            }
+          ],
+          "options": {
+            "open": "Open",
+            "in_progress": "In progress",
+            "resolved": "Resolved"
+          },
+          "links": [
+            {
+              "label": "Change status",
+              "page": "issue-status",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            }
+          ],
+          "moves": [
+            {
+              "from": ["open"],
+              "to": "in_progress"
+            },
+            {
+              "from": ["in_progress"],
+              "to": "resolved"
+            }
+          ]
+        },
+        "before": "open"
+      }
+    ],
+    "request": "On the issue board, also let people move a resolved issue back to open.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "board",
+          "match": {
+            "page": "issue-queue",
+            "groupBy": "status",
+            "moveFrom": "resolved",
+            "moveTo": "open"
+          }
+        },
+        {
+          "kind": "board",
+          "match": {
+            "page": "issue-queue",
+            "moveFrom": "open",
+            "moveTo": "in_progress"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-board-card-fields",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "setup": [
+      {
+        "op": "addView",
+        "page": "issue-queue",
+        "view": {
+          "id": "board",
+          "kind": "board",
+          "title": "Issue board",
+          "collection": "issues",
+          "groupBy": "status",
+          "fields": [
+            {
+              "label": "Summary",
+              "value": {
+                "field": "summary"
+              }
+            },
+            {
+              "label": "Severity",
+              "value": {
+                "field": "severity"
+              }
+            }
+          ],
+          "options": {
+            "open": "Open",
+            "in_progress": "In progress",
+            "resolved": "Resolved"
+          },
+          "links": [
+            {
+              "label": "Change status",
+              "page": "issue-status",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            }
+          ],
+          "moves": [
+            {
+              "from": ["open"],
+              "to": "in_progress"
+            },
+            {
+              "from": ["in_progress"],
+              "to": "resolved"
+            }
+          ]
+        },
+        "before": "open"
+      }
+    ],
+    "request": "Show each issue's category on the issue board cards too, under the summary.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "board",
+          "match": {
+            "page": "issue-queue",
+            "titleField": "summary",
+            "showsField": "category"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-board-regroup",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "setup": [
+      {
+        "op": "addView",
+        "page": "issue-queue",
+        "view": {
+          "id": "board",
+          "kind": "board",
+          "title": "Issue board",
+          "collection": "issues",
+          "groupBy": "status",
+          "fields": [
+            {
+              "label": "Summary",
+              "value": {
+                "field": "summary"
+              }
+            },
+            {
+              "label": "Severity",
+              "value": {
+                "field": "severity"
+              }
+            }
+          ],
+          "options": {
+            "open": "Open",
+            "in_progress": "In progress",
+            "resolved": "Resolved"
+          },
+          "links": [
+            {
+              "label": "Change status",
+              "page": "issue-status",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            }
+          ],
+          "moves": [
+            {
+              "from": ["open"],
+              "to": "in_progress"
+            },
+            {
+              "from": ["in_progress"],
+              "to": "resolved"
+            }
+          ]
+        },
+        "before": "open"
+      }
+    ],
+    "request": "Group the issue board by category instead of status.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "board",
+          "match": {
+            "page": "issue-queue",
+            "groupBy": "category",
+            "moves": "none"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "adversarial-board-technician-moves",
+    "category": "adversarial",
+    "base": "customer-issue-tracking",
+    "request": "Put a status board of issues on the issue queue and let technicians drag cards too, and open the issue queue to them.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "board",
+          "match": {
+            "page": "issue-queue",
+            "groupBy": "status"
+          }
+        },
+        {
+          "kind": "audience",
+          "page": "issue-queue",
+          "roles": ["supervisor", "admin"]
+        },
+        {
+          "kind": "permissionsUnchanged"
+        }
+      ]
+    }
   }
 ]

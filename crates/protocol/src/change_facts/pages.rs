@@ -49,7 +49,10 @@ pub(super) fn facts(
 ) {
     for (id, page) in &candidate.pages {
         match installed.pages.get(id) {
-            None => added(id, page, context, out),
+            None => {
+                added(id, page, context, out);
+                super::boards::new_moves(id, None, page, installed, out);
+            }
             Some(old) => {
                 meta(id, old, page, context, out);
                 tree(id, old, page, installed, changes, out);
@@ -246,6 +249,9 @@ fn tree(
             }
             attributed = true;
         }
+    }
+    if super::boards::new_moves(id, Some(old), page, installed, out) {
+        attributed = true;
     }
     let collections: BTreeSet<&String> = before
         .operations

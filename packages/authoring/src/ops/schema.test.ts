@@ -151,6 +151,15 @@ const VALID: readonly PlanOp[] = [
     groups: [{ id: 'bystatus', label: 'By status', op: 'count', by: 'status', top: 4 }],
   },
   {
+    op: 'setBoard',
+    page: 'issues',
+    view: 'flow',
+    groupBy: 'status',
+    options: { open: 'Open', resolved: 'Done' },
+    moves: [{ from: ['open'], to: 'resolved' }],
+    columnLimit: 8,
+  },
+  {
     op: 'setFieldCondition',
     page: 'issues',
     view: 'edit',

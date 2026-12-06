@@ -291,6 +291,18 @@ export interface OutlineView {
     readonly tiles: readonly OutlineSummaryItem[];
     readonly groups: readonly OutlineSummaryItem[];
   };
+  /** A board's grouping, columns, labels, moves and column limit (ADR-0038). */
+  readonly board?: OutlineBoard;
+}
+
+/** A board view as edit mode changes it (ADR-0038): `setBoard` sends members back whole. */
+export interface OutlineBoard {
+  readonly groupBy: string;
+  readonly groupable: readonly { readonly field: string; readonly label: string }[];
+  readonly columns: readonly { readonly value: string; readonly label: string }[];
+  readonly options: Readonly<Record<string, string | undefined>> | null;
+  readonly moves: readonly { readonly from: readonly string[]; readonly to: string }[];
+  readonly columnLimit: number | null;
 }
 
 /** One tile or group of a summary view (ADR-0036): its id and label, and the rest as the plan has it. */

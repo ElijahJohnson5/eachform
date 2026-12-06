@@ -22,7 +22,8 @@
  *   (`controls.ts`): select for an enum, text input, number input with the schema's bounds,
  *   checkbox, and for field kinds (ADR-0035) date, date-time, amount, text area and reference
  *   controls. `action` views (ADR-0018): `action-lower.ts`. `summary` views (ADR-0036): one
- *   aggregate query and a `summary` node (`lower-summary.ts`).
+ *   aggregate query and a `summary` node (`lower-summary.ts`). `board` views (ADR-0038): a
+ *   list query and a `board` node (`lower-board.ts`).
  * - Field kinds (ADR-0035): a displayed record field with a `kind` gets a `format` (only those,
  *   and shown choices with `options`, so plans without either lower to the same bytes as
  *   before); a reference field, edited or shown, makes the page read the resource that lists
@@ -50,32 +51,19 @@ import type {
   FeatureManifest,
   FeaturePlan,
   FeatureStorage,
-  PlanBinding,
   PlanCollection,
-  PlanLink,
   ResourceView,
   UiTree,
 } from '@eachform/protocol';
 
 import { actionForm, stepActions } from './action-lower.ts';
-import {
-  bindingKind,
-  isComputedValue,
-  isResourceView,
-  isSummaryView,
-  pageViews,
-} from './binding.ts';
+import { isBoardView, isResourceView, isSummaryView, pageViews } from './binding.ts';
 import { controlFor } from './controls.ts';
-import {
-  binderAt,
-  computedFormat,
-  formBinder,
-  formChildren,
-  formUsesExpressions,
-  lowerComputation,
-  lowerCondition,
-} from './expression-lower.ts';
-import { choiceFormat, displayFormat, kindControlNode } from './kind-lower.ts';
+import { formBinder, formChildren, formUsesExpressions } from './expression-lower.ts';
+import { kindControlNode } from './kind-lower.ts';
+import { boardView } from './lower-board.ts';
+import { fieldsNode, inputExpression, withLinks } from './lower-fields.ts';
+import type { Scope } from './lower-fields.ts';
 import { summaryView } from './lower-summary.ts';
 import { referenceSource } from './references.ts';
 import type { ReferenceSource } from './references.ts';
@@ -130,108 +118,6 @@ export function lowerStorage(plan: FeaturePlan): FeatureStorage | undefined {
     if (collection) collections[name] = lowerCollection(collection);
   }
   return { protocol: 1, collections };
-}
-
-/**
- * How bindings of one view lower: output or record fields under `prefix` (`item`, or
- * `data.<key>`), and whether they are record bodies (`<prefix>.body.<path>`).
- */
-interface Scope {
-  readonly prefix: string;
-  readonly record: boolean;
-  /** The record schema's properties, for the `format` of kinded fields (record scopes). */
-  readonly properties?: PlanCollection['record']['properties'];
-  /** The source the page reads `entity` references through (registers it on the page). */
-  readonly reference?: (entity: string) => ReferenceSource;
-}
-
-function expression(binding: PlanBinding, scope: Scope): unknown {
-  const bound = bindingKind(binding);
-  if (bound.kind === 'const') return bound.value;
-  if (bound.kind === 'context') return { bind: `slot.${bound.path}` };
-  if (bound.kind === 'record') return { bind: `${scope.prefix}.${bound.name}` };
-  return { bind: `${scope.prefix}${scope.record ? '.body' : ''}.${bound.path}` };
-}
-
-/** An input value (resource input, query value, record id, anchor): literal or `slot.*`. */
-function inputExpression(binding: PlanBinding): unknown {
-  return expression(binding, { prefix: 'data', record: false });
-}
-
-/** The node showing `fields` with bindings in `scope`. */
-function fieldsNode(fields: readonly DisplayField[], scope: Scope): unknown {
-  const children: unknown[] = [];
-  let rows: unknown[] = [];
-  const flush = (): void => {
-    if (rows.length > 0) children.push({ type: 'keyValue', items: rows });
-    rows = [];
-  };
-  const bind = binderAt(scope.prefix, scope.record);
-  for (const field of fields) {
-    // Computed values and conditions (ADR-0037): `expression-lower.ts`.
-    const shown = field.value;
-    const computed = isComputedValue(shown)
-      ? lowerComputation(shown.compute, bind, scope.properties ?? {})
-      : undefined;
-    const binding = isComputedValue(shown) ? undefined : shown;
-    const value = binding === undefined ? computed?.expression : expression(binding, scope);
-    const when =
-      field.visibleWhen === undefined ? undefined : lowerCondition(field.visibleWhen, bind.field);
-    if (field.display === 'badge') {
-      flush();
-      const node = {
-        type: 'stack',
-        gap: 'sm',
-        children: [
-          { type: 'text', value: field.label, tone: 'muted' },
-          { type: 'badge', value },
-        ],
-      };
-      // oxlint-disable-next-line unicorn/no-thenable -- a UI tree `when` node
-      children.push(when === undefined ? node : { type: 'when', test: when, then: node });
-    } else {
-      const format =
-        binding === undefined
-          ? computed && computedFormat(computed.type)
-          : ((scope.record && scope.properties !== undefined
-              ? displayFormat(binding, scope.properties, scope.reference)
-              : undefined) ?? choiceFormat(field.options));
-      rows.push({
-        label: field.label,
-        value,
-        ...(format === undefined ? {} : { format }),
-        ...(when === undefined ? {} : { when }),
-      });
-    }
-  }
-  flush();
-  return children.length === 1 ? children[0] : { type: 'stack', gap: 'sm', children };
-}
-
-/** `node` followed by its links (bindings in `scope`), or `node` alone without links. */
-function withLinks(
-  node: unknown,
-  links: readonly PlanLink[] | undefined,
-  scope: Scope,
-  plan: FeaturePlan | undefined,
-): unknown {
-  if (links === undefined || links.length === 0) return node;
-  const linkNodes = links.map((link) => {
-    const target = plan?.pages[link.page];
-    if (!target) throw new Error(`link to unknown page ${link.page} (check the plan first)`);
-    const context = Object.fromEntries(
-      Object.entries(link.context ?? {}).flatMap(([name, binding]) =>
-        binding === undefined ? [] : [[name, expression(binding, scope)]],
-      ),
-    );
-    return {
-      type: 'link',
-      label: link.label,
-      page: target.slug,
-      ...(Object.keys(context).length > 0 ? { context } : {}),
-    };
-  });
-  return { type: 'stack', gap: 'sm', children: [node, ...linkNodes] };
 }
 
 /** The form control nodes for `fields` of `collection` (initial values from `valuePrefix`). */
@@ -456,7 +342,9 @@ export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: Capabilit
       ? resourceView(view, key, plan)
       : isSummaryView(view)
         ? summaryView(view, key, plan)
-        : collectionView(view, key, plan, catalog, reference);
+        : isBoardView(view)
+          ? boardView(view, key, plan, reference)
+          : collectionView(view, key, plan, catalog, reference);
     if (lowered.source !== undefined) data[key] = lowered.source;
     nodes.push(
       view.title === undefined
@@ -497,7 +385,7 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
     for (const { view } of pageViews(page, '')) {
       if (isResourceView(view)) {
         resources[view.source.resource] = range(`resource:${view.source.resource}`);
-      } else if (!isSummaryView(view)) {
+      } else if (!isSummaryView(view) && !isBoardView(view)) {
         for (const name of stepActions(view)) actions[name] = range(`action:${name}`);
       }
     }

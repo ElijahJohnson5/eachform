@@ -1,0 +1,14 @@
+{
+  "surface": "custom.page",
+  "slug": "issue-board",
+  "pageContext": {},
+  "feature": "customer-issue-tracking",
+  "pageId": "issue-board",
+  "formId": "issues",
+  "values": {},
+  "expectedVersion": 3,
+  "idempotencyKey": "0123456789abcdef0123456789abcdef",
+  "move": {
+    "record": "rec-0000000000000000000001"
+  }
+}

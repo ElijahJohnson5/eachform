@@ -38,6 +38,9 @@ fn unclassified(reason: &str, subject: &str) -> String {
         "resource.removed" => format!("stops reading {subject}"),
         "page.slug" => format!("moves a page to the address {subject}"),
         "page.records" => format!("lets a page use {subject} records it did not use before"),
+        "page.transition" => {
+            format!("lets people move {subject} records on a board in a way they could not before")
+        }
         "manifest.ui" => format!("changes the custom component {subject}"),
         "manifest.tests" => "changes the feature's tests".to_owned(),
         "manifest.protocol" => format!("moves the feature to protocol version {subject}"),
@@ -254,6 +257,10 @@ mod tests {
                 "jobs.recordInspection"
             )),
             "stops using the action jobs.recordInspection"
+        );
+        assert_eq!(
+            describe(&unclassified_fact("page.transition", "issues")),
+            "lets people move issues records on a board in a way they could not before"
         );
         assert_eq!(
             describe(&unclassified_fact("something.new", "x")),

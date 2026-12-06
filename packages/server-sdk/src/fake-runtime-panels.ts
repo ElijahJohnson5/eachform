@@ -1,6 +1,6 @@
 // Installed feature panels of the fake runtime and how it resolves them for one slot call.
 
-import { DEFAULT_QUERY_LIMIT, canonicalize } from '@eachform/protocol';
+import { DEFAULT_QUERY_LIMIT, canonicalize, collectBoards } from '@eachform/protocol';
 import type {
   CollectionDefinition,
   FeatureStorage,
@@ -201,6 +201,12 @@ export function resolveInstalledPanel(
       };
       if (thenAction) actions[thenAction.name] = version(thenAction.name);
     }
+  }
+  // A board's moves (ADR-0038) are the `transition` operation on its query's collection.
+  for (const board of collectBoards(panel.tree.root)) {
+    const source = panel.tree.data[board.source];
+    if (board.moves === undefined || source === undefined || !('query' in source)) continue;
+    if (!use(source.query.collection, 'transition')) return null;
   }
   return {
     feature: panel.feature,

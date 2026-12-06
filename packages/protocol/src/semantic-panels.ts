@@ -5,6 +5,7 @@ import { canonicalBytes, canonicalize } from './canonical.ts';
 import { checkTreeStorage } from './compat.ts';
 import { isCalendarDate } from './field-values-dates.ts';
 import type { FeatureStorage, UiTree } from './generated/types.ts';
+import { checkPanelBoards } from './semantic-board.ts';
 import { isObject, object } from './semantic-json.ts';
 import type { JsonObject } from './semantic-json.ts';
 import { checkAggregateResult } from './semantic-summary.ts';
@@ -60,8 +61,16 @@ function checkPanel(panel: JsonObject, at: string, kind: PanelKind): void {
   if (!sameKeys(Object.keys(data), Object.keys(sources))) {
     throw new Error(`${at}.data keys differ from the tree's data keys`);
   }
-  if (kind === 'response') checkResponseData(data, records, queries, at);
-  else checkResolution(panel, tree, sources, records, queries, at);
+  if (kind === 'response') {
+    checkResponseData(data, records, queries, at);
+    try {
+      checkPanelBoards(panel, tree);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`${at}: ${detail}`, { cause: error });
+    }
+  }
+  if (kind === 'resolution') checkResolution(panel, tree, sources, records, queries, at);
 }
 
 /** A query's `limit`, or the default when the tree sets none. */

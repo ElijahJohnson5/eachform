@@ -56,13 +56,17 @@ export { formatUtcSeconds, nowUnixSeconds, parseUtcSeconds } from './utc.ts';
 export { ProtocolError } from './errors.ts';
 export type { AggregateGroup, AggregateResult, MeasureResult } from './aggregate.ts';
 export { aggregateRecords } from './aggregate.ts';
+export { collectBoards } from './compat-board.ts';
+export { movableBoards } from './semantic-board.ts';
 export type { SchemaProblem } from './explain.ts';
 export { explainSchema } from './explain.ts';
 export type { Limits } from './json.ts';
 export { checkLimits, parseJson } from './json.ts';
 export {
+  DEFAULT_COLUMN_LIMIT,
   DEFAULT_GROUP_TOP,
   DEFAULT_QUERY_LIMIT,
+  MAX_BOARDS,
   MAX_BUTTONS,
   MAX_COMPUTATION_DEPTH,
   MAX_CONDITION_DEPTH,

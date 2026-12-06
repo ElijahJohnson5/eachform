@@ -65,7 +65,7 @@ pub async fn load(artifact: &Artifact) -> laravel::Result<RevisionContents> {
 impl RevisionContents {
     /// The record operations the pages use, per collection that has a page access class (the
     /// runtime ignores operations on others): reads for record sources, lists for queries,
-    /// updates and creates for record forms, transitions for transition steps.
+    /// updates and creates for record forms, transitions for transition steps and board moves.
     pub fn required_operations(&self) -> laravel::Result<CollectionOperations> {
         let mut operations: BTreeMap<String, BTreeSet<RecordOperation>> = BTreeMap::new();
         for page in &self.pages {
@@ -97,6 +97,10 @@ impl RevisionContents {
                         add(&locator.collection, RecordOperation::Transition);
                     }
                 }
+            }
+            // A board's moves (ADR-0038) transition records of its query's collection.
+            for collection in tree.board_transitions() {
+                add(collection, RecordOperation::Transition);
             }
         }
         let with_access = |name: &String| {

@@ -44,6 +44,7 @@ import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { LogFields } from './logger.ts';
 import { runAggregate } from './panel-aggregates.ts';
+import { boardAccess } from './panel-boards.ts';
 import { checkPanel } from './panel-checks.ts';
 import type { CheckedPanel } from './panel-checks.ts';
 import { readRecord, runQuery } from './panel-records.ts';
@@ -265,12 +266,14 @@ export async function runPanel(
       }),
     );
     scope.deps.logger.info('eachform.slot.panel_served', fields);
+    const boards = boardAccess(scope, panel, checked);
     return {
       feature: panel.feature,
       panelId: panel.panelId,
       diagnosticId,
       tree: panel.tree,
       data: Object.fromEntries(values),
+      ...(boards === undefined ? {} : { boards }),
       ...panelNow(panel.tree, scope.context),
     };
   } catch (error) {

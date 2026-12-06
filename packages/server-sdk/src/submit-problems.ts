@@ -56,6 +56,19 @@ export class Conflict extends RouteError {
   }
 }
 
+/**
+ * A refusal that carries extra problem members, such as the refreshed panel of a refused board
+ * move (ADR-0038), so the browser shows the record where it really is.
+ */
+export class Refused extends RouteError {
+  readonly extra: Readonly<Record<string, unknown>>;
+
+  constructor(code: RouteErrorCode, log: string, extra: Readonly<Record<string, unknown>>) {
+    super(code, log);
+    this.extra = extra;
+  }
+}
+
 /** Thrown with the field errors of a 422 (protocol `submit-problem` `errors`). */
 export class InvalidValues extends RouteError {
   readonly errors: readonly FieldError[];

@@ -6,6 +6,7 @@
 // passed validation.
 
 import { canonicalize } from './canonical.ts';
+import { checkBoards } from './compat-board.ts';
 import { addedChoices, isKindField, kindFieldFits, orderProblem } from './field-kinds.ts';
 import type { KindFieldNode } from './field-kinds.ts';
 import type {
@@ -317,6 +318,8 @@ function checkMeasure(
  *   record (its other properties are kept), so it need not cover the required ones. Fields are
  *   at `form.<id>.<field>`.
  *
+ * Then every board's field ({@link checkBoards}, ADR-0038).
+ *
  * Forms without `saveRecord` or `createRecord` are not compared: their values only feed
  * `thenAction` or action steps. A form's transition steps are checked first
  * ({@link checkTransitions}).
@@ -407,5 +410,6 @@ export function checkTreeStorage(tree: UiTree, storage: FeatureStorage): Issue[]
       }
     }
   }
+  checkBoards(tree, declared, issues);
   return issues;
 }

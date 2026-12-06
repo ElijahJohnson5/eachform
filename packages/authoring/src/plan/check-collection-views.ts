@@ -9,6 +9,7 @@
 
 import type {
   AccessClass,
+  BoardView,
   CollectionView,
   PlanBinding,
   PlanCollection,
@@ -113,7 +114,7 @@ export function routeContextField(
 /** The plan's own collection the view names, or undefined (reported) when it is not one. */
 export function viewCollection(
   ctx: CheckContext,
-  view: CollectionView | SummaryView,
+  view: CollectionView | SummaryView | BoardView,
   vat: string,
 ): PlanCollection | undefined {
   const declared = ctx.collectionNames;
@@ -143,7 +144,7 @@ export function viewCollection(
 /** The access class on this page's surface, and the operations the view needs. */
 export function checkAccess(
   ctx: CheckContext,
-  view: CollectionView | SummaryView,
+  view: CollectionView | SummaryView | BoardView,
   vat: string,
   page: PageScope,
   collection: PlanCollection,

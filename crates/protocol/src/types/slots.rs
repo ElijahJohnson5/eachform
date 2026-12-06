@@ -282,9 +282,21 @@ pub struct SlotPanel {
     /// Every data key of the tree: resource output, or a record (`feature-record` shape; `None`,
     /// serialized as `null`, when it does not exist).
     pub data: BTreeMap<String, Option<Map<String, Value>>>,
+    /// Per board with moves (ADR-0038): whether the actor holds a role the access class requires
+    /// for `transition`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boards: Option<BTreeMap<String, BoardAccess>>,
     /// The request's day, for a tree that binds `now.today` (ADR-0037).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<PanelNow>,
+}
+
+/// What a served panel says about one of its boards (ADR-0038).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BoardAccess {
+    /// Whether the actor holds a role the collection's access class requires for `transition`.
+    pub can_move: bool,
 }
 
 /// The request's day the host SDK computed for `now.today` (ADR-0037).

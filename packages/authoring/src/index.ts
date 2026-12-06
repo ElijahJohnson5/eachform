@@ -58,4 +58,5 @@ export type {
   OutlineRule,
   OutlineView,
 } from './outline.ts';
+export type { OutlineBoard } from './outline-board.ts';
 export { DRAFT_MOVED } from './engine-turns.ts';

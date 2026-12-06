@@ -118,7 +118,8 @@ impl UiTree {
                 | UiNode::TextArea { .. }
                 | UiNode::ReferenceSelect { .. }
                 | UiNode::Link { .. }
-                | UiNode::Summary { .. } => {}
+                | UiNode::Summary { .. }
+                | UiNode::Board { .. } => {}
             }
         }
         let mut out = Vec::new();

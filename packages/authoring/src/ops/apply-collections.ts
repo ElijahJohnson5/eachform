@@ -8,7 +8,14 @@
 
 import type { FeaturePlan, FieldSchema, PlanCollection } from '@eachform/protocol';
 
-import { collectionOf, fieldSchemaOf, pageOf, recordFieldOf, viewOf, viewsOver } from './access.ts';
+import {
+  collectionOf,
+  fieldSchemaOf,
+  fieldViewsOver,
+  pageOf,
+  recordFieldOf,
+  viewOf,
+} from './access.ts';
 import { choiceWords, choiceWordsFor } from './describe.ts';
 import {
   choices,
@@ -179,6 +186,11 @@ export function addField(plan: FeaturePlan, op: AddFieldOp, context: ApplyContex
       op.schema.type === 'string' && op.schema.enum !== undefined
         ? { options: choiceWordsFor(op.schema.enum) }
         : {};
+    if (view.kind === 'board') {
+      // A card shows its title and at most four more values.
+      view.fields.push({ label: op.label, value: { field: op.field }, ...options });
+      continue;
+    }
     const entry: ViewField =
       view.kind === 'list' || view.kind === 'detail'
         ? { label: op.label, value: { field: op.field }, ...options }
@@ -199,11 +211,10 @@ export function addField(plan: FeaturePlan, op: AddFieldOp, context: ApplyContex
 
 /** Removes every entry showing `field` from the views over `collection`. */
 function removeFromViews(plan: FeaturePlan, collection: string, name: string): void {
-  for (const { view } of viewsOver(plan, collection)) {
-    const kept = view.fields.filter((entry) => recordFieldOf(entry) !== name);
-    if (kept.length !== view.fields.length) {
-      view.fields.splice(0, view.fields.length, ...kept);
-    }
+  for (const { view } of fieldViewsOver(plan, collection)) {
+    const fields: ViewField[] = view.fields;
+    const kept = fields.filter((entry) => recordFieldOf(entry) !== name);
+    if (kept.length !== fields.length) fields.splice(0, fields.length, ...kept);
   }
 }
 
@@ -222,7 +233,7 @@ export function removeField(plan: FeaturePlan, op: RemoveFieldOp, context: Apply
 export function setFieldLabel(plan: FeaturePlan, op: SetFieldLabelOp): Result {
   const found = field(plan, op.collection, op.field);
   if (isFailure(found)) return found;
-  const views = viewsOver(plan, op.collection).filter(
+  const views = fieldViewsOver(plan, op.collection).filter(
     ({ pageId, viewId }) => op.in === undefined || (op.in.page === pageId && op.in.view === viewId),
   );
   let renamed = 0;
@@ -293,8 +304,8 @@ function choiceField(
 
 /** Entries (form controls and shown values) of `field` that label its choices. */
 function optionEntries(plan: FeaturePlan, collection: string, name: string) {
-  return viewsOver(plan, collection).flatMap(({ view }) =>
-    view.fields.filter(
+  return fieldViewsOver(plan, collection).flatMap(({ view }) =>
+    (view.fields as readonly ViewField[]).filter(
       (entry) => recordFieldOf(entry) === name && 'options' in entry && entry.options !== undefined,
     ),
   );

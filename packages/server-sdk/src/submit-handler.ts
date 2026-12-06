@@ -85,7 +85,7 @@ import { SubmitTrail, actorFields, auditSubmit } from './submit-audit.ts';
 import { Conflict, InvalidValues, problem } from './submit-problems.ts';
 import { attemptTag, checkValues, mapInput, sameWrite, storageFailure } from './submit-values.ts';
 
-export { Conflict, InvalidValues, problem } from './submit-problems.ts';
+export { Conflict, InvalidValues, Refused, problem } from './submit-problems.ts';
 export { attemptTag, checkValues, sameWrite, storageFailure } from './submit-values.ts';
 
 /** Largest submit body: the protocol's `submit-request` pre-parse limit. */

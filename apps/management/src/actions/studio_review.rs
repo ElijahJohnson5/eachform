@@ -222,8 +222,9 @@ fn added_choices(
         .collect()
 }
 
-/// Labels a page shows: key-value labels, texts, field labels, link labels and a summary's tile,
-/// tile-link and breakdown labels (ADR-0036), deduplicated.
+/// Labels a page shows: key-value labels, texts, field labels, link labels, a summary's tile,
+/// tile-link and breakdown labels (ADR-0036) and a board's column, card field and card link
+/// labels (ADR-0038), deduplicated.
 fn collect_labels(node: &Value, out: &mut Vec<String>) {
     let mut push = |label: Option<&str>| {
         if let Some(label) = label
@@ -243,6 +244,17 @@ fn collect_labels(node: &Value, out: &mut Vec<String>) {
             "input" | "select" | "checkbox" | "link" | "dateInput" | "dateTimeInput" | "moneyInput" | "textArea"
             | "referenceSelect",
         ) => push(node["label"].as_str()),
+        Some("board") => {
+            for column in node["columns"].as_array().into_iter().flatten() {
+                push(column["label"].as_str());
+            }
+            for item in node["fields"].as_array().into_iter().flatten() {
+                push(item["label"].as_str());
+            }
+            for link in node["links"].as_array().into_iter().flatten() {
+                push(link["label"].as_str());
+            }
+        }
         Some("summary") => {
             for tile in node["tiles"].as_array().into_iter().flatten() {
                 push(tile["label"].as_str());
@@ -418,6 +430,24 @@ mod tests {
         let mut plain = facts(&[]);
         plain.choices.clear();
         assert!(added_choices(&plain, &facts(&["low"]), &labels).is_empty());
+    }
+
+    #[test]
+    fn a_board_shows_its_column_card_and_link_labels() {
+        let root = json!({
+            "type": "board",
+            "id": "issues",
+            "source": "issues",
+            "field": "status",
+            "columns": [{ "value": "open", "label": "Open" }, { "value": "resolved", "label": "Resolved" }],
+            "title": { "bind": "item.body.summary" },
+            "fields": [{ "label": "Severity", "value": { "bind": "item.body.severity" } }],
+            "links": [{ "label": "Open issue", "page": "issue" }],
+            "moves": [{ "from": ["open"], "to": "resolved" }]
+        });
+        let mut labels = Vec::new();
+        collect_labels(&root, &mut labels);
+        assert_eq!(labels, ["Open", "Resolved", "Severity", "Open issue"]);
     }
 
     #[test]

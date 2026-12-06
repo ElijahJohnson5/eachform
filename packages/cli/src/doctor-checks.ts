@@ -16,6 +16,7 @@ import {
   clientImportsOfServer,
   importsServerOnly,
   installedVersion,
+  mapsWithoutBoard,
   mapsWithoutSummary,
   resolveUserTodo,
   routeFiles,
@@ -361,6 +362,18 @@ export function serverChecks(
           1,
           'EF0154',
           `${withoutSummary.slice(0, 3).join(', ')} map${withoutSummary.length === 1 ? 's' : ''} host components but not Summary: summaries use the eachform default`,
+        ),
+  );
+  const withoutBoard = mapsWithoutBoard(project.root);
+  findings.push(
+    withoutBoard.length === 0
+      ? ok('board', 1, 'boards render with your components or the defaults alone')
+      : problem(
+          'warn',
+          'board',
+          1,
+          'EF0157',
+          `${withoutBoard.slice(0, 3).join(', ')} map${withoutBoard.length === 1 ? 's' : ''} host components but not Board: boards use the eachform default`,
         ),
   );
   const diagnostics = loaded.catalog?.diagnostics ?? [];

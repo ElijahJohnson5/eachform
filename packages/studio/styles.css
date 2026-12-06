@@ -2932,3 +2932,81 @@
   min-width: 0;
   max-width: 20rem;
 }
+
+/* A board in edit mode (ADR-0038): where its columns come from, the columns themselves (renamed in
+   place), how many cards a column shows, and its moves in words. */
+.ef-edit-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-sunken);
+  font-size: 0.875rem;
+}
+
+.ef-edit-board__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ef-edit-board__label {
+  margin: 0;
+  color: var(--ef-color-muted);
+  font-weight: 600;
+}
+
+.ef-edit-board__select {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-width: 18rem;
+}
+
+.ef-edit-board__select--short {
+  flex-basis: 12rem;
+}
+
+.ef-edit-board__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+.ef-edit-board__columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ef-edit-board__column {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--ef-color-line);
+  border-radius: 999px;
+  background: var(--ef-color-surface);
+}
+
+.ef-edit-board__column .ef-inline-name {
+  margin: 0;
+}
+
+.ef-edit-board__moves {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ef-edit-board__move-list {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  overflow-wrap: anywhere;
+  color: var(--ef-color-ink);
+}

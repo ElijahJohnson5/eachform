@@ -1,6 +1,7 @@
 //! Cross-reference checks that JSON Schema cannot express. Run only on schema-valid values;
 //! mirrored in `packages/protocol/src/semantic.ts`.
 
+mod board;
 mod documents;
 mod field_kinds;
 mod panels;
@@ -14,6 +15,7 @@ use crate::canonical::canonical_json;
 use crate::documents::Document;
 use crate::error::{ProtocolError, Stage};
 use crate::{checks, normalize_integers};
+pub use board::{DEFAULT_COLUMN_LIMIT, MAX_BOARDS};
 use documents::{
     check_capability_catalog, check_contract_bundle, check_feature_manifest, check_feature_record,
     check_feature_storage, check_local_installation_config, check_navigation_resolution,

@@ -19,6 +19,7 @@
 import { isCalendarDate } from '@eachform/protocol/values';
 import type { RequestDay } from '@eachform/protocol/values';
 
+import { collectBoards } from './board-model.ts';
 import {
   DIAGNOSTIC_ID_PATTERN,
   FEATURE_ID_PATTERN,
@@ -40,6 +41,7 @@ import type {
   ValidPanel,
 } from './protocol.ts';
 import { STEP_CHECKS } from './validate-actions.ts';
+import { panelBoards } from './validate-board.ts';
 import {
   Invalid,
   array,
@@ -114,10 +116,10 @@ function panelData(
   return out;
 }
 
-/** A slot-response panel (closed: no `forms`, `collections` or other members). */
+/** A slot-response panel (closed: no `forms`, `collections` or other members; `boards` optional). */
 function panel(value: unknown, path: string): ValidPanel {
   const raw = object(value, path, 'panel');
-  keys(raw, path, ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], ['now']);
+  keys(raw, path, ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], ['boards', 'now']);
   const feature = patterned(
     raw['feature'],
     `${path}/feature`,
@@ -139,7 +141,15 @@ function panel(value: unknown, path: string): ValidPanel {
   const validTree = tree(raw['tree'], `${path}/tree`);
   const data = panelData(raw['data'], validTree.data, path);
   const panelInfo = { feature, panelId, diagnosticId, tree: validTree, data };
-  return raw['now'] === undefined ? panelInfo : { ...panelInfo, now: panelNow(raw['now'], path) };
+  const dated =
+    raw['now'] === undefined ? panelInfo : { ...panelInfo, now: panelNow(raw['now'], path) };
+  if (raw['boards'] === undefined) return dated;
+  const movable = new Set(
+    collectBoards(validTree.root)
+      .filter((board) => board.moves !== undefined)
+      .map((board) => board.id),
+  );
+  return { ...dated, boards: panelBoards(raw['boards'], `${path}/boards`, movable) };
 }
 
 const TIME_ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+/-]*$/;

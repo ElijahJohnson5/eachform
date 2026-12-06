@@ -311,6 +311,63 @@ fn a_summary_tile_may_link_to_a_page_of_the_feature() {
     load(&fixture).unwrap();
 }
 
+/// Adds a board of the job's items by state (ADR-0038) to the items page, its cards linking to
+/// `slug`, with a move from `ok` to `broken` when `moves`.
+fn add_board(fixture: &Fixture, slug: &str, moves: bool) {
+    fixture.edit_json(ITEMS_PAGE, |t| {
+        let mut board = json!({
+            "type": "board",
+            "id": "states",
+            "source": "list",
+            "field": "state",
+            "columns": [{ "value": "ok", "label": "OK" }, { "value": "broken", "label": "Broken" }],
+            "title": { "bind": "item.body.name" },
+            "links": [{ "label": "Edit", "page": slug, "context": { "recordId": { "bind": "item.id" } } }]
+        });
+        if moves {
+            board["moves"] = json!([{ "from": ["ok"], "to": "broken" }]);
+        }
+        t["root"]["children"].as_array_mut().unwrap().push(board);
+    });
+    fixture.refresh_digests();
+}
+
+#[test]
+fn a_board_with_moves_needs_the_transition_operation() {
+    let fixture = items_fixture();
+    add_board(&fixture, "item-edit", true);
+    // Not granted `transition`: the page is loaded, but withheld for tenant A.
+    let installations = load(&fixture).unwrap();
+    let install = &installations.installations("tenant-a")[0];
+    let (_, _, panel) = install
+        .pages_on("custom.page")
+        .find(|(id, _, _)| *id == "items")
+        .unwrap();
+    let ops: Vec<&str> = panel.operations["items"]
+        .iter()
+        .map(|op| op.name())
+        .collect();
+    assert_eq!(ops, ["list", "create", "transition"]);
+    assert!(!install.operation_granted("items", eachform_protocol::RecordOperation::Transition));
+}
+
+#[test]
+fn a_read_only_board_needs_only_the_list() {
+    let fixture = items_fixture();
+    add_board(&fixture, "item-edit", false);
+    let installations = load(&fixture).unwrap();
+    let install = &installations.installations("tenant-a")[0];
+    let (_, _, panel) = install
+        .pages_on("custom.page")
+        .find(|(id, _, _)| *id == "items")
+        .unwrap();
+    let ops: Vec<&str> = panel.operations["items"]
+        .iter()
+        .map(|op| op.name())
+        .collect();
+    assert_eq!(ops, ["list", "create"]);
+}
+
 #[test]
 fn page_only_constructs_and_unsafe_pages_are_refused() {
     type Edit = Box<dyn Fn(&Fixture)>;
@@ -386,6 +443,11 @@ fn page_only_constructs_and_unsafe_pages_are_refused() {
                 });
                 f.refresh_digests();
             }),
+            "page `items`: link to `elsewhere`: not a page of this feature on `custom.page`",
+        ),
+        (
+            "a board card linking to a page the feature does not have",
+            Box::new(|f: &Fixture| add_board(f, "elsewhere", false)),
             "page `items`: link to `elsewhere`: not a page of this feature on `custom.page`",
         ),
         (

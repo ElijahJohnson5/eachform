@@ -8,9 +8,16 @@
 //   --eachform-color-success, --eachform-color-warning, --eachform-color-danger,
 //   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
+import { boardStyles } from './default-styles-board.ts';
 import { summaryStyles } from './default-styles-summary.ts';
 import { formRuleStyles } from './form-rule-styles.ts';
 import { kindStyles } from './kind-styles.ts';
+
+/**
+ * Only the default `Board`'s rules (included in `defaultStyles`): for a host that maps its own
+ * components but keeps the default board, styled through the custom properties above.
+ */
+export { boardStyles } from './default-styles-board.ts';
 
 /** The default components' CSS, for a host that injects styles itself (a shadow root, say). */
 export const defaultStyles: string = `/* @eachform/react default components. */
@@ -455,4 +462,6 @@ a.eachform-link:hover {
 ${kindStyles}
 ${formRuleStyles}
 
-${summaryStyles}`;
+${summaryStyles}
+
+${boardStyles}`;

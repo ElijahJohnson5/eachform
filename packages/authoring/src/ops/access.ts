@@ -5,6 +5,7 @@
  */
 
 import type {
+  BoardView,
   CollectionView,
   DisplayField,
   EditField,
@@ -65,9 +66,14 @@ export function viewOf(
   return view === undefined ? undefined : { view, index };
 }
 
-/** A view that lists, shows or edits records (not a summary). */
+/** A view that lists, shows or edits records (not a summary or a board). */
 export function isCollectionView(view: PlanView): view is CollectionView {
-  return Object.hasOwn(view, 'collection') && view.kind !== 'summary';
+  return Object.hasOwn(view, 'collection') && view.kind !== 'summary' && view.kind !== 'board';
+}
+
+/** A view of records in columns by a choice field (ADR-0038). */
+export function isBoardView(view: PlanView): view is BoardView {
+  return view.kind === 'board';
 }
 
 /** A view of numbers over a collection (ADR-0036). */
@@ -75,9 +81,11 @@ export function isSummaryView(view: PlanView): view is SummaryView {
   return view.kind === 'summary';
 }
 
-/** The collection a collection or summary view is over. */
+/** The collection a collection, summary or board view is over. */
 export function viewCollection(view: PlanView): string | undefined {
-  return isCollectionView(view) || isSummaryView(view) ? view.collection : undefined;
+  return isCollectionView(view) || isSummaryView(view) || isBoardView(view)
+    ? view.collection
+    : undefined;
 }
 
 export function isDisplayField(field: ViewField): field is DisplayField {
@@ -142,6 +150,9 @@ export type LocatedCollectionView = LocatedView & { readonly view: CollectionVie
 /** A located summary view. */
 export type LocatedSummaryView = LocatedView & { readonly view: SummaryView };
 
+/** A located board view. */
+export type LocatedBoardView = LocatedView & { readonly view: BoardView };
+
 /** Record views over `collection` (not summaries), in plan order. */
 export function viewsOver(plan: FeaturePlan, collection: string): LocatedCollectionView[] {
   return allViews(plan).filter(
@@ -156,6 +167,27 @@ export function summariesOver(plan: FeaturePlan, collection?: string): LocatedSu
     (located): located is LocatedSummaryView =>
       isSummaryView(located.view) &&
       (collection === undefined || located.view.collection === collection),
+  );
+}
+
+/** Board views (over `collection`, if given), in plan order. */
+export function boardsOver(plan: FeaturePlan, collection?: string): LocatedBoardView[] {
+  return allViews(plan).filter(
+    (located): located is LocatedBoardView =>
+      isBoardView(located.view) &&
+      (collection === undefined || located.view.collection === collection),
+  );
+}
+
+/** Views showing records' fields over `collection`: record views and boards, in plan order. */
+export function fieldViewsOver(
+  plan: FeaturePlan,
+  collection: string,
+): (LocatedCollectionView | LocatedBoardView)[] {
+  return allViews(plan).filter(
+    (located): located is LocatedCollectionView | LocatedBoardView =>
+      (isCollectionView(located.view) || isBoardView(located.view)) &&
+      located.view.collection === collection,
   );
 }
 

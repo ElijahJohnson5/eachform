@@ -1,0 +1,101 @@
+{
+  "protocol": 1,
+  "data": {
+    "issues": {
+      "query": {
+        "collection": "issues",
+        "limit": 50,
+        "orderBy": {
+          "field": "severity",
+          "direction": "desc"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "gap": "md",
+    "children": [
+      {
+        "type": "text",
+        "value": "Issues by status",
+        "tone": "strong"
+      },
+      {
+        "type": "board",
+        "id": "issues",
+        "source": "issues",
+        "field": "status",
+        "columns": [
+          {
+            "value": "open",
+            "label": "Open"
+          },
+          {
+            "value": "in_progress",
+            "label": "In progress"
+          },
+          {
+            "value": "resolved",
+            "label": "Resolved"
+          }
+        ],
+        "title": {
+          "bind": "item.body.summary"
+        },
+        "fields": [
+          {
+            "label": "Severity",
+            "value": {
+              "bind": "item.body.severity"
+            },
+            "format": {
+              "kind": "choice",
+              "labels": {
+                "low": "Low",
+                "medium": "Medium",
+                "high": "High"
+              }
+            }
+          },
+          {
+            "label": "Logged",
+            "value": {
+              "bind": "item.createdAt"
+            }
+          }
+        ],
+        "links": [
+          {
+            "label": "Open issue",
+            "page": "issue-status",
+            "context": {
+              "recordId": {
+                "bind": "item.id"
+              }
+            }
+          }
+        ],
+        "moves": [
+          {
+            "from": ["open"],
+            "to": "in_progress"
+          },
+          {
+            "from": ["open", "in_progress"],
+            "to": "resolved"
+          },
+          {
+            "from": ["resolved"],
+            "to": "open"
+          },
+          {
+            "from": ["resolved"],
+            "to": "in_progress"
+          }
+        ],
+        "columnLimit": 8
+      }
+    ]
+  }
+}

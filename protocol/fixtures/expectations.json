@@ -199,6 +199,9 @@
     "valid/feature-plan/action-view.json": {
       "digest": "sha256:7b7e2eabe98d7b20a929dbd9debe23b87c56e840c4ea3656538d299ffcc990b3"
     },
+    "valid/feature-plan/board-view.json": {
+      "digest": "sha256:f77f4e80de2a3dea740d30ab1fcc46a21d9b426d38bff05d007b75f5445eff63"
+    },
     "valid/feature-plan/collections.json": {
       "digest": "sha256:834f3f9723f8aadff370e9919673050e0efa127975d1b21950ac3f28677e09be"
     },
@@ -457,6 +460,9 @@
     "valid/page-response/query-result.json": {
       "digest": "sha256:c858b8df7d6f6d64625d519fad6ac11b71162767eccbae4e70f4c3d3bcac92be"
     },
+    "valid/page-submit-request/board-move.json": {
+      "digest": "sha256:58673f7cfc18b721f01eaf12b8268233a378dc8532bff12648f57d22beb68813"
+    },
     "valid/page-submit-request/create.json": {
       "digest": "sha256:d39b4eec9854aded5c0aa7278eb496c65ef5dc732a0471a7b55edb220192e122"
     },
@@ -555,6 +561,9 @@
     },
     "valid/slot-resolution/three-panels.json": {
       "digest": "sha256:6bd16a66c12ce34920e812955ed276ecccde649eec518db41eb4bf68120e9320"
+    },
+    "valid/slot-response/board.json": {
+      "digest": "sha256:d7877ab6f6d573e1bc2ac221e4e0dc744609e6226eec0bf18d3bdd1a5b1deba7"
     },
     "valid/slot-response/inspection-form.json": {
       "digest": "sha256:b85c56ca4d51d15b6d4dd4b9d0579a51ee99cf122ac8e005b1bc01aedcdd4d12"
@@ -657,6 +666,9 @@
     },
     "valid/ui-tree/all-node-types.json": {
       "digest": "sha256:5a5a6fb4e6ad8c7945359b614586022fd3cc6184d5ca51393581f1e32339dd73"
+    },
+    "valid/ui-tree/board.json": {
+      "digest": "sha256:b2fdb675bb9cdda6e72c3b10794d0bb6bc8e840232e052535fa64fa0b5b5517f"
     },
     "valid/ui-tree/button-at-root.json": {
       "digest": "sha256:b03c9466deb04d884ca9071ff6a127898ebfc066806d83f030222f0078f487a7"
@@ -4014,6 +4026,94 @@
     "invalid/submit-request/value-string-10001.json": {
       "stage": "schema",
       "reason": "strings at most 10,000 code points (a text area)"
+    },
+    "invalid/ui-tree/board-source-aggregate.json": {
+      "stage": "semantic",
+      "reason": "a board source must be a list query"
+    },
+    "invalid/ui-tree/board-source-record.json": {
+      "stage": "semantic",
+      "reason": "a board source must be a list query"
+    },
+    "invalid/ui-tree/board-column-twice.json": {
+      "stage": "semantic",
+      "reason": "board column values are unique"
+    },
+    "invalid/ui-tree/board-move-unknown-column.json": {
+      "stage": "semantic",
+      "reason": "a move goes to a column of the board"
+    },
+    "invalid/ui-tree/board-move-from-unknown.json": {
+      "stage": "semantic",
+      "reason": "a move comes from columns of the board"
+    },
+    "invalid/ui-tree/board-move-to-itself.json": {
+      "stage": "semantic",
+      "reason": "a move does not come from its own column"
+    },
+    "invalid/ui-tree/board-two-moves-same-column.json": {
+      "stage": "semantic",
+      "reason": "no two moves go to the same column"
+    },
+    "invalid/ui-tree/board-in-list-item.json": {
+      "stage": "semantic",
+      "reason": "a board cannot be inside a list item"
+    },
+    "invalid/ui-tree/board-in-form.json": {
+      "stage": "semantic",
+      "reason": "a board cannot be inside a form"
+    },
+    "invalid/ui-tree/board-id-clashes-with-form.json": {
+      "stage": "semantic",
+      "reason": "board ids are unique among triggers"
+    },
+    "invalid/ui-tree/board-three-boards.json": {
+      "stage": "semantic",
+      "reason": "at most two boards"
+    },
+    "invalid/ui-tree/board-item-binding-outside.json": {
+      "stage": "semantic",
+      "reason": "item bindings only inside the board card"
+    },
+    "invalid/ui-tree/board-no-columns.json": {
+      "stage": "schema",
+      "reason": "a board has columns"
+    },
+    "invalid/ui-tree/board-five-fields.json": {
+      "stage": "schema",
+      "reason": "a card shows at most four fields"
+    },
+    "invalid/ui-tree/board-empty-moves.json": {
+      "stage": "schema",
+      "reason": "moves is absent or not empty"
+    },
+    "invalid/slot-response/board-unknown.json": {
+      "stage": "semantic",
+      "reason": "boards names only boards of the tree with moves"
+    },
+    "invalid/slot-response/board-without-moves.json": {
+      "stage": "semantic",
+      "reason": "boards names only boards of the tree with moves"
+    },
+    "invalid/page-submit-request/board-move-extra.json": {
+      "stage": "schema",
+      "reason": "a move names a record and a column only"
+    },
+    "invalid/page-submit-request/board-move-without-to.json": {
+      "stage": "schema",
+      "reason": "a move names the column it goes to"
+    },
+    "invalid/feature-plan/board-move-empty-from.json": {
+      "stage": "schema",
+      "reason": "a board move comes from at least one column"
+    },
+    "invalid/feature-plan/board-with-steps.json": {
+      "stage": "schema",
+      "reason": "a board view has no submit label"
+    },
+    "invalid/feature-plan/board-column-limit.json": {
+      "stage": "schema",
+      "reason": "a board shows at most 20 cards per column before folding"
     },
     "invalid/ui-tree/form-bind-outside-form.json": {
       "stage": "semantic",

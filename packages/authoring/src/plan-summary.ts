@@ -6,6 +6,7 @@
  */
 
 import type {
+  BoardView,
   FeaturePlan,
   PlanSummaryGroup,
   PlanSummaryTile,
@@ -13,14 +14,14 @@ import type {
   SummaryView,
 } from '@eachform/protocol';
 
-import { isSummaryView, linksOf, viewIdOf, viewsOf } from './ops/access.ts';
+import { isBoardView, isSummaryView, linksOf, viewIdOf, viewsOf } from './ops/access.ts';
 
 /** Longest outline (characters); the rest is cut with a note to use `plan_read`. */
 const MAX_SUMMARY = 6000;
 
 function fieldsOf(view: PlanView): string {
   if (isSummaryView(view)) return summaryOf(view);
-  return view.fields
+  const fields = view.fields
     .map((entry) => {
       if ('input' in entry) return `${entry.label} [input ${entry.input}]`;
       if ('field' in entry) return `${entry.label} [${entry.field}]`;
@@ -29,6 +30,7 @@ function fieldsOf(view: PlanView): string {
       return `${entry.label} [${bound ?? 'value'}]`;
     })
     .join(', ');
+  return isBoardView(view) ? `${fields}; ${boardOf(view)}` : fields;
 }
 
 /** What a tile or group counts: `count`, `sum amountCents money USD`. */
@@ -52,6 +54,12 @@ function summaryOf(view: SummaryView): string {
       `${group.id} “${group.label}” (${measure(group)} by ${group.by}${group.top === undefined ? '' : `, top ${group.top}`})`,
   );
   return `tiles ${tiles.join(', ') || '(none)'}; groups ${groups.join(', ') || '(none)'}`;
+}
+
+/** `grouped by status; moves open→in_progress, in_progress→resolved; 6 per column`. */
+function boardOf(view: BoardView): string {
+  const moves = (view.moves ?? []).map((move) => `${move.from.join('|')}→${move.to}`);
+  return `grouped by ${view.groupBy}; moves ${moves.join(', ') || '(none: read only)'}${view.columnLimit === undefined ? '' : `; ${view.columnLimit} per column`}`;
 }
 
 function sourceOf(view: PlanView): string {
