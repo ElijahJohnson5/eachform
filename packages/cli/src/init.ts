@@ -94,32 +94,35 @@ export function planInit(root: string, link: Partial<ProjectFile> = {}): InitPla
         },
   );
 
+  // A server described by a command (a host in another language) gets no TS module or route.
   const serverFile = existing?.server ?? server;
-  if (existing?.server === undefined || !existsSync(join(root, existing.server))) {
-    files.push(
-      planned(root, serverFile, serverModule(), 'your server module: fill in resolveUser'),
-    );
-  }
-  if (app.framework === 'next-app' && app.appDir !== undefined) {
-    const route = `${app.appDir}/api/eachform/[...eachform]/route.ts`;
-    files.push(
-      planned(
-        root,
-        route,
-        nextRoute(importPath(route, serverFile)),
-        'one route for slots, pages, forms and Studio',
-      ),
-    );
-  } else {
-    const route = `${dirname(serverFile)}/route.ts`;
-    files.push(
-      planned(
-        root,
-        route,
-        fetchRoute(importPath(route, serverFile)),
-        'a Fetch handler to mount under /api/eachform/',
-      ),
-    );
+  if (typeof serverFile === 'string') {
+    if (existing?.server === undefined || !existsSync(join(root, serverFile))) {
+      files.push(
+        planned(root, serverFile, serverModule(), 'your server module: fill in resolveUser'),
+      );
+    }
+    if (app.framework === 'next-app' && app.appDir !== undefined) {
+      const route = `${app.appDir}/api/eachform/[...eachform]/route.ts`;
+      files.push(
+        planned(
+          root,
+          route,
+          nextRoute(importPath(route, serverFile)),
+          'one route for slots, pages, forms and Studio',
+        ),
+      );
+    } else {
+      const route = `${dirname(serverFile)}/route.ts`;
+      files.push(
+        planned(
+          root,
+          route,
+          fetchRoute(importPath(route, serverFile)),
+          'a Fetch handler to mount under /api/eachform/',
+        ),
+      );
+    }
   }
 
   const gitignore = join(root, '.gitignore');
@@ -139,7 +142,10 @@ export function planInit(root: string, link: Partial<ProjectFile> = {}): InitPla
     });
   }
 
-  const packages = INIT_PACKAGES.filter((name) => app.dependencies[name] === undefined);
+  const packages =
+    typeof serverFile === 'string'
+      ? INIT_PACKAGES.filter((name) => app.dependencies[name] === undefined)
+      : [];
   return {
     app,
     files,

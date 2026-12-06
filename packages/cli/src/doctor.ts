@@ -5,7 +5,9 @@
  *
  * It loads the server module in a child process (`probe.ts`) to ask `describe()`, the exports,
  * `resolveUser` (an anonymous request, and a signed-in one built from `--header`), runtime health
- * and the installation index; reads the app's files; calls the running app (`--url`, else the
+ * and the installation index, or runs the server's probe command (`server.command`) for the
+ * description and exports, skipping what only a TS module can answer (`doctor-command-probe.ts`);
+ * reads the app's files; calls the running app (`--url`, else the
  * project's origin) and, unless `--offline`, the control plane. Only the checks for the levels the
  * server's registrations enable run. The dev tenant (`dev.tenant`) must be mapped in the linked
  * environment.
@@ -18,19 +20,14 @@ import { listTenants } from './control-plane.ts';
 import type { TenantRef } from './control-plane.ts';
 import { detectApp } from './detect.ts';
 import type { AppShape } from './detect.ts';
-import {
-  enabledLevels,
-  fileChecks,
-  ok,
-  problem,
-  serverChecks,
-  skip,
-  userChecks,
-} from './doctor-checks.ts';
-import type { Finding } from './doctor-checks.ts';
+import { enabledLevels, fileChecks, serverChecks, userChecks } from './doctor-checks.ts';
+import { commandUserChecks } from './doctor-command-probe.ts';
+import { ok, problem, skip } from './doctor-finding.ts';
+import type { Finding } from './doctor-finding.ts';
 import { ApiError, CliError, UsageError } from './errors.ts';
 import { listFlag, stringFlag } from './flags.ts';
-import { probeServer } from './probe-project.ts';
+import { probeServer, serverLabel, serverSource } from './probe-project.ts';
+import { probeFailureCode } from './probe-run.ts';
 import type { ProbeResult, ProbeUserRequest } from './probe.ts';
 import { requireProject } from './project.ts';
 import type { Project } from './project.ts';
@@ -266,20 +263,29 @@ export async function doctorCommand(invocation: Invocation): Promise<void> {
     ? undefined
     : await probeServer(invocation, project, { exports: true, users, health: true });
   const loaded = result?.ok === true ? result : undefined;
+  const command = serverSource(project).kind === 'command';
   if (result !== undefined && !result.ok) {
     findings.push(
-      problem('fail', 'server module', 0, 'EF0121', `${result.stage}: ${result.error}`),
+      problem(
+        'fail',
+        'server module',
+        0,
+        probeFailureCode(result),
+        `${result.stage}: ${result.error}`,
+      ),
     );
   }
   if (loaded !== undefined) {
+    const target = `${loaded.description.appId}/${loaded.description.environment}`;
     findings.push(
-      ok(
-        'server module',
-        0,
-        `exports ${loaded.exportName} (${loaded.description.appId}/${loaded.description.environment})`,
-      ),
+      command
+        ? ok('server module', 0, `\`${serverLabel(project)}\` describes ${target}`)
+        : ok('server module', 0, `exports ${loaded.exportName} (${target})`),
     );
-    findings.push(...userChecks(loaded, signedIn), ...serverChecks(project, shape, loaded));
+    findings.push(
+      ...(command ? commandUserChecks(loaded) : userChecks(loaded, signedIn)),
+      ...serverChecks(project, shape, loaded),
+    );
     const url = stringFlag(values, 'url') ?? project.file.origin;
     if (url !== undefined) {
       findings.push(

@@ -23,7 +23,7 @@ Add Eachform to your app (run these in the app's directory):
   check [--candidate]     CI: are the committed contract and catalog exports up to date?
                           (--candidate: exit 0 compatible, 1 incompatible, 2 needs review;
                           --write: update them)
-  contracts sync          Export from your server module, register and activate the contract
+  contracts sync          Export from your server (module or command), register and activate it
 
 App and environment come from eachform.json (or --app/--env, $EACHFORM_APP/$EACHFORM_ENVIRONMENT).
 Every command takes --json. Run "eachform help all" for the operating commands.`;

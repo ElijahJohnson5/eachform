@@ -1,16 +1,17 @@
 /**
  * The checks `eachform doctor` runs (plan §12.5), as pure functions of what was gathered: the
- * app's files, the probe of its server module, the committed exports and the answers of the app
- * and the control plane. Each finding carries a stable `EF` code and one fix line (`codes.ts`).
+ * app's files, the probe of its server, the committed exports and the answers of the app and the
+ * control plane. Each finding carries a stable `EF` code and one fix line (`codes.ts`). A server
+ * described by a command skips the checks of a TS module (`doctor-command-probe.ts`).
  */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import type { Code } from './codes.ts';
 import { fixFor } from './codes.ts';
 import type { AppShape } from './detect.ts';
 import { DEV_CONFIG } from './dev-config.ts';
+import { commandFileChecks, commandRuntimeChecks } from './doctor-command-probe.ts';
 import {
   DEFAULT_COMPONENTS,
   clientImportsOfServer,
@@ -23,6 +24,8 @@ import {
   routeFiles,
   unmappedComponents,
 } from './doctor-files.ts';
+import { ok, problem, skip } from './doctor-finding.ts';
+import type { Finding } from './doctor-finding.ts';
 import {
   catalogConditions,
   catalogKinds,
@@ -31,56 +34,12 @@ import {
 } from './doctor-kinds.ts';
 import { navigationChecks } from './doctor-navigation.ts';
 import { compareExport } from './exports.ts';
+import { serverSource } from './probe-project.ts';
 import type { ProbeResult } from './probe.ts';
 import { projectPaths } from './project.ts';
 import type { Project } from './project.ts';
 
-export type Status = 'ok' | 'warn' | 'fail' | 'skip';
-
-/** One check's outcome. */
-export interface Finding {
-  readonly id: string;
-  readonly status: Status;
-  readonly detail: string;
-  /** The integration level the check belongs to (0: every app). */
-  readonly level: 0 | 1 | 2 | 3 | 4;
-  /** Needs the control plane (skipped with `--offline`). */
-  readonly controlPlane?: boolean;
-  readonly code?: Code;
-  readonly fix?: string;
-}
-
 type Loaded = Extract<ProbeResult, { ok: true }>;
-
-export const ok = (id: string, level: Finding['level'], detail: string): Finding => ({
-  id,
-  status: 'ok',
-  level,
-  detail,
-});
-export const skip = (
-  id: string,
-  level: Finding['level'],
-  detail: string,
-  controlPlane = false,
-): Finding => ({
-  id,
-  status: 'skip',
-  level,
-  detail,
-  ...(controlPlane ? { controlPlane } : {}),
-});
-export function problem(
-  status: 'warn' | 'fail',
-  id: string,
-  level: Finding['level'],
-  code: Code,
-  detail: string,
-  fix: string = fixFor(code),
-  controlPlane = false,
-): Finding {
-  return { id, status, level, detail, code, fix, ...(controlPlane ? { controlPlane } : {}) };
-}
 
 /** The levels the server's registrations turn on (Level 1 always). */
 export function enabledLevels(loaded: Loaded | undefined): ReadonlySet<number> {
@@ -105,8 +64,10 @@ export function fileChecks(project: Project, shape: AppShape | undefined): Findi
   if (existsSync(join(project.root, DEV_CONFIG))) {
     findings.push(problem('warn', 'project', 0, 'EF0203', `${DEV_CONFIG} is still there`));
   }
-  const server = installedVersion(project.root, '@eachform/server');
   const react = installedVersion(project.root, '@eachform/react');
+  const probed = serverSource(project);
+  if (probed.kind === 'command') return [...findings, ...commandFileChecks(project, react)];
+  const server = installedVersion(project.root, '@eachform/server');
   const missing = [
     ...(server === undefined ? ['@eachform/server'] : []),
     ...(react === undefined && shape?.framework === 'next-app' ? ['@eachform/react'] : []),
@@ -132,7 +93,7 @@ export function fileChecks(project: Project, shape: AppShape | undefined): Findi
       ),
     );
   }
-  const module = projectPaths(project).server;
+  const module = probed.path;
   const rel = relative(project.root, module);
   if (!existsSync(module)) {
     findings.push(problem('fail', 'server module', 0, 'EF0120', `no ${rel}`));
@@ -228,6 +189,44 @@ export function userChecks(loaded: Loaded, signedIn: boolean): Finding[] {
       ),
     );
   }
+  return findings;
+}
+
+/** The runtime's health and the installation index, as the module probe saw them. */
+function runtimeChecks(loaded: Loaded): Finding[] {
+  const findings: Finding[] = [];
+  if (!loaded.description.runtime) {
+    findings.push(
+      problem(
+        'fail',
+        'runtime',
+        1,
+        'EF0170',
+        'no runtime connection (EACHFORM_RUNTIME_URL, _KEY_ID, _SECRET)',
+      ),
+    );
+  } else if (loaded.health === undefined || !loaded.health.reachable) {
+    findings.push(problem('fail', 'runtime', 1, 'EF0171', loaded.health?.detail ?? 'not probed'));
+  } else {
+    findings.push(
+      loaded.health.healthy
+        ? ok('runtime', 1, loaded.health.detail)
+        : problem(
+            'fail',
+            'runtime',
+            1,
+            'EF0171',
+            `reachable but not healthy: ${loaded.health.detail}`,
+          ),
+    );
+  }
+  findings.push(
+    loaded.installationIndex === undefined
+      ? skip('installation index', 1, 'not configured (optional)')
+      : loaded.installationIndex.state === 'usable'
+        ? ok('installation index', 1, loaded.installationIndex.detail)
+        : problem('warn', 'installation index', 1, 'EF0172', loaded.installationIndex.detail),
+  );
   return findings;
 }
 
@@ -412,37 +411,10 @@ export function serverChecks(
           `${warnings.length} warning(s): ${warnings.slice(0, 3).join('; ')}`,
         ),
   );
-  if (!description.runtime) {
-    findings.push(
-      problem(
-        'fail',
-        'runtime',
-        1,
-        'EF0170',
-        'no runtime connection (EACHFORM_RUNTIME_URL, _KEY_ID, _SECRET)',
-      ),
-    );
-  } else if (loaded.health === undefined || !loaded.health.reachable) {
-    findings.push(problem('fail', 'runtime', 1, 'EF0171', loaded.health?.detail ?? 'not probed'));
-  } else {
-    findings.push(
-      loaded.health.healthy
-        ? ok('runtime', 1, loaded.health.detail)
-        : problem(
-            'fail',
-            'runtime',
-            1,
-            'EF0171',
-            `reachable but not healthy: ${loaded.health.detail}`,
-          ),
-    );
-  }
   findings.push(
-    loaded.installationIndex === undefined
-      ? skip('installation index', 1, 'not configured (optional)')
-      : loaded.installationIndex.state === 'usable'
-        ? ok('installation index', 1, loaded.installationIndex.detail)
-        : problem('warn', 'installation index', 1, 'EF0172', loaded.installationIndex.detail),
+    ...(serverSource(project).kind === 'command'
+      ? commandRuntimeChecks(description)
+      : runtimeChecks(loaded)),
   );
   findings.push(
     description.storage

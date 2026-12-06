@@ -15,6 +15,7 @@ the CLI. The quickstart is [docs/quickstart.md](../../docs/quickstart.md).
 `eachform.json` (at the app's root; commands find it from any subdirectory) says which app and
 environment the directory belongs to and where things are. Every member is optional; `init`
 writes it and `link` fills in the app. Editors validate it against `eachform.schema.json`.
+`server` is the TS server module, or a command for a server in another language (below).
 
 ```json
 {
@@ -41,6 +42,97 @@ writes it and `link` fills in the app. Editors validate it against `eachform.sch
 your token: when it names a different control plane than the one you are logged in to, commands
 stop (`EF0162`). `@eachform/server`'s `projectConfig()` reads the same file at run time.
 `eachform.dev.json` is still read by `eachform dev`, with a deprecation note.
+
+## A server in another language
+
+`check`, `contracts sync`, `doctor` and `dev` need to know what the app's server registered. For a
+TS server they load the module named by `server` in a child Node process and call `describe()`,
+`exportContract()` and `exportCatalog()`. A server in any other language (the Console, in Rust)
+names a command instead:
+
+```json
+{
+  "server": {
+    "command": ["cargo", "run", "-q", "-p", "management", "--bin", "eachform-describe"],
+    "cwd": ".",
+    "env": { "EACHFORM_CONSOLE_FEATURES": "true" },
+    "timeoutMs": 600000
+  }
+}
+```
+
+Only `command` is required. The CLI runs it from the argument list, never through a shell, in the
+app directory (or `cwd`, relative to it), and gives it the app's `.env`, `.env.local`,
+`.env.development`, `.env.development.local` and `.eachform/dev.env` (later files win, as with the
+TS probe), then the CLI's own environment, then `env`, then `EACHFORM_APP` and
+`EACHFORM_ENVIRONMENT` when `contracts sync` (or `dev`) exports for an environment, and `EACHFORM_PROBE_VERSION`
+(the answer version it reads, `1`). It kills the command after `timeoutMs` (default 60 s, at most
+900 s: a first `cargo run` may compile for minutes) or past 8 MiB of stdout. A command that cannot
+start, exits non-zero or times out is `EF0124`; an answer that is not valid is `EF0125`. Both print
+the tail of the command's stderr.
+
+### Writing a probe command
+
+The command prints exactly one JSON object on stdout, the probe answer
+([`eachform-probe.schema.json`](eachform-probe.schema.json)), and nothing else; logs go to stderr.
+
+```jsonc
+{
+  "probeVersion": 1,
+  "describe": {
+    "appId": "console",
+    "environment": "development",
+    "basePath": "/api/eachform",
+    "resolver": "resolveUser", // or resolveContext; "none" fails doctor
+    "origins": ["http://localhost:8000"],
+    "runtime": true, // a runtime connection is configured (never its URL or key)
+    "storage": false,
+    "audit": false,
+    "installationIndex": false,
+    "guardFleet": [],
+    "studio": { "enabled": false, "custom": false, "environment": false },
+    "registrations": {
+      "slots": ["feature.details.sidebar"], // each list sorted
+      "resources": [],
+      "actions": [],
+      "hooks": [],
+      "pageSurfaces": [],
+      "components": [],
+      "blocks": [],
+      "menus": [],
+      "menuPages": [],
+      "navigablePages": [],
+      "permissions": ["features.read"],
+    },
+  },
+  "contract": {}, // the contract-bundle your SDK exports
+  "catalog": {}, // the capability-catalog derived from it
+  "warnings": [], // optional: schema conversion warnings, shown by doctor
+}
+```
+
+- `describe` is what `eachform.describe()` of `@eachform/server` returns, member for member: names
+  and booleans, no secret. Every member is required and unknown members are refused.
+- `contract` and `catalog` are protocol documents (`protocol/schemas/contract-bundle.schema.json`,
+  `capability-catalog.schema.json`) and pass the same schema, semantic and size checks as on the
+  wire. The CLI digests them itself (sha256 of the RFC 8785 canonical form), so `check` compares
+  them with the committed exports exactly as it compares a TS module's. Print them in any key
+  order or formatting.
+- They must belong together: `describe.appId`/`environment` equal the contract's, the catalog has
+  the same app and environment, and `catalog.contract` is the contract's digest.
+- Follow `EACHFORM_APP` and `EACHFORM_ENVIRONMENT` when they are set, as `projectConfig()` does.
+- Describe only: no database, network or runtime calls are needed, and the command should not
+  need the app to be running.
+
+In a Rust host the contract and catalog are `crates/server-sdk`'s exports. Try the command with
+`eachform check --json` and `eachform doctor --offline`.
+
+`doctor` runs every check of the description and exports for a command (origins, contract and
+catalog drift, components, schema warnings, runtime configured, levels 2–4, Studio, the running
+app's route) and skips, as not applicable, what only a TS module can answer: the `@eachform/server`
+package, the module's `server-only` import and `resolveUser` TODO, client components importing
+the module, `resolveUser` tried with test requests, runtime health and the installation index.
+`eachform init` plans no TS server module, route or packages for such a project.
 
 ## Errors and exit codes
 

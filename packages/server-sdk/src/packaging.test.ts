@@ -19,12 +19,15 @@ interface Manifest {
 
 const SOURCE_CONDITION = '@eachform/source';
 const PACKAGES = ['protocol', 'server-sdk', 'react-sdk', 'cli'] as const;
-/** Files a package ships besides dist: the CLI's project-file schema (eachform.json `$schema`). */
+/**
+ * Files a package ships besides dist: the CLI's project-file schema (eachform.json `$schema`) and
+ * the probe-answer schema a host in another language implements.
+ */
 const EXTRA_FILES: Readonly<Record<(typeof PACKAGES)[number], readonly string[]>> = {
   protocol: [],
   'server-sdk': [],
   'react-sdk': [],
-  cli: ['eachform.schema.json'],
+  cli: ['eachform.schema.json', 'eachform-probe.schema.json'],
 };
 
 async function manifest(dir: string): Promise<Manifest> {

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { run } from './cli.ts';
 import type { CliIo } from './cli.ts';
-import type { Finding } from './doctor-checks.ts';
+import type { Finding } from './doctor-finding.ts';
 import { writeExport } from './exports.ts';
 import { serverModule } from './init-templates.ts';
 import type { ProbeRequest, ProbeResult } from './probe.ts';

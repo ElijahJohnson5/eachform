@@ -356,6 +356,22 @@ npx eachform help all                               # reviews, policy, suites, e
 Changes are shown before they are made and asked on a terminal; `--yes` skips the question and
 `--digest` pins the artifact in CI (without a terminal and without `--yes` nothing changes).
 
+## A host in another language
+
+The CLI finds your contract by loading the TS server module. A backend in another language (the
+Console's is Rust) points `server` in `eachform.json` at a command instead, which prints the
+server's description, contract and catalog as one JSON object:
+
+```json
+{
+  "server": { "command": ["cargo", "run", "-q", "--bin", "eachform-describe"], "timeoutMs": 600000 }
+}
+```
+
+`check`, `contracts sync`, `dev` and `doctor` then work as above; `doctor` skips, as not
+applicable, the checks that need a TS module. The answer's format and how to write the command
+are in [the CLI's README](../packages/cli/README.md#a-server-in-another-language).
+
 ## Where code and data go
 
 - **Your backend and the runtime sidecar** (your network): tenant data, guard inputs and feature

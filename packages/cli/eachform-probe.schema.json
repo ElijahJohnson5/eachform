@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.io/schemas/eachform-probe.json",
+  "title": "Eachform probe answer, version 1",
+  "description": "What a probe command (\"server\": { \"command\": [...] } in eachform.json) prints on stdout: exactly one JSON object, nothing else (logs go to stderr). It describes a host server in any language to eachform check, contracts sync, doctor and dev, as eachform.describe(), exportContract() and exportCatalog() of @eachform/server do for a TS server module. The CLI sets EACHFORM_PROBE_VERSION (the version it reads) and, for contracts sync, EACHFORM_APP and EACHFORM_ENVIRONMENT, which the answer must follow. Checked strictly: strict I-JSON, at most 8 MiB, no unknown members. contract and catalog are protocol documents (protocol/schemas/contract-bundle.schema.json and capability-catalog.schema.json in the Eachform repository, including their semantic checks and 1 MiB limits). The CLI computes their digests itself (sha256 of the RFC 8785 canonical form). describe.appId and describe.environment equal the contract's; the catalog has the contract's appId and environment, and its contract member is the contract's digest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["probeVersion", "describe", "contract", "catalog"],
+  "properties": {
+    "probeVersion": {
+      "description": "The answer's format version. This CLI reads 1.",
+      "const": 1
+    },
+    "describe": { "$ref": "#/$defs/describe" },
+    "contract": {
+      "description": "The exported contract bundle.",
+      "$ref": "https://eachform.invalid/protocol/v1/contract-bundle.schema.json"
+    },
+    "catalog": {
+      "description": "The exported capability catalog, derived from contract.",
+      "$ref": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json"
+    },
+    "warnings": {
+      "description": "Schema conversion warnings (eachform doctor shows them). Default none.",
+      "type": "array",
+      "maxItems": 500,
+      "items": { "type": "string", "maxLength": 1000 }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[!-~]{1,200}$" },
+    "names": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "describe": {
+      "description": "What the server is wired to, without secrets: names and booleans only (eachform.describe() of @eachform/server).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "appId",
+        "environment",
+        "basePath",
+        "resolver",
+        "origins",
+        "runtime",
+        "storage",
+        "audit",
+        "installationIndex",
+        "guardFleet",
+        "studio",
+        "registrations"
+      ],
+      "properties": {
+        "appId": { "$ref": "#/$defs/name" },
+        "environment": { "$ref": "#/$defs/name" },
+        "basePath": {
+          "description": "Where the host mounts the Eachform handler, e.g. /api/eachform.",
+          "type": "string",
+          "pattern": "^/[!-~]{0,199}$"
+        },
+        "resolver": {
+          "description": "How the server resolves the signed-in user from the host's session; none fails eachform doctor.",
+          "enum": ["resolveUser", "resolveContext", "none"]
+        },
+        "origins": {
+          "description": "The slot route's allowed origins, as browsers send Origin.",
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/name" }
+        },
+        "runtime": {
+          "description": "A runtime connection is configured (never its URL or key).",
+          "type": "boolean"
+        },
+        "storage": { "description": "Feature storage is configured.", "type": "boolean" },
+        "audit": { "description": "An audit sink for actions is configured.", "type": "boolean" },
+        "installationIndex": {
+          "description": "The signed installation index is configured.",
+          "type": "boolean"
+        },
+        "guardFleet": {
+          "description": "Guard fleet member names.",
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/name" }
+        },
+        "studio": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "custom", "environment"],
+          "properties": {
+            "enabled": { "description": "The server serves Studio.", "type": "boolean" },
+            "custom": { "description": "The host relays Studio itself.", "type": "boolean" },
+            "environment": {
+              "description": "The relay's settings are present (always true with a custom relay).",
+              "type": "boolean"
+            }
+          }
+        },
+        "registrations": {
+          "description": "Registered names by kind, each sorted.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "slots",
+            "resources",
+            "actions",
+            "hooks",
+            "pageSurfaces",
+            "components",
+            "blocks",
+            "menus",
+            "menuPages",
+            "navigablePages",
+            "permissions"
+          ],
+          "properties": {
+            "slots": { "$ref": "#/$defs/names" },
+            "resources": { "$ref": "#/$defs/names" },
+            "actions": { "$ref": "#/$defs/names" },
+            "hooks": { "$ref": "#/$defs/names" },
+            "pageSurfaces": { "$ref": "#/$defs/names" },
+            "components": { "$ref": "#/$defs/names" },
+            "blocks": {
+              "description": "Components that regions offer as host blocks (the host renders them).",
+              "$ref": "#/$defs/names"
+            },
+            "menus": { "description": "Slots that are host menus.", "$ref": "#/$defs/names" },
+            "menuPages": {
+              "description": "Page surfaces whose feature pages some menu lists.",
+              "$ref": "#/$defs/names"
+            },
+            "navigablePages": {
+              "description": "Page surfaces registered with navigation.",
+              "$ref": "#/$defs/names"
+            },
+            "permissions": { "$ref": "#/$defs/names" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -34,6 +34,8 @@ export type Code =
   | 'EF0121'
   | 'EF0122'
   | 'EF0123'
+  | 'EF0124'
+  | 'EF0125'
   | 'EF0130'
   | 'EF0131'
   | 'EF0140'
@@ -138,6 +140,14 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0123: {
     title: "server module lacks import 'server-only'",
     fix: "Add `import 'server-only';` as its first line so a bundler refuses it in client code.",
+  },
+  EF0124: {
+    title: 'server probe command failed',
+    fix: 'Run the "server.command" of eachform.json yourself in the app directory and fix the error above; raise "server.timeoutMs" if it only needs longer.',
+  },
+  EF0125: {
+    title: 'server probe command answered badly',
+    fix: 'Make the command print only the probe answer on stdout, one JSON object as packages/cli/eachform-probe.schema.json describes; logs go to stderr.',
   },
   EF0130: {
     title: 'Eachform route not mounted',

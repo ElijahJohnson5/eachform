@@ -1,8 +1,10 @@
 /**
- * Loads the app's server module the way its server would, in a child Node process, and reports
- * what it registered: the wiring (`eachform.describe()`), the exported contract and catalog, the
- * schema warnings, what `resolveUser` answers for test requests, and the runtime's health.
- * `doctor`, `check`, `contracts sync` and `dev` use it.
+ * What a probe of the app's server reports, and the module probe: it loads the app's server
+ * module the way its server would, in a child Node process, and reports what it registered: the
+ * wiring (`eachform.describe()`), the exported contract and catalog, the schema warnings, what
+ * `resolveUser` answers for test requests, and the runtime's health. `doctor`, `check`,
+ * `contracts sync` and `dev` use it through `runProbe` (`probe-run.ts`), which runs the command
+ * probe (`probe-command.ts`) instead when `server` in `eachform.json` is a command.
  *
  * The child runs with `--conditions=react-server` (so `server-only` and React server builds
  * resolve) plus the project's `conditions`, the app's `.env*` files and `.eachform/dev.env`, in
@@ -12,22 +14,16 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { printable } from './errors.ts';
+import { envFilesIn } from './probe-env.ts';
+import type { ServerCommand } from './project.ts';
 
 /** The marker before the child's one JSON line on stdout. */
 export const PROBE_MARKER = '@@eachform-probe@@';
 const MAX_OUTPUT = 16 * 1024 * 1024;
-const ENV_FILES = [
-  '.env',
-  '.env.local',
-  '.env.development',
-  '.env.development.local',
-  '.eachform/dev.env',
-];
 
 /** A request `resolveUser` is asked about. */
 export interface ProbeUserRequest {
@@ -35,20 +31,24 @@ export interface ProbeUserRequest {
   readonly headers: Readonly<Record<string, string>>;
 }
 
+/** What describes the server: its TS module, or a command (a host in any language). */
+export type ProbeSource =
+  | { readonly kind: 'module'; /** Absolute. */ readonly path: string }
+  | { readonly kind: 'command'; readonly command: ServerCommand };
+
 export interface ProbeRequest {
-  /** The app directory: the child's working directory. */
+  /** The app directory: the child's working directory (a command's `cwd` is relative to it). */
   readonly root: string;
-  /** The server module, absolute. */
-  readonly server: string;
-  /** Node import conditions besides `react-server`. */
+  readonly source: ProbeSource;
+  /** Node import conditions besides `react-server` (module probe only). */
   readonly conditions: readonly string[];
   /** Variables added to the child's environment (e.g. `EACHFORM_ENVIRONMENT`). */
   readonly env?: Readonly<Record<string, string>>;
-  /** Include the contract and catalog documents. */
+  /** Include the contract and catalog documents (a command probe always includes them). */
   readonly exports?: boolean;
-  /** Ask `resolveUser` about these requests. */
+  /** Ask `resolveUser` about these requests (module probe only). */
   readonly users?: readonly ProbeUserRequest[];
-  /** Probe the runtime's health and the installation index. */
+  /** Probe the runtime's health and the installation index (module probe only). */
   readonly health?: boolean;
   readonly timeoutMs?: number;
 }
@@ -91,7 +91,7 @@ export interface ProbeExport {
 export type ProbeResult =
   | {
       readonly ok: true;
-      /** The export the module's server was found under (`eachform`). */
+      /** The export the module's server was found under (`eachform`); `command` for a command. */
       readonly exportName: string;
       readonly description: ProbeDescription;
       readonly warnings: readonly string[];
@@ -107,10 +107,16 @@ export type ProbeResult =
     }
   | {
       readonly ok: false;
-      /** `load`: the module or its imports failed; `find`: no server export; `run`: a call failed. */
-      readonly stage: 'load' | 'find' | 'run';
+      /**
+       * `load`: the module or its imports failed; `find`: no server export; `run`: a call failed;
+       * `command`: the command did not start, failed or timed out; `answer`: its output is not a
+       * valid probe answer (`eachform-probe.schema.json`).
+       */
+      readonly stage: ProbeStage;
       readonly error: string;
     };
+
+export type ProbeStage = 'load' | 'find' | 'run' | 'command' | 'answer';
 
 /** The child script next to this module (`.ts` from source, `.js` when built). */
 function childScript(): string {
@@ -118,17 +124,17 @@ function childScript(): string {
   return join(self, '..', `probe-child${extname(self)}`);
 }
 
-/** Runs the probe in a child Node process. Never throws. */
-export async function runProbe(request: ProbeRequest): Promise<ProbeResult> {
+/** Runs the module probe in a child Node process. Never throws. */
+export async function runModuleProbe(request: ProbeRequest, server: string): Promise<ProbeResult> {
   const conditions = ['react-server', ...request.conditions.filter((c) => c !== 'react-server')];
-  const envFiles = ENV_FILES.filter((file) => existsSync(join(request.root, file)));
+  const envFiles = envFilesIn(request.root);
   const args = [
     ...conditions.map((condition) => `--conditions=${condition}`),
     ...envFiles.map((file) => `--env-file=${file}`),
     '--no-warnings',
     childScript(),
     JSON.stringify({
-      server: request.server,
+      server,
       root: request.root,
       exports: request.exports === true,
       users: request.users ?? [],
