@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/host-sdk/cases.schema.json",
+  "title": "HostSdkCases",
+  "description": "The host-SDK conformance case files (see the README next to this folder): a contract suite (contract.json), an operation suite (runtime-calls.json, fail-closed.json, installation-index.json, handlers.json) or a values suite (values/*.json). `expect` members are generated from the TypeScript SDK; strings in angle brackets in an expectation are placeholders.",
+  "oneOf": [
+    { "$ref": "#/$defs/contractSuite" },
+    { "$ref": "#/$defs/operationSuite" },
+    { "$ref": "#/$defs/valuesSuite" }
+  ],
+  "$defs": {
+    "registrationsName": {
+      "description": "A registrations document: registrations/<name>.json.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "contractSuite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "cases"],
+      "properties": {
+        "description": { "type": "string" },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "registrations"],
+            "properties": {
+              "name": { "type": "string" },
+              "registrations": { "$ref": "#/$defs/registrationsName" },
+              "expect": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["refused"],
+                    "properties": { "refused": { "const": true } }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["contract", "catalog"],
+                    "properties": {
+                      "contract": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["digest", "bundle"],
+                        "properties": {
+                          "digest": { "$ref": "#/$defs/digest" },
+                          "bundle": { "type": "object" }
+                        }
+                      },
+                      "catalog": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["digest", "catalog"],
+                        "properties": {
+                          "digest": { "$ref": "#/$defs/digest" },
+                          "catalog": { "type": "object" }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "operationSuite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "server", "signatureVector", "cases"],
+      "properties": {
+        "description": { "type": "string" },
+        "server": {
+          "description": "Runner settings for every case: the runtime key the SDK signs with and the origins the browser routes allow.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["runtime", "allowedOrigins"],
+          "properties": {
+            "runtime": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["keyId", "secret"],
+              "properties": {
+                "keyId": { "type": "string" },
+                "secret": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              }
+            },
+            "allowedOrigins": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "signatureVector": {
+          "description": "The timestamp, nonce and trace id an expected request's `signature` is computed with, in place of the fresh ones.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["timestamp", "nonce", "traceId"],
+          "properties": {
+            "timestamp": { "type": "integer" },
+            "nonce": { "type": "string" },
+            "traceId": { "type": "string" }
+          }
+        },
+        "cases": { "type": "array", "items": { "$ref": "#/$defs/operationCase" } }
+      }
+    },
+    "operationCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "registrations", "context", "runtime", "call"],
+      "properties": {
+        "name": { "type": "string" },
+        "registrations": { "$ref": "#/$defs/registrationsName" },
+        "context": {
+          "description": "The trusted context the host's session resolves to (null: no session).",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["tenantId", "actor"],
+              "properties": {
+                "tenantId": { "type": "string" },
+                "actor": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "roles"],
+                  "properties": {
+                    "id": { "type": "string" },
+                    "roles": { "type": "array", "items": { "type": "string" } }
+                  }
+                },
+                "timeZone": { "type": "string" }
+              }
+            }
+          ]
+        },
+        "installationIndex": {
+          "description": "Configures the signed installation index: `trustRoot` is `<file below protocol/fixtures/>#<key of its trustRoots>`, `now` the index clock. The SDK fetches the index at start; runners wait for that fetch before the call.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["trustRoot", "environmentId", "now"],
+          "properties": {
+            "trustRoot": { "type": "string", "pattern": "^[^#]+#[^#]+$" },
+            "environmentId": { "type": "string" },
+            "now": { "type": "string", "format": "date-time" }
+          }
+        },
+        "runtime": {
+          "description": "The scripted runtime's answers, one per request in arrival order. A request beyond the script gets a 500 and fails the case.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/runtimeAnswer" }
+        },
+        "call": { "$ref": "#/$defs/call" },
+        "expect": { "$ref": "#/$defs/operationExpect" }
+      }
+    },
+    "runtimeAnswer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "type": "integer", "description": "Default 200." },
+        "json": {
+          "description": "A JSON body; the string \"<traceId>\" stands for the trace id of the request being answered."
+        },
+        "text": { "type": "string", "description": "A body sent as these UTF-8 bytes." },
+        "fixture": {
+          "type": "string",
+          "description": "A body: this file below protocol/fixtures/, byte for byte."
+        },
+        "patch": {
+          "description": "Changes to the fixture (each sets the member at a JSON Pointer), then sent as JSON.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "value"],
+            "properties": { "pointer": { "type": "string" }, "value": true }
+          }
+        },
+        "mac": {
+          "description": "The response MAC: `valid` (default), `none`, `other-secret` (a MAC under another key) or `other-key-id` (a valid MAC labelled with another key id).",
+          "enum": ["valid", "none", "other-secret", "other-key-id"]
+        },
+        "behavior": {
+          "description": "`answer` (default), `never` (no answer: the runner advances the SDK's deadline clock) or `close` (drop the connection).",
+          "enum": ["answer", "never", "close"]
+        }
+      }
+    },
+    "call": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "handler": {
+          "description": "A browser request to the SDK's same-origin handler.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path", "headers"],
+          "properties": {
+            "method": { "type": "string" },
+            "path": { "type": "string" },
+            "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+            "json": true,
+            "text": { "type": "string" }
+          }
+        },
+        "guard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hook", "input"],
+          "properties": {
+            "hook": { "type": "string" },
+            "input": true,
+            "traceId": { "type": "string" }
+          }
+        },
+        "health": { "type": "object", "maxProperties": 0 },
+        "refreshInstallationIndex": { "type": "object", "maxProperties": 0 }
+      },
+      "additionalProperties": false
+    },
+    "operationExpect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtimeRequests"],
+      "properties": {
+        "runtimeRequests": {
+          "description": "Every request the runtime received, in order.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "path", "headers"],
+            "properties": {
+              "method": { "type": "string" },
+              "path": { "type": "string" },
+              "headers": {
+                "description": "Headers with these values (placeholders for fresh values); no other x-eachform-* header.",
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "json": { "description": "The body; the bytes are its RFC 8785 canonical form." },
+              "signature": {
+                "description": "v1=<hex> computed with the suite's signatureVector in place of the fresh timestamp, nonce and trace id.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "response": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "headers", "json"],
+          "properties": {
+            "status": { "type": "integer" },
+            "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+            "json": true
+          }
+        },
+        "decision": { "type": "object" },
+        "health": { "type": "object" },
+        "refresh": { "type": "object" }
+      }
+    },
+    "valuesSuite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "function", "cases"],
+      "properties": {
+        "description": { "type": "string" },
+        "function": {
+          "enum": [
+            "evaluate",
+            "kindValueProblem",
+            "storedKindProblem",
+            "order",
+            "requestDay",
+            "dates"
+          ]
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "type": "string" } },
+            "propertyNames": {
+              "enum": [
+                "name",
+                "expression",
+                "condition",
+                "scope",
+                "value",
+                "holds",
+                "field",
+                "choices",
+                "locale",
+                "problem",
+                "schema",
+                "a",
+                "b",
+                "compare",
+                "records",
+                "order",
+                "sorted",
+                "epochMs",
+                "timeZone",
+                "day",
+                "is"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
