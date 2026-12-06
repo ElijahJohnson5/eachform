@@ -20,9 +20,9 @@
       "payloadType": "eachform/installation-index",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:0f52a67b74fcdacc5cce37b8704d36212a75c944e5f8453471375185fa8ff115",
+        "envelopeDigest": "sha256:45094e6b0e55f6c733e6a92b166b6a870f7b177a2495171ea1c15c9b71a342f8",
         "keyId": "online-2026-12a",
-        "objectDigest": "sha256:ec2d2759f478c4bdd644551a00fc9edc4dc1a30d43016c524a82f5f430555c1e"
+        "objectDigest": "sha256:c83910d677549533c9103ad770a029b58dfb58691ab8f9732b6f9a690e3c0362"
       }
     },
     {
@@ -383,17 +383,17 @@
       "trustRoot": "default"
     },
     {
-      "name": "node-snapshot",
       "comment": "Signed by Node 26 (OpenSSL 3.5, hedged): root-2026a certifies a Node-generated online key for snapshots.",
       "envelope": "envelopes/node-snapshot.json",
+      "name": "node-snapshot",
       "payloadType": "eachform/installation-snapshot",
+      "signedBy": "node",
       "trustRoot": "default",
       "valid": {
-        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e",
         "envelopeDigest": "sha256:7e01aa1e5a428b7efd666d7f34f56b8cf032c47808769d5ddfb23ca98b438243",
-        "keyId": "online-node"
-      },
-      "signedBy": "node"
+        "keyId": "online-node",
+        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
+      }
     }
   ],
   "now": "2026-12-03T10:00:00Z",

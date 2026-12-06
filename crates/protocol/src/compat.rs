@@ -255,7 +255,9 @@ fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec
             | UiNode::MoneyInput { name, .. }
             | UiNode::TextArea { name, .. }
             | UiNode::ReferenceSelect { name, .. } => out.push(FormField { name, node }),
-            UiNode::Stack { children, .. } | UiNode::Form { children, .. } => {
+            UiNode::Stack { children, .. }
+            | UiNode::Columns { children }
+            | UiNode::Form { children, .. } => {
                 collect_fields(children, out);
             }
             UiNode::When {
@@ -272,7 +274,8 @@ fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec
             | UiNode::Button { .. }
             | UiNode::Link { .. }
             | UiNode::Summary { .. }
-            | UiNode::Board { .. } => {}
+            | UiNode::Board { .. }
+            | UiNode::HostBlock { .. } => {}
         }
     }
 }
@@ -281,7 +284,9 @@ fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec
 fn collect_forms<'a>(node: &'a UiNode, out: &mut Vec<&'a UiNode>) {
     match node {
         UiNode::Form { .. } => out.push(node),
-        UiNode::Stack { children, .. } => children.iter().for_each(|c| collect_forms(c, out)),
+        UiNode::Stack { children, .. } | UiNode::Columns { children } => {
+            children.iter().for_each(|c| collect_forms(c, out));
+        }
         UiNode::When {
             then, otherwise, ..
         } => {

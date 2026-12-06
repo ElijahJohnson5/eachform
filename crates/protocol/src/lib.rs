@@ -28,6 +28,7 @@ mod installations;
 mod json;
 mod limits;
 mod publish_policy;
+mod region;
 mod semantic;
 pub mod semver;
 mod sequence;
@@ -52,9 +53,10 @@ pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
 };
 pub use change_facts::{
-    AddedChoices, AudienceChange, Authority, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts,
-    ChangeFactsError, FACT_KINDS, Fact, GuardChange, PresentationChange, Reserved, Revision,
-    RevisionRef, SchemaIssue, change_facts_digest, derive_change_facts,
+    AddedChoices, AudienceChange, Authority, BlockLabel, CHANGE_FACTS_VERSION, CapabilityUse,
+    ChangeFacts, ChangeFactsError, FACT_KINDS, Fact, GuardChange, PresentationChange, RegionCell,
+    RegionChange, RegionContent, RegionReplace, Reserved, Revision, RevisionRef, SchemaIssue,
+    change_facts_digest, derive_change_facts,
 };
 pub use checks::{
     BUILT_MANIFEST_PATH, MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES,
@@ -82,6 +84,7 @@ pub use publish_policy::{
     open as open_policy, preset as policy_preset, publish_policy_digest,
     recommended as recommended_policy, review_everything as review_everything_policy,
 };
+pub use region::{check_page_not_region, check_region_tree, is_region_layout, placed_blocks};
 pub use semantic::{
     DEFAULT_COLUMN_LIMIT, DEFAULT_GROUP_TOP, MAX_BOARDS, MAX_BUTTONS, MAX_COMPUTATION_DEPTH,
     MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS, MAX_RECORD_BODY_BYTES,

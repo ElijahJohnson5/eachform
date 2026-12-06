@@ -177,6 +177,7 @@ async fn derive_for(
         .map(|((artifact, contents), pages)| Revision {
             manifest: &artifact.manifest,
             pages,
+            ui: &contents.ui,
             storage: contents.storage_document.as_ref(),
         });
     let facts = derive_change_facts(
@@ -184,6 +185,7 @@ async fn derive_for(
         Revision {
             manifest: &candidate.manifest,
             pages: &candidate_pages,
+            ui: &candidate_contents.ui,
             storage: candidate_contents.storage_document.as_ref(),
         },
         Authority {

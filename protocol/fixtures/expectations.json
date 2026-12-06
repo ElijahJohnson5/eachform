@@ -82,6 +82,9 @@
     "valid/capability-catalog/fieldservice.json": {
       "digest": "sha256:c3a0e2f23d73bcf593d15aaaaca6ccf2333aeb2dfb5d7c00b194c3934ba30421"
     },
+    "valid/capability-catalog/region.json": {
+      "digest": "sha256:7d95037e7a11d93cc8e8dc0206d2f072565663597a791fb4ef281c084a1720be"
+    },
     "valid/capability-catalog/storage-v2.json": {
       "digest": "sha256:6a5cf45f95d72d7c509adeb32ef75348b71126c161cae5d26a18e11e1ec7c8fb"
     },
@@ -123,6 +126,9 @@
     },
     "valid/contract-bundle/reference-field-service.json": {
       "digest": "sha256:48001b9682a922604e6b02e8667c4f07778e2ddd3f8d16a36253e3d779b949f0"
+    },
+    "valid/contract-bundle/region.json": {
+      "digest": "sha256:2927cdabf52bf10fc2c4163b84a589e96fa8130f7b639d32d9f6afd833a10cb0"
     },
     "valid/contract-registration/created.json": {
       "digest": "sha256:e2e3b18fa11b02a5c5ebdb253df3bf95c4812726887e3a90208f032324c2ead3"
@@ -216,6 +222,9 @@
     },
     "valid/feature-plan/open-jobs.json": {
       "digest": "sha256:c1cf5d91163e787639d86e1feb3ed6ea2b831b6f8abdbb8a5a80d7f26d667bbd"
+    },
+    "valid/feature-plan/region.json": {
+      "digest": "sha256:4da799f3dca6183b2a2ab8a8be81c5e922199db9df9c64636c6f9c9fd9ad9ee0"
     },
     "valid/feature-plan/summary-view.json": {
       "digest": "sha256:ed5fb564c27f1144cdb39d2b1c212cf304c6344a55f8f3fc946114110e1cdbe1"
@@ -349,8 +358,11 @@
     "valid/installation-index/no-guards.json": {
       "digest": "sha256:f13844af6922790d0ac2f74aff13e5cc354c1e4c0ed05e853b6062ccff140615"
     },
+    "valid/installation-index/region-slots.json": {
+      "digest": "sha256:dfcf03a83c970485d116f30ad1defd76424c7235cbfb43150303a0602fc84177"
+    },
     "valid/installation-index/two-tenants.json": {
-      "digest": "sha256:ec2d2759f478c4bdd644551a00fc9edc4dc1a30d43016c524a82f5f430555c1e"
+      "digest": "sha256:c83910d677549533c9103ad770a029b58dfb58691ab8f9732b6f9a690e3c0362"
     },
     "valid/installation-request/collection-operations.json": {
       "digest": "sha256:3e9dcc7145da7c79651d77caf3fcd57414261b274086e74aecfa34446532aa10"
@@ -518,7 +530,7 @@
       "digest": "sha256:ee4f13bcdf565cf9b6f575e1c917a27e73651f1af6cbc31dce825f8de288e644"
     },
     "valid/runtime-sync-response/latest.json": {
-      "digest": "sha256:9d3bd428f1692683e72d5f2393552d821f7a7ddfc1b364948bb3e6891e814dcc"
+      "digest": "sha256:0a4eb770f0ebc70cc5a596a093a1e0b0296342a149ac08e2d6bf249d3a37955e"
     },
     "valid/signed-envelope/key-certificate.json": {
       "digest": "sha256:78e4d23cc780e22ff7d791bb264388d756d9b3d7a14e1eb003a501c7cce0ecc0"
@@ -726,6 +738,9 @@
     },
     "valid/ui-tree/page-list-and-create.json": {
       "digest": "sha256:933c5f8bc98f53062bd8b58b8b2165347db323e326400cb84a12b516137bc61c"
+    },
+    "valid/ui-tree/region-layout.json": {
+      "digest": "sha256:1eb6d4f4e2a85b03c0752a820f8fa5d8f6e9ed9d930bfbe9add07da5f50acf1a"
     },
     "valid/ui-tree/sixteen-buttons.json": {
       "digest": "sha256:2f414ccfac91e0dd83c5f5b8c5d71e0d278c9ce9b9a24fa395cd38d9a5ef7495"
@@ -4174,6 +4189,62 @@
     "invalid/slot-response/now-without-time-zone.json": {
       "stage": "schema",
       "reason": "now has today and timeZone"
+    },
+    "invalid/ui-tree/region-block-twice.json": {
+      "stage": "semantic",
+      "reason": "a host block is placed at most once"
+    },
+    "invalid/ui-tree/region-block-nested.json": {
+      "stage": "semantic",
+      "reason": "a host block is only a row of the root stack or a cell of a columns row"
+    },
+    "invalid/ui-tree/region-columns-nested.json": {
+      "stage": "semantic",
+      "reason": "a columns node is only a row of the root stack"
+    },
+    "invalid/ui-tree/region-root-columns.json": {
+      "stage": "semantic",
+      "reason": "the root of a region layout is a stack"
+    },
+    "invalid/ui-tree/region-columns-four.json": {
+      "stage": "schema",
+      "reason": "a columns row has at most three cells"
+    },
+    "invalid/ui-tree/region-block-props.json": {
+      "stage": "schema",
+      "reason": "a host block takes a name only, never props"
+    },
+    "invalid/ui-tree/region-columns-empty.json": {
+      "stage": "schema",
+      "reason": "a columns row has at least one cell"
+    },
+    "invalid/contract-bundle/region-unknown-block.json": {
+      "stage": "semantic",
+      "reason": "a region block must be a declared component"
+    },
+    "invalid/contract-bundle/region-mode-insert.json": {
+      "stage": "schema",
+      "reason": "a region's only mode is replace"
+    },
+    "invalid/installation-index/slots-unsorted.json": {
+      "stage": "semantic",
+      "reason": "slots are sorted and unique"
+    },
+    "invalid/installation-index/tenant-empty.json": {
+      "stage": "schema",
+      "reason": "a tenant entry names hooks or slots"
+    },
+    "invalid/feature-plan/region-cell-both.json": {
+      "stage": "schema",
+      "reason": "a region cell is a block or a view, not both"
+    },
+    "invalid/feature-plan/region-row-four.json": {
+      "stage": "schema",
+      "reason": "a region row has at most three cells"
+    },
+    "invalid/capability-catalog/surface-not-region.json": {
+      "stage": "semantic",
+      "reason": "storage surfaces name page surfaces or replaceable regions"
     }
   }
 }

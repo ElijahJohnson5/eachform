@@ -1,0 +1,13 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "columns",
+    "children": [
+      {
+        "type": "hostBlock",
+        "block": "jobChecklist"
+      }
+    ]
+  }
+}

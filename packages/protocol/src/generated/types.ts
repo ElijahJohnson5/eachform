@@ -45,6 +45,10 @@ export type PermissionName = string;
  */
 export type PermissionList = PermissionName[];
 /**
+ * Semantic UI component name in the host component catalog (lowerCamelCase), e.g. stack, keyValue.
+ */
+export type ComponentName = string;
+/**
  * Stable feature identifier (kebab-case slug), e.g. installation-compliance. Guards are ordered by this value.
  */
 export type FeatureId = string;
@@ -172,7 +176,9 @@ export type UiNode =
   | ButtonNode
   | LinkNode
   | SummaryNode
-  | BoardNode;
+  | BoardNode
+  | HostBlockNode
+  | ColumnsNode;
 /**
  * A literal, a binding (`data.*`, `slot.*`, `item.*` inside a list item, `form.<field>` inside a form, `now.today`) or a computation over them (ADR-0037). Nothing is evaluated as code.
  */
@@ -673,6 +679,16 @@ export type PlanInputPointer = string;
  */
 export type Message7 = string;
 /**
+ * A host block of the region by name (`block`), or one of the region's views by id (`view`).
+ */
+export type PlanRegionCell =
+  | {
+      block: ComponentName;
+    }
+  | {
+      view: ViewId;
+    };
+/**
  * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
  */
 export type Digest6 = string;
@@ -694,6 +710,7 @@ export type ChangeFact =
   | RecordsOperationsFact
   | CapabilityUseFact
   | GuardChangeFact
+  | RegionReplaceFact
   | ReservedFact
   | UnclassifiedFact
   | LimitsFact;
@@ -717,6 +734,17 @@ export type Pages = PageId[];
  * @maxItems 5
  */
 export type Operations = RecordOperation[];
+/**
+ * One cell of a region layout: a host block (`block`, with the `label` people read for it from the catalog), or the feature's own content (`content`: the title it shows, empty when it has none).
+ */
+export type RegionFactCell =
+  | {
+      block: ComponentName;
+      label: string;
+    }
+  | {
+      content: string;
+    };
 /**
  * Which tenants (by external tenant id) may have publications permitted automatically: `all`, `{"only": [...]}` or `{"except": [...]}`. Outside it, a permitted decision waits for review.
  */
@@ -830,7 +858,7 @@ export interface DocumentTypes {
   'publish-policy': PublishPolicy;
 }
 /**
- * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
+ * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`, and the blocks of a slot's optional `region`, which must be declared `components`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
  */
 export interface ContractBundle {
   protocolVersion: ProtocolMajor;
@@ -877,13 +905,30 @@ export interface PermissionDefinition {
   description: Description;
 }
 /**
- * Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential).
+ * Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential). With `region` (ADR-0031) the slot is a replaceable region of a host screen: one installed feature per tenant may replace it with a layout of the listed host `blocks` (contract components the host renders with the region's context) and its own content. Omitted for an ordinary slot, so contracts without regions keep their canonical form.
  */
 export interface SlotDefinition {
   version: Semver;
   description: Description;
   context: SchemaKey;
   permissions: PermissionList;
+  region?: RegionDefinition;
+}
+export interface RegionDefinition {
+  /**
+   * How a feature may change the region. `replace`: a layout takes the whole region (the only mode in v1).
+   *
+   * @minItems 1
+   * @maxItems 1
+   */
+  modes: ['replace', ...'replace'[]];
+  /**
+   * The host blocks a layout may place, in the order of the host's default screen: components declared in `components` whose props are the region's context.
+   *
+   * @minItems 1
+   * @maxItems 16
+   */
+  blocks: [ComponentName, ...ComponentName[]];
 }
 /**
  * Resource (read-only typed query) or action (explicit user-triggered host operation with host authorization and audit).
@@ -1145,7 +1190,7 @@ export interface SupervisorApproval {
   approverId: OpaqueId;
 }
 /**
- * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.
+ * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. A tree with a `hostBlock` or `columns` node is a **region layout** (ADR-0031): it may only replace a region (a slot the contract marks `region`); semantic stage: its root is a `stack`, a `columns` node is only a child of that root stack, a `hostBlock` only a child of the root stack or of such a `columns`, and no block is placed twice. The runtime checks the rest against the contract (each block in the region's `blocks` and in `requires.components`; no forms, buttons, links or board moves). Pre-parse limits: 16 KiB, depth 32.
  */
 export interface UiTree {
   protocol: ProtocolMajor;
@@ -1721,6 +1766,24 @@ export interface BoardMove {
    */
   from: [OptionValue, ...OptionValue[]];
   to: OptionValue;
+}
+/**
+ * A host block in a region layout (ADR-0031): the host renders its own component `block` (a contract component the region offers) with the region's context, its own data and its own permission checks. It carries a name only, never props or data, so a layout can never widen what a block shows. Region layouts only (see the tree's description).
+ */
+export interface HostBlockNode {
+  type: 'hostBlock';
+  block: ComponentName;
+}
+/**
+ * One row of a region layout (ADR-0031): its 1-3 children side by side at equal width on a wide screen, stacked on a narrow one. Each child is a `hostBlock` or the feature's own content. Region layouts only, as a child of the root stack (see the tree's description).
+ */
+export interface ColumnsNode {
+  type: 'columns';
+  /**
+   * @minItems 1
+   * @maxItems 3
+   */
+  children: [UiNode, ...UiNode[]];
 }
 /**
  * Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.
@@ -2524,7 +2587,7 @@ export interface SnapshotInstallation {
   };
 }
 /**
- * Which tenants have guards on which hooks in one snapshot generation (payload type `eachform/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.
+ * Which tenants have guards on which hooks, and installed UI in which slots, in one snapshot generation (payload type `eachform/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard; a slot missing from a tenant's `slots` is proven to have no installed panel for that tenant, so the host SDK may render a replaceable region's default without asking the runtime (ADR-0031), under the same verification, lease and generation conditions. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks, slots and external tenant ids only, never feature logic or UI. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` and `slots` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.
  */
 export interface InstallationIndex {
   protocol: ProtocolMajor;
@@ -2535,16 +2598,25 @@ export interface InstallationIndex {
   issuedAt: UtcSeconds;
   notAfter: UtcSeconds;
   /**
-   * External tenant id to the hooks that have at least one guard for that tenant.
+   * External tenant id to the hooks that have at least one guard, and the slots that have at least one installed UI tree, for that tenant.
    */
   tenants: {
     [k: string]:
       | {
           /**
+           * Hooks with at least one guard. Omitted when there are none.
+           *
            * @minItems 1
            * @maxItems 64
            */
-          hooks: [PrimitiveName, ...PrimitiveName[]];
+          hooks?: [PrimitiveName, ...PrimitiveName[]];
+          /**
+           * Slots (also replaceable regions) in which at least one installed feature has a UI tree for this tenant. Omitted when there are none.
+           *
+           * @minItems 1
+           * @maxItems 128
+           */
+          slots?: [PrimitiveName, ...PrimitiveName[]];
         }
       | undefined;
   };
@@ -2959,7 +3031,7 @@ export interface BoardMoveRequest {
   to: OptionValue;
 }
 /**
- * Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. `roles` (optional) is the actor role vocabulary the host chose to describe for authoring (page audiences name these roles); a capability's `roles` and an access class's per-operation `roles` are the roles the host declares may use it. Declared roles are descriptive metadata: the host still decides access on every request with its own rules. Pre-parse limits: 1 MiB, depth 64.
+ * Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability or a `slot` capability that `places` host blocks (a replaceable region, whose access classes reach the feature's records in a layout, ADR-0031). `roles` (optional) is the actor role vocabulary the host chose to describe for authoring (page audiences name these roles); a capability's `roles` and an access class's per-operation `roles` are the roles the host declares may use it. Declared roles are descriptive metadata: the host still decides access on every request with its own rules. Pre-parse limits: 1 MiB, depth 64.
  */
 export interface CapabilityCatalog {
   /**
@@ -3020,12 +3092,16 @@ export interface Capability {
   relationships: CapabilityRelationship[];
   effect?: ActionEffect;
   roles?: RoleList;
+  /**
+   * A short name people read for it in Studio and reviews (for example a host block's card title, `Inspection`), where the name and description are not enough. Provider metadata.
+   */
+  label?: string;
 }
 /**
- * A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target; `label` points at the name people read for each named entity.
+ * A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `places`: a replaceable region (a slot with a contract `region`, ADR-0031) lets a layout place the target host block (a `component`), in the order of the host's default screen. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target; `label` points at the name people read for each named entity.
  */
 export interface CapabilityRelationship {
-  type: 'reads' | 'triggers' | 'opens' | 'names';
+  type: 'reads' | 'triggers' | 'opens' | 'names' | 'places';
   target?: CapabilityId;
   field?: string;
   entity?: string;
@@ -3126,7 +3202,7 @@ export interface CatalogDiagnostic {
   fix?: Description;
 }
 /**
- * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0038), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Shown values may be computed from record fields, and shown values and form controls may be shown or required only when a condition over the record's fields holds (ADR-0037). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.
+ * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0038), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Shown values may be computed from record fields, and shown values and form controls may be shown or required only when a condition over the record's fields holds (ADR-0037). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. `regions` (ADR-0031) reshapes replaceable regions of host screens: per region a `layout` of rows, each row 1-3 cells side by side, each cell a host block the region offers (`block`) or one of the region's own read-only `views` (by id); a block no cell places is hidden (presentation only: the host still decides what each block shows). A plan has pages, regions, guards or a combination (the checker refuses an empty plan and, for now, guards with pages or regions in one plan). Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeaturePlan {
   planVersion: 1;
@@ -3155,6 +3231,12 @@ export interface FeaturePlan {
    */
   guards?: {
     [k: string]: PlanGuard | undefined;
+  };
+  /**
+   * Replaceable regions this feature reshapes, by region name (a slot the contract marks `region`, ADR-0031). Optional; at most four.
+   */
+  regions?: {
+    [k: string]: PlanRegion | undefined;
   };
 }
 export interface PlanFeature {
@@ -3483,7 +3565,32 @@ export interface PlanGuardDeny {
   message: Message7;
 }
 /**
- * Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `automation.added` and `region.replace` are reserved (E5, E6) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); none of the three is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.
+ * A reshaped region: `layout` is its rows in order; `views` are the feature's own read-only views the layout places (each with an id; resource `list` or `detail`, collection `list` or `summary`, over the region's context). Lowered into one UI tree for the region: a `stack` of rows, a row of several cells a `columns` node, a block a `hostBlock` node.
+ */
+export interface PlanRegion {
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  layout: [PlanRegionRow, ...PlanRegionRow[]];
+  /**
+   * @minItems 1
+   * @maxItems 4
+   */
+  views?: [PlanView, ...PlanView[]];
+}
+/**
+ * One row of a region layout: its cells side by side on a wide screen, stacked on a narrow one.
+ */
+export interface PlanRegionRow {
+  /**
+   * @minItems 1
+   * @maxItems 3
+   */
+  cells: [PlanRegionCell, ...PlanRegionCell[]];
+}
+/**
+ * Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `region.replace` (ADR-0031) reports a replaceable region whose layout the candidate adds, changes or removes, with the arrangement in plain terms (rows of host blocks and the feature's own content, and the host blocks it hides); every policy reviews it (its floor). `automation.added` is reserved (E5) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); neither is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.
  */
 export interface ChangeFacts {
   /**
@@ -3720,10 +3827,30 @@ export interface GuardChangeFact {
   after: null | Digest;
 }
 /**
- * Reserved fact kinds: `automation.added` (E5) and `region.replace` (E6). Not emitted by the v1 deriver.
+ * A replaceable region of a host screen (ADR-0031) whose layout the candidate adds (`added`), changes (`changed`) or stops replacing, giving the host's default back (`removed`). `label` is how people know the region (the catalog's label or description). `rows` is the candidate's arrangement in order (empty for `removed`), each row's cells side by side; `hidden` lists the region's host blocks the arrangement leaves out (presentation only: the host still decides what each block shows).
+ */
+export interface RegionReplaceFact {
+  fact: 'region.replace';
+  region: PrimitiveName;
+  label: string;
+  change: 'added' | 'changed' | 'removed';
+  /**
+   * @maxItems 8
+   */
+  rows: [RegionFactCell, ...RegionFactCell[]][];
+  /**
+   * @maxItems 16
+   */
+  hidden: {
+    block: ComponentName;
+    label: string;
+  }[];
+}
+/**
+ * Reserved fact kind `automation.added` (E5). Not emitted by the v1 deriver.
  */
 export interface ReservedFact {
-  fact: 'automation.added' | 'region.replace';
+  fact: 'automation.added';
   subject: string;
 }
 /**

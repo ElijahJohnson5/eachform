@@ -102,6 +102,19 @@ pub(super) fn check_contract_bundle(bundle: &Value) -> Result<(), String> {
             }
         }
     }
+    // A region's blocks are declared components (ADR-0031).
+    let components = object(bundle, "components")?;
+    for (name, slot) in object(bundle, "slots")? {
+        let blocks = slot.get("region").map(|region| array(region.get("blocks")));
+        for block in blocks.into_iter().flatten() {
+            let block = block.as_str().unwrap_or("");
+            if !components.contains_key(block) {
+                return Err(format!(
+                    "slots.{name}.region.blocks names `{block}`, which is not a component"
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -225,9 +238,17 @@ pub(super) fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
         .and_then(|storage| storage.get("surfaces"))
         .and_then(Value::as_object);
     for surface in surfaces.into_iter().flat_map(Map::keys) {
-        if !capabilities.contains_key(&format!("pageSurface:{surface}")) {
+        // A replaceable region (ADR-0031): a slot capability that places host blocks.
+        let region = capabilities
+            .get(&format!("slot:{surface}"))
+            .is_some_and(|slot| {
+                array(slot.get("relationships"))
+                    .iter()
+                    .any(|relationship| str_of(relationship, "type") == "places")
+            });
+        if !region && !capabilities.contains_key(&format!("pageSurface:{surface}")) {
             return Err(format!(
-                "storage.surfaces.{surface} is not a page surface capability"
+                "storage.surfaces.{surface} is not a page surface or replaceable region capability"
             ));
         }
     }

@@ -95,7 +95,9 @@ impl UiTree {
                 UiNode::Button {
                     id, action, input, ..
                 } => out.push(TreeTrigger::Button { id, action, input }),
-                UiNode::Stack { children, .. } => children.iter().for_each(|c| walk(c, out)),
+                UiNode::Stack { children, .. } | UiNode::Columns { children } => {
+                    children.iter().for_each(|c| walk(c, out));
+                }
                 UiNode::When {
                     then, otherwise, ..
                 } => {
@@ -119,7 +121,8 @@ impl UiTree {
                 | UiNode::ReferenceSelect { .. }
                 | UiNode::Link { .. }
                 | UiNode::Summary { .. }
-                | UiNode::Board { .. } => {}
+                | UiNode::Board { .. }
+                | UiNode::HostBlock { .. } => {}
             }
         }
         let mut out = Vec::new();

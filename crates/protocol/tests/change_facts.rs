@@ -27,6 +27,7 @@ fn read(path: &str) -> Value {
 struct Built {
     manifest: Value,
     pages: BTreeMap<String, Value>,
+    ui: BTreeMap<String, Value>,
     storage: Option<Value>,
 }
 
@@ -46,9 +47,19 @@ impl Built {
         let storage = manifest["storage"]["path"]
             .as_str()
             .map(|path| read(&format!("{root}/{path}")));
+        let ui = manifest["ui"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(slot, file)| {
+                let path = file["path"].as_str().unwrap();
+                (slot.clone(), read(&format!("{root}/{path}")))
+            })
+            .collect();
         Self {
             manifest,
             pages,
+            ui,
             storage,
         }
     }
@@ -57,6 +68,7 @@ impl Built {
         Revision {
             manifest: &self.manifest,
             pages: &self.pages,
+            ui: &self.ui,
             storage: self.storage.as_ref(),
         }
     }
@@ -381,6 +393,10 @@ fn differences_the_deriver_does_not_recognize_are_unclassified() {
             "path": "ui/sidebar.json",
             "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
         }});
+        built.ui.insert(
+            "job.details.sidebar".to_owned(),
+            json!({ "protocol": 1, "data": {}, "root": { "type": "text", "value": "Hi" } }),
+        );
     });
     assert_eq!(
         slot,

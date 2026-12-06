@@ -1,5 +1,6 @@
 //! What a built revision contains, read back from its artifact files: the manifest, each page with
-//! its UI tree, the storage declaration, and the record operations its pages need. Used by the
+//! its UI tree, each slot's tree (a replaceable region's layout, ADR-0031), the storage
+//! declaration, and the record operations its pages and regions need. Used by the
 //! Studio preview and review, by publication requests (the proposed grants) and by the Console's
 //! page preview. Nothing here is trusted beyond the artifact the build worker verified.
 
@@ -31,6 +32,8 @@ pub struct RevisionPage {
 pub struct RevisionContents {
     pub manifest: FeatureManifest,
     pub pages: Vec<RevisionPage>,
+    /// Each slot's UI tree (as stored), by slot: exactly the manifest's `ui`.
+    pub ui: BTreeMap<String, Value>,
     pub storage: Option<FeatureStorage>,
     pub storage_document: Option<Value>,
 }
@@ -49,6 +52,13 @@ pub async fn load(artifact: &Artifact) -> laravel::Result<RevisionContents> {
             tree,
         });
     }
+    let mut ui = BTreeMap::new();
+    for (slot, file) in &manifest.ui {
+        let tree = releases::json_file(artifact, &file.path)
+            .await?
+            .ok_or_else(|| RegistryError::conflict("A slot tree of the revision is missing from its artifact."))?;
+        ui.insert(slot.clone(), tree);
+    }
     let storage_document = match &manifest.storage {
         Some(file) => releases::json_file(artifact, &file.path).await?,
         None => None,
@@ -57,19 +67,22 @@ pub async fn load(artifact: &Artifact) -> laravel::Result<RevisionContents> {
     Ok(RevisionContents {
         manifest,
         pages,
+        ui,
         storage,
         storage_document,
     })
 }
 
 impl RevisionContents {
-    /// The record operations the pages use, per collection that has a page access class (the
-    /// runtime ignores operations on others): reads for record sources, lists for queries,
-    /// updates and creates for record forms, transitions for transition steps and board moves.
+    /// The record operations the pages and region layouts use, per collection that has an access
+    /// class (the runtime ignores operations on others): reads for record sources, lists for
+    /// queries, updates and creates for record forms, transitions for transition steps and board
+    /// moves. (An ordinary slot's tree reads no records through access classes.)
     pub fn required_operations(&self) -> laravel::Result<CollectionOperations> {
         let mut operations: BTreeMap<String, BTreeSet<RecordOperation>> = BTreeMap::new();
-        for page in &self.pages {
-            let bytes = serde_json::to_vec(&page.tree)?;
+        let trees = self.pages.iter().map(|page| &page.tree).chain(self.ui.values());
+        for tree in trees {
+            let bytes = serde_json::to_vec(tree)?;
             let tree: UiTree = json::document(&bytes, MAX_TREE_BYTES)?;
             let mut add = |collection: &str, operation: RecordOperation| {
                 operations.entry(collection.to_owned()).or_default().insert(operation);

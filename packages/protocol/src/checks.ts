@@ -226,6 +226,7 @@ export function checkInstallationIndex(index: unknown): void {
   checkLease(index);
   for (const [tenant, entry] of Object.entries(objectOf(index, 'tenants'))) {
     checkSortedUnique(arrayOf(entry, 'hooks'), `tenants.${tenant}.hooks`);
+    checkSortedUnique(arrayOf(entry, 'slots'), `tenants.${tenant}.slots`);
   }
 }
 

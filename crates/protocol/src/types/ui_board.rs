@@ -79,7 +79,9 @@ impl UiTree {
                     moves: moves.as_deref().unwrap_or_default(),
                     links: links.as_deref().unwrap_or_default(),
                 }),
-                UiNode::Stack { children, .. } | UiNode::Form { children, .. } => {
+                UiNode::Stack { children, .. }
+                | UiNode::Columns { children }
+                | UiNode::Form { children, .. } => {
                     children.iter().for_each(|child| walk(child, out));
                 }
                 UiNode::When {

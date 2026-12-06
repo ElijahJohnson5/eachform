@@ -137,16 +137,30 @@ pub(super) fn facts(
     }
 
     surfaces(installed, candidate, out);
-    for (kind, before_map, after_map) in [
-        ("slot", &before.requires.slots, &after.requires.slots),
+    // A region's layout has its own fact (`regions.rs`), which explains requiring the region and
+    // the blocks it places; any other slot or component requirement, or slot tree, is
+    // unclassified.
+    let regions = super::regions::changed_regions(installed, candidate, context);
+    let blocks = super::regions::blocks_of(&regions, context);
+    for (kind, before_map, after_map, explained) in [
+        (
+            "slot",
+            &before.requires.slots,
+            &after.requires.slots,
+            &regions,
+        ),
         (
             "component",
             &before.requires.components,
             &after.requires.components,
+            &blocks,
         ),
     ] {
         let (added, removed, ranged) = diff(before_map, after_map);
         for name in added.iter().chain(&removed).chain(&ranged) {
+            if explained.contains(name) {
+                continue;
+            }
             out.push(unclassified(
                 "manifest.requires",
                 format!("{kind}:{name}"),
@@ -155,7 +169,9 @@ pub(super) fn facts(
         }
     }
     for slot in changed_files(&before.ui, &after.ui) {
-        out.push(unclassified("manifest.ui", slot, None));
+        if !regions.contains(&slot) {
+            out.push(unclassified("manifest.ui", slot, None));
+        }
     }
     let guards = guards(installed, candidate, out);
     if before.tests != after.tests && !guards {

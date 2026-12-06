@@ -5,6 +5,7 @@ mod board;
 mod documents;
 mod field_kinds;
 mod panels;
+mod region;
 mod summary;
 mod tree;
 

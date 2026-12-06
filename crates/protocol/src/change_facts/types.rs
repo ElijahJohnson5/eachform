@@ -199,9 +199,9 @@ pub enum Fact {
     /// Reserved (E5): an automation and the actions it calls.
     #[serde(rename = "automation.added")]
     AutomationAdded(Reserved),
-    /// Reserved (E6): replaces a provider region.
+    /// A replaceable region whose layout the candidate adds, changes or removes (ADR-0031).
     #[serde(rename = "region.replace")]
-    RegionReplace(Reserved),
+    RegionReplace(RegionReplace),
     /// An artifact difference the deriver does not recognize.
     #[serde(rename = "unclassified")]
     Unclassified {
@@ -304,6 +304,62 @@ pub struct GuardChange {
     pub after: Option<String>,
 }
 
+/// How a candidate changes a replaceable region (ADR-0031).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RegionChange {
+    /// The tenant had no layout for the region from this feature.
+    Added,
+    /// The layout differs.
+    Changed,
+    /// The candidate stops replacing the region: the host's default comes back.
+    Removed,
+}
+
+/// A replaceable region's layout, in plain terms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RegionReplace {
+    /// Region (slot) name.
+    pub region: String,
+    /// How people know the region (catalog label or description).
+    pub label: String,
+    /// Added, changed or removed.
+    pub change: RegionChange,
+    /// The candidate's rows, each row's cells side by side (empty when removed).
+    pub rows: Vec<Vec<RegionCell>>,
+    /// The region's host blocks the layout leaves out.
+    pub hidden: Vec<BlockLabel>,
+}
+
+/// A host block and the label people read for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BlockLabel {
+    /// The block (contract component).
+    pub block: String,
+    /// Its label (catalog label, else the block name).
+    pub label: String,
+}
+
+/// One cell of a region layout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RegionCell {
+    /// A host block.
+    Block(BlockLabel),
+    /// The feature's own content.
+    Content(RegionContent),
+}
+
+/// The feature's own content in a region cell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RegionContent {
+    /// The title it shows (empty without one).
+    pub content: String,
+}
+
 /// A reserved fact kind's subject.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -388,8 +444,8 @@ impl Fact {
             Self::GuardAdded(GuardChange { hook, .. })
             | Self::GuardChanged(GuardChange { hook, .. })
             | Self::GuardRemoved(GuardChange { hook, .. }) => hook.clone(),
-            Self::AutomationAdded(Reserved { subject })
-            | Self::RegionReplace(Reserved { subject }) => subject.clone(),
+            Self::AutomationAdded(Reserved { subject }) => subject.clone(),
+            Self::RegionReplace(RegionReplace { region, .. }) => region.clone(),
             Self::Unclassified { page, .. } => page.clone().unwrap_or_default(),
             Self::Limits { .. } => String::new(),
         }

@@ -6,7 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::change_facts::{AudienceChange, CapabilityUse, Fact, GuardChange, SchemaIssue};
+use crate::change_facts::{
+    AudienceChange, CapabilityUse, Fact, GuardChange, RegionChange, RegionReplace, SchemaIssue,
+};
 
 /// Page titles by page id, from the facts of one change that carry them.
 pub(super) fn page_titles(facts: &[Fact]) -> BTreeMap<String, String> {
@@ -203,9 +205,7 @@ pub(super) fn describe(fact: &Fact) -> String {
         Fact::GuardChanged(GuardChange { hook, .. }) => format!("changes the check on {hook}"),
         Fact::GuardRemoved(GuardChange { hook, .. }) => format!("removes the check on {hook}"),
         Fact::AutomationAdded(reserved) => format!("adds an automation ({})", reserved.subject),
-        Fact::RegionReplace(reserved) => {
-            format!("replaces a part of the app ({})", reserved.subject)
-        }
+        Fact::RegionReplace(region) => region_phrase(region),
         Fact::Unclassified {
             reason, subject, ..
         } => unclassified(reason, subject),
@@ -246,6 +246,26 @@ fn breaking(collection: &str, issues: &[SchemaIssue]) -> String {
 }
 
 /// The first sentence of a contract description, without its full stop.
+/// "rearranges the job page", or for a removed layout "gives the job page its usual layout back".
+fn region_phrase(region: &RegionReplace) -> String {
+    let label = lower_first(&region.label);
+    match region.change {
+        RegionChange::Removed => format!("gives {label} its usual layout back"),
+        RegionChange::Added | RegionChange::Changed => format!("rearranges {label}"),
+    }
+}
+
+/// `label` with its first letter in lower case, unless it starts an acronym ("CRM page").
+pub(crate) fn lower_first(label: &str) -> String {
+    let mut chars = label.chars();
+    match (chars.next(), chars.next()) {
+        (Some(first), Some(second)) if second.is_lowercase() || second == ' ' => {
+            first.to_lowercase().chain(label.chars().skip(1)).collect()
+        }
+        _ => label.to_owned(),
+    }
+}
+
 fn sentence(description: &str) -> String {
     let first = description.split(". ").next().unwrap_or(description);
     first.trim_end_matches('.').to_owned()

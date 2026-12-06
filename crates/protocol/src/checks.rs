@@ -252,6 +252,7 @@ pub(crate) fn check_installation_index(index: &Value) -> Check {
     check_lease(index)?;
     for (tenant, entry) in object_of(index, "tenants").into_iter().flatten() {
         check_sorted_unique(array_of(entry, "hooks"), &format!("tenants.{tenant}.hooks"))?;
+        check_sorted_unique(array_of(entry, "slots"), &format!("tenants.{tenant}.slots"))?;
     }
     Ok(())
 }

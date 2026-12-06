@@ -115,10 +115,12 @@
         "notAfter": "2026-12-04T10:00:00Z",
         "tenants": {
           "tenant-a": {
-            "hooks": ["job.beforeAssign", "job.beforeComplete"]
+            "hooks": ["job.beforeAssign", "job.beforeComplete"],
+            "slots": ["job.details.sidebar"]
           },
           "tenant-b": {
-            "hooks": ["job.beforeComplete"]
+            "hooks": ["job.beforeComplete"],
+            "slots": ["job.details.sidebar"]
           }
         }
       }
@@ -184,7 +186,11 @@
         "snapshot": "sha256:66cd12cf4e40cbfd05638d55ad667a3823a7550f60028e7cdd79163cce60b7f5",
         "issuedAt": "2026-12-03T10:00:00Z",
         "notAfter": "2026-12-04T10:00:00Z",
-        "tenants": {}
+        "tenants": {
+          "tenant-a": {
+            "slots": ["job.details.sidebar"]
+          }
+        }
       }
     }
   ]

@@ -116,14 +116,28 @@ impl InstallationIndex {
             .get(tenant)
             .is_some_and(|entry| entry.hooks.iter().any(|name| name == hook))
     }
+
+    /// Whether `tenant` has an installed UI tree in `slot` (also a replaceable region, ADR-0031).
+    /// `false` is a proof of absence only for an index that verified under the trust root and is
+    /// within its lease.
+    #[must_use]
+    pub fn has_panel(&self, tenant: &str, slot: &str) -> bool {
+        self.tenants
+            .get(tenant)
+            .is_some_and(|entry| entry.slots.iter().any(|name| name == slot))
+    }
 }
 
-/// The guarded hooks of one tenant.
+/// The guarded hooks and occupied slots of one tenant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TenantHooks {
-    /// Hook names, sorted and unique.
+    /// Hooks with a guard, sorted and unique (omitted when empty).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hooks: Vec<String>,
+    /// Slots with an installed UI tree, sorted and unique (omitted when empty).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<String>,
 }
 
 /// Why [`installation_index_for`] could not build an index.
@@ -150,8 +164,9 @@ impl fmt::Display for IndexError {
 impl std::error::Error for IndexError {}
 
 /// Builds the installation index of `snapshot`: for each tenant, the hooks that any of its
-/// installed artifacts has a guard for (the keys of the manifest's `logic`). `manifests` maps
-/// artifact digest → that artifact's built manifest. The index copies the snapshot's app,
+/// installed artifacts has a guard for (the keys of the manifest's `logic`) and the slots any of
+/// them has a UI tree in (the keys of its `ui`; also replaceable regions, ADR-0031). `manifests`
+/// maps artifact digest → that artifact's built manifest. The index copies the snapshot's app,
 /// environment, generation, `issuedAt` and `notAfter`, and binds to it by object digest.
 ///
 /// # Errors
@@ -162,7 +177,7 @@ pub fn installation_index_for(
     manifests: &BTreeMap<String, FeatureManifest>,
 ) -> Result<InstallationIndex, IndexError> {
     let digest = digest_json(snapshot).map_err(|err| IndexError::Canonicalize(err.to_string()))?;
-    let mut tenants: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut tenants: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
     for installation in &snapshot.installations {
         let manifest =
             manifests
@@ -170,13 +185,12 @@ pub fn installation_index_for(
                 .ok_or_else(|| IndexError::MissingManifest {
                     artifact: installation.artifact.clone(),
                 })?;
-        if manifest.logic.is_empty() {
+        if manifest.logic.is_empty() && manifest.ui.is_empty() {
             continue;
         }
-        tenants
-            .entry(installation.tenant.clone())
-            .or_default()
-            .extend(manifest.logic.keys().cloned());
+        let (hooks, slots) = tenants.entry(installation.tenant.clone()).or_default();
+        hooks.extend(manifest.logic.keys().cloned());
+        slots.extend(manifest.ui.keys().cloned());
     }
     Ok(InstallationIndex {
         protocol: snapshot.protocol,
@@ -188,9 +202,12 @@ pub fn installation_index_for(
         not_after: snapshot.not_after.clone(),
         tenants: tenants
             .into_iter()
-            .map(|(tenant, hooks)| {
-                let hooks = hooks.into_iter().collect();
-                (tenant, TenantHooks { hooks })
+            .map(|(tenant, (hooks, slots))| {
+                let entry = TenantHooks {
+                    hooks: hooks.into_iter().collect(),
+                    slots: slots.into_iter().collect(),
+                };
+                (tenant, entry)
             })
             .collect(),
     })

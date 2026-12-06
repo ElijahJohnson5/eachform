@@ -18,6 +18,7 @@
 mod boards;
 mod manifest;
 mod pages;
+mod regions;
 mod signature;
 mod storage;
 mod types;
@@ -29,8 +30,9 @@ use serde_json::Value;
 
 pub(crate) use types::check_change_facts;
 pub use types::{
-    AddedChoices, AudienceChange, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts, FACT_KINDS,
-    Fact, GuardChange, PresentationChange, Reserved, RevisionRef, SchemaIssue,
+    AddedChoices, AudienceChange, BlockLabel, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts,
+    FACT_KINDS, Fact, GuardChange, PresentationChange, RegionCell, RegionChange, RegionContent,
+    RegionReplace, Reserved, RevisionRef, SchemaIssue,
 };
 
 use crate::canonical::{canonical_json, digest_json};
@@ -64,6 +66,8 @@ pub struct Revision<'a> {
     pub manifest: &'a Value,
     /// Each page's UI tree, by page id (exactly the manifest's pages).
     pub pages: &'a BTreeMap<String, Value>,
+    /// Each slot's UI tree, by slot (exactly the manifest's `ui`; region layouts, ADR-0031).
+    pub ui: &'a BTreeMap<String, Value>,
     /// The storage document, when the manifest declares one.
     pub storage: Option<&'a Value>,
 }
@@ -82,6 +86,8 @@ struct Side {
     manifest: FeatureManifest,
     reference: RevisionRef,
     pages: BTreeMap<String, PageView>,
+    /// Slot trees as stored, by slot.
+    ui: BTreeMap<String, Value>,
     storage: FeatureStorage,
 }
 
@@ -114,6 +120,11 @@ fn side(revision: Revision<'_>) -> Result<Side, ChangeFactsError> {
     if revision.pages.keys().ne(manifest.pages.keys()) {
         return Err(ChangeFactsError::new(
             "the page trees are not exactly the manifest's pages",
+        ));
+    }
+    if revision.ui.keys().ne(manifest.ui.keys()) {
+        return Err(ChangeFactsError::new(
+            "the slot trees are not exactly the manifest's `ui`",
         ));
     }
     let mut pages = BTreeMap::new();
@@ -150,6 +161,7 @@ fn side(revision: Revision<'_>) -> Result<Side, ChangeFactsError> {
         manifest,
         reference,
         pages,
+        ui: revision.ui.clone(),
         storage,
     })
 }
@@ -216,6 +228,7 @@ pub fn derive_change_facts(
         &context,
         &mut facts,
     );
+    regions::facts(before, &candidate, &context, &mut facts);
     facts.push(Fact::Limits {
         pages: count(candidate.pages.len()),
         collections: count(candidate.storage.collections.len()),
@@ -271,6 +284,7 @@ fn empty_side(feature: &str) -> Side {
             manifest: String::new(),
         },
         pages: BTreeMap::new(),
+        ui: BTreeMap::new(),
         storage: FeatureStorage {
             protocol: 1,
             collections: BTreeMap::new(),
