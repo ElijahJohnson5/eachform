@@ -248,6 +248,16 @@ pub enum DesiredState {
     Disabled,
 }
 
+/// Who turned an installation off (ADR-0042).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnedOffBy {
+    /// The organization's own admin, in Studio: only they turn it on again.
+    Tenant,
+    /// The provider: a kill switch only the provider undoes.
+    Provider,
+}
+
 /// An installation's desired and observed state (`installation-state`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -271,6 +281,9 @@ pub struct InstallationState {
     pub collection_operations: Option<BTreeMap<String, Vec<RecordOperation>>>,
     /// Desired state.
     pub state: DesiredState,
+    /// Who turned a disabled installation off (ADR-0042); absent while enabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off_by: Option<TurnedOffBy>,
     /// The artifact a rollback would return to.
     pub previous_artifact: Option<String>,
     /// What runtimes last acknowledged.

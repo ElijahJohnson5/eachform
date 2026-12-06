@@ -409,6 +409,9 @@
     "valid/installation-state/observed.json": {
       "digest": "sha256:1c8e297351b9db7567251a4bfe6bc9d235586d9aeaf8a5534a8c36ecdfd4fc67"
     },
+    "valid/installation-state/turned-off-by-tenant.json": {
+      "digest": "sha256:c92d0e90a56acfc52a231b6b142b5b9aa7916cb9893b570f7dfeeee0ce21b320"
+    },
     "valid/job.beforeComplete@1.0.0.input/approval-null.json": {
       "digest": "sha256:521add551121cf9ac0e6d58aaf687f4cec5a5537e0e6bd76f2b0c4e13922014a"
     },
@@ -2130,6 +2133,10 @@
     "invalid/installation-state/state-unknown.json": {
       "stage": "schema",
       "reason": "enabled or disabled"
+    },
+    "invalid/installation-state/turned-off-by-unknown.json": {
+      "stage": "schema",
+      "reason": "turned off by the tenant or the provider"
     },
     "invalid/job.beforeComplete@1.0.0.input/checklist-as-string.json": {
       "stage": "schema",

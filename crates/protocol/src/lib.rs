@@ -43,7 +43,7 @@ pub use api::{
     ApproveRequest, BuildCompleteRequest, BuildCreated, BuildHeartbeatRequest,
     BuildHeartbeatResponse, BuildLease, BuildLeaseRequest, BuildRequest, BuildState, BuildStatus,
     ContractRegistration, DesiredState, DraftCreated, InstallationChangeRequest,
-    InstallationRequest, InstallationState, ObservedInstallation, ProviderSuite,
+    InstallationRequest, InstallationState, ObservedInstallation, ProviderSuite, TurnedOffBy,
 };
 pub use artifacts::{
     ArtifactDescriptor, BlobRef, BuildOutcome, BuildProvenance, BuildReport, BuildStage,
