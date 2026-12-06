@@ -136,6 +136,13 @@ describe('a board in edit mode', () => {
     expect(JSON.stringify(show)).toContain('category');
   });
 
+  it('shows a column limit that is not one of the choices as it is', () => {
+    renderBoard({ ...VIEW, board: { ...BOARD, columnLimit: 4 } });
+    const limit = screen.getByLabelText<HTMLSelectElement>('Cards per column');
+    expect(limit.value).toBe('4');
+    expect([...limit.options].map((option) => option.value)).toEqual(['3', '4', '6', '10', '20']);
+  });
+
   it('says a board without moves is read only', () => {
     renderBoard({ ...VIEW, board: { ...BOARD, moves: [] } });
     expect(screen.getByText('Read only: cards stay in their column.')).toBeTruthy();

@@ -40,6 +40,8 @@ export function BoardSettings({
   if (!board) return null;
   const moves = moveLines(board);
   const limit = board.columnLimit ?? DEFAULT_LIMIT;
+  // A limit Studio wrote that is not one of the choices stays shown as it is.
+  const limits = [...new Set([...LIMITS, limit])].toSorted((a, b) => a - b);
   const grouped =
     board.groupable.find((field) => field.field === board.groupBy)?.label ?? board.groupBy;
   return (
@@ -100,7 +102,7 @@ export function BoardSettings({
             }
           }}
         >
-          {LIMITS.map((value) => (
+          {limits.map((value) => (
             <option key={value} value={String(value)}>
               {value === DEFAULT_LIMIT ? `${value} (default)` : value}, then “Show more”
             </option>
