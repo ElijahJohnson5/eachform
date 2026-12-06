@@ -11,6 +11,8 @@ export interface TenantStatus {
   environment: string;
   tenant: TenantRef;
   state: InstallState;
+  /** Who turned it off (ADR-0042): the tenant in Studio, or your team. */
+  turnedOffBy: 'tenant' | 'provider' | null;
   revision: { version: string; artifactDigest: string } | null;
   reason: string | null;
   waiting: { id: string; version: unknown; at: string } | null;
@@ -32,6 +34,9 @@ const CAUSES: Record<string, string> = {
   'installation.created': 'Installed by your team',
   'installation.updated': 'Moved by your team',
   'installation.disabled': 'Turned off by your team',
+  'installation.enabled': 'Turned back on by your team',
+  'studio.turned_off': 'Turned off by the tenant in Studio',
+  'studio.turned_on': 'Turned back on by the tenant in Studio',
   'installation.rolled_back': 'Rolled back by your team',
   'studio.rolled_back': 'Restored by the tenant',
 };
@@ -51,7 +56,9 @@ function nextStep(status: TenantStatus): string | null {
     case 'blocked':
       return status.reason ?? 'The guard rollout stopped it.';
     case 'turned_off':
-      return 'Installed but turned off: people don’t see it.';
+      return status.turnedOffBy === 'tenant'
+        ? 'Turned off by the tenant in Studio: their team doesn’t see it, and its records are kept.'
+        : 'Installed but turned off: people don’t see it.';
     default: // live, not_installed
       return null;
   }
@@ -136,7 +143,10 @@ export function TenantStatusList({
                       <span className="font-mono font-semibold">{entry.version}</span>
                       <span>
                         {cause(entry)}
-                        {!entry.enabled && entry.cause !== 'installation.disabled' && ' (off)'}
+                        {!entry.enabled &&
+                          entry.cause !== 'installation.disabled' &&
+                          entry.cause !== 'studio.turned_off' &&
+                          ' (off)'}
                         {entry.request !== null && (
                           <>
                             {', '}
