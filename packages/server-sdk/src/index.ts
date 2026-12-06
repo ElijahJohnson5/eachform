@@ -26,6 +26,15 @@ export type { EachformUser, ResolveUser } from './server-user.ts';
 export { DEFAULT_REGION_TIMEOUT_MS } from './region-register.ts';
 export type { BlockOptions, RegionMode, RegionOptions } from './region-register.ts';
 export { regionBlocks } from './region-resolve.ts';
+export { DEFAULT_MENU_TIMEOUT_MS, navEntry } from './navigation-register.ts';
+export type { NavEntry, NavEntryOptions, NavigationOptions } from './navigation-register.ts';
+export type {
+  MenuDefaultReason,
+  MenuPreviewBasis,
+  NavigationMenu,
+  ResolveNavigationOptions,
+} from './navigation-resolve.ts';
+export type { ArrangedItem, ArrangedLink } from '@eachform/protocol';
 export type {
   RegionDefaultReason,
   RegionResolution,

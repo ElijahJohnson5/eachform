@@ -8,12 +8,13 @@ import {
   digestBytes,
   parseDocument,
 } from '@eachform/protocol';
-import type { ContractBundle, Digest } from '@eachform/protocol';
+import type { ContractBundle, Digest, MenuDefinition } from '@eachform/protocol';
 
 import type {
   RegisteredAction,
   RegisteredComponent,
   RegisteredHook,
+  RegisteredMenu,
   RegisteredPageSurface,
   RegisteredResource,
   RegisteredSlot,
@@ -54,6 +55,21 @@ export interface ExportedContract {
  */
 export function schemaKey(section: string, name: string, field: string): string {
   return `${section}.${name}.${field}`;
+}
+
+/** A menu's contract declaration (ADR-0041): entry ids, labels and reserved flags, its pages. */
+function contractMenu(menu: RegisteredMenu): MenuDefinition {
+  const entries = menu.entries.map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+    ...(entry.reserved ? { reserved: true as const } : {}),
+  }));
+  const [first, ...rest] = entries;
+  if (first === undefined) throw new Error('a menu has at least one entry');
+  return {
+    entries: [first, ...rest],
+    ...(menu.pages === undefined ? {} : { pages: menu.pages.surface }),
+  };
 }
 
 /** Builds the bundle object (unvalidated). Key order is irrelevant: export canonicalizes. */
@@ -118,6 +134,8 @@ export function buildBundle(sources: ContractSources): ContractBundle {
       permissions: [...slot.permissions],
       // A replaceable region (ADR-0031): which blocks a layout may place.
       ...(first === undefined ? {} : { region: { modes: ['replace'], blocks: [first, ...rest] } }),
+      // A host menu (ADR-0041): its entries and the page surface it lists.
+      ...(slot.menu === undefined ? {} : { menu: contractMenu(slot.menu) }),
     };
   }
   for (const component of sources.components.values()) {

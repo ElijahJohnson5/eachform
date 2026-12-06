@@ -536,6 +536,38 @@ export interface RegisteredSlot {
   readonly catalog?: CatalogOptions | undefined;
   /** Set when the slot is a replaceable region (`EachformServer.region`, ADR-0031). */
   readonly region?: RegisteredRegion | undefined;
+  /** Set when the slot is a host menu (`EachformServer.navigation`, ADR-0041). */
+  readonly menu?: RegisteredMenu | undefined;
+}
+
+/** One host entry of a menu (ADR-0041). */
+export interface RegisteredMenuEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly href: string;
+  readonly reserved: boolean;
+  /** Roles that see it; `undefined`: every role (the host's `visible` may still narrow it). */
+  readonly roles: readonly string[] | undefined;
+  /** The host's own rule for who sees it, if any. */
+  readonly visible: ((args: MenuVisibleArgs<unknown>) => unknown) | undefined;
+}
+
+/** What a menu entry's `visible` rule gets. */
+export interface MenuVisibleArgs<THost> {
+  readonly context: TrustedContext;
+  readonly host: THost;
+}
+
+/** What makes a slot a host menu (ADR-0041). */
+export interface RegisteredMenu {
+  /** The host's entries, in the order of its default menu. */
+  readonly entries: readonly RegisteredMenuEntry[];
+  /** The page surface whose feature pages the menu lists, and their links. */
+  readonly pages: { readonly surface: string; readonly href: (slug: string) => string } | undefined;
+  /** Short name people read (e.g. `The main menu`). Catalog only. */
+  readonly label: string;
+  /** How long a render waits for the runtime before showing the default, in ms. */
+  readonly timeoutMs: number;
 }
 
 /** What makes a slot a replaceable region (ADR-0031). */

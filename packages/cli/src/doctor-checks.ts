@@ -29,6 +29,7 @@ import {
   unmappedNextToInput,
   unstyledKinds,
 } from './doctor-kinds.ts';
+import { navigationChecks } from './doctor-navigation.ts';
 import { compareExport } from './exports.ts';
 import type { ProbeResult } from './probe.ts';
 import { projectPaths } from './project.ts';
@@ -365,6 +366,13 @@ export function serverChecks(
         'EF0158',
         `${experimental.slice(0, 3).join(', ')} import${experimental.length === 1 ? 's' : ''} the removed regions-experimental entry`,
       ),
+    );
+  }
+  for (const menu of navigationChecks(project.root, description.registrations)) {
+    findings.push(
+      menu.ok
+        ? ok('navigation', 1, menu.detail)
+        : problem('warn', 'navigation', 1, 'EF0159', menu.detail),
     );
   }
   const withoutSummary = mapsWithoutSummary(project.root);

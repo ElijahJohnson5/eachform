@@ -8,7 +8,6 @@ import type {
   AccessClassOptions,
   PageSurfaceOptions,
   RegisteredPageSurface,
-  RegisteredRegion,
   RegisteredSlot,
   SlotOptions,
   SlotRecordOptions,
@@ -69,7 +68,8 @@ export function registerSlot<C extends SchemaSource, THost>(
   state: ServerState,
   name: string,
   options: SlotOptions<C, THost>,
-  region?: (slot: RegisteredSlot) => RegisteredRegion,
+  /** What makes the slot a region or a menu (ADR-0031, ADR-0041), from the slot record. */
+  special?: (slot: RegisteredSlot) => Pick<RegisteredSlot, 'region' | 'menu'>,
 ): void {
   const label = `slot ${name}`;
   assertNew(state.slots, name, label);
@@ -104,7 +104,7 @@ export function registerSlot<C extends SchemaSource, THost>(
     ...(accessClasses.size > 0 ? { accessClasses } : {}),
     catalog: checkCatalogOptions(label, options.catalog),
   };
-  const record: RegisteredSlot = region ? { ...slot, region: region(slot) } : slot;
+  const record: RegisteredSlot = special ? { ...slot, ...special(slot) } : slot;
   commitRegistration(
     state,
     label,

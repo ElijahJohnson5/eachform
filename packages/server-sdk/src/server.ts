@@ -13,6 +13,10 @@ import type { AttestationClaims, ReadinessRequest, ReadinessResult } from './gua
 import { evaluateGuard } from './guard.ts';
 import type { GuardCallOptions } from './guard.ts';
 import type { IndexRefreshResult, InstallationIndexStatus } from './installation-index.ts';
+import { registerNavigation } from './navigation-register.ts';
+import type { NavigationOptions } from './navigation-register.ts';
+import { resolveNavigation } from './navigation-resolve.ts';
+import type { NavigationMenu, ResolveNavigationOptions } from './navigation-resolve.ts';
 import { handlePageRequest } from './page-browser-route.ts';
 import { listNavigation, resolvePage } from './page-route.ts';
 import type {
@@ -266,6 +270,27 @@ export class EachformServer<THost = undefined> {
    */
   resolveRegion(context: unknown, options: ResolveRegionOptions): Promise<RegionResolution> {
     return resolveRegion(this.#state, context, options);
+  }
+
+  /**
+   * Registers a host menu (ADR-0041): the host's navigation entries (`navEntry`), each with a
+   * stable id, label, link and the roles that already gate it, `reserved` or customizable, and
+   * the page surface whose feature pages it lists. One installed feature per tenant may arrange
+   * it (order, rename, group, hide); hiding is presentation, never access control.
+   */
+  navigation(name: string, options: NavigationOptions<THost>): void {
+    registerNavigation(this.#state, name, options);
+  }
+
+  /**
+   * The menu for the signed-in actor, for a server-rendered layout (pass what `resolveContext`
+   * would return): the links the host shows this person, arranged by the tenant's profile.
+   * Never throws for runtime or tenant state: anything but one clean profile is the host's usual
+   * menu ({@link NavigationMenu}).
+   */
+  resolveNavigation(context: unknown, options?: ResolveNavigationOptions): Promise<NavigationMenu> {
+    warnIfNoRuntime(this.#state);
+    return resolveNavigation(this.#state, context, options);
   }
 
   /**

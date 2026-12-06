@@ -177,7 +177,7 @@ export function registerRegion<C extends SchemaSource, THost>(
     timeoutMs: _timeoutMs,
     ...slot
   } = options;
-  registerSlot(state, name, slot, (registered: RegisteredSlot): RegisteredRegion => {
+  registerSlot(state, name, slot, (registered: RegisteredSlot): { region: RegisteredRegion } => {
     const surface: RegisteredPageSurface = {
       name,
       version: registered.version,
@@ -191,6 +191,6 @@ export function registerRegion<C extends SchemaSource, THost>(
       // A region is part of a host page the host already authorized; never a page of its own.
       authorize: () => false,
     };
-    return { blocks, label: regionLabel, surface, timeoutMs };
+    return { region: { blocks, label: regionLabel, surface, timeoutMs } };
   });
 }

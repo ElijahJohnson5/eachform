@@ -46,6 +46,7 @@ export type Code =
   | 'EF0156'
   | 'EF0157'
   | 'EF0158'
+  | 'EF0159'
   | 'EF0160'
   | 'EF0161'
   | 'EF0162'
@@ -185,6 +186,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0158: {
     title: 'removed experimental regions entry',
     fix: 'Replace the regions-experimental imports: register regions and blocks with eachform.region() and eachform.block(), resolve with eachform.resolveRegion(), and render EachformRegion from @eachform/react (ADR-0031).',
+  },
+  EF0159: {
+    title: 'menu not wired to its profile',
+    fix: "Render the menu from eachform.resolveNavigation() in your layout (it falls back to your usual menu), and list the page surface whose feature pages appear in it under the menu's pages option (ADR-0041).",
   },
   EF0160: {
     title: 'not logged in',
