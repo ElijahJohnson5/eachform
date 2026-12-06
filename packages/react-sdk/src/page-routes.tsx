@@ -90,6 +90,17 @@ export function usePageRoute(
   return { path, href: routes?.href(path, context) };
 }
 
+/**
+ * The routes of the nearest {@link EachformPageRoutes}, or `null`: for a wrapper that adds to
+ * them (Studio's draft pages keep their preview parameter in every URL).
+ */
+export function usePageRoutes(): {
+  readonly href: PageHref;
+  readonly navigate: PageNavigate | undefined;
+} | null {
+  return use(RoutesContext);
+}
+
 /** The host's URL builder, if any (breadcrumbs of a page). */
 export function usePageHref(): PageHref | undefined {
   return use(RoutesContext)?.href;

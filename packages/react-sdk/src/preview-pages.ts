@@ -59,6 +59,8 @@ export interface PreviewPageSpec {
   readonly slug: string;
   readonly title: string;
   readonly audience?: readonly string[] | null;
+  /** The id of the page it sits under (ADR-0039), if any. */
+  readonly parent?: string | null;
   /** The page's UI tree (validated by `EachformPage` before anything renders). */
   readonly tree: unknown;
 }

@@ -135,7 +135,7 @@ export {
   useDraftShown,
 } from './draft-override.ts';
 export type { DraftOverride, MenuDraft, RegionDraft } from './draft-override.ts';
-export { EachformPageRoutes, usePageRoute } from './page-routes.tsx';
+export { EachformPageRoutes, usePageRoute, usePageRoutes } from './page-routes.tsx';
 export type {
   EachformPageRoutesProps,
   LinkContext,
