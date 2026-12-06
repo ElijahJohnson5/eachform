@@ -9,7 +9,14 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["postgres"]
+# `PostgresStorage`: feature storage on a host's sqlx Postgres pool (the TS adapter's table).
+postgres = ["dep:sqlx"]
+
 [dependencies]
+# Page create ids (base64url of a SHA-256) and the storage cursor.
+base64.workspace = true
 bytes.workspace = true
 eachform-protocol.workspace = true
 # Nonces, trace ids and diagnostic ids from the OS CSPRNG.
@@ -28,9 +35,15 @@ rustls.workspace = true
 rustls-native-certs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Submit attempt tags, page create ids and hashed index values (the TS SDK's SHA-256s).
+sha2.workspace = true
+sqlx = { workspace = true, optional = true, features = ["postgres", "runtime-tokio"] }
 tokio = { workspace = true, features = ["net", "sync", "time", "rt"] }
 tokio-rustls.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+# The Postgres storage test connects to the compose Postgres over TLS, as the management app's
+# pool does (`tls-rustls-ring`, the documented ADR-0010 exception in docs/phase1/pq-tls.md).
+sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-rustls-ring"] }
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread"] }

@@ -12,7 +12,9 @@ import type {
   OperationCase,
   OperationExpect,
   OperationSuite,
+  StoreState,
 } from './fixtures.ts';
+import { registrations } from './fixtures.ts';
 import type { Observed } from './operations.ts';
 import { mask, mismatches, substitute } from './placeholders.ts';
 import type { Bindings } from './placeholders.ts';
@@ -41,17 +43,50 @@ function bodyJson(request: ReceivedRequest): unknown {
   return request.body.length === 0 ? undefined : JSON.parse(request.body.toString('utf8'));
 }
 
-/** The trace id the SDK sent (a signed body's `context.traceId`), if any. */
-function sentTraceId(requests: readonly ReceivedRequest[]): string | undefined {
-  for (const request of requests) {
-    const body = request.body.length === 0 ? undefined : bodyJson(request);
-    const context: unknown =
-      typeof body === 'object' && body !== null ? Reflect.get(body, 'context') : undefined;
-    const traceId: unknown =
-      typeof context === 'object' && context !== null ? Reflect.get(context, 'traceId') : undefined;
-    if (typeof traceId === 'string') return traceId;
+/** Placeholders for the trace ids of one case, in the order the SDK used them. */
+const TRACE_IDS = ['<traceId>', '<traceId2>', '<traceId3>'] as const;
+
+/** Every `traceId` member value in `value` (a signed body's `context.traceId`, a problem's). */
+function traceIdsIn(value: unknown, out: string[]): string[] {
+  if (Array.isArray(value)) {
+    for (const item of value) traceIdsIn(item, out);
+  } else if (typeof value === 'object' && value !== null) {
+    for (const [key, item] of Object.entries(value)) {
+      if (key === 'traceId' && typeof item === 'string' && /^[0-9a-f]{32}$/u.test(item)) {
+        if (!out.includes(item)) out.push(item);
+      } else {
+        traceIdsIn(item, out);
+      }
+    }
   }
-  return undefined;
+  return out;
+}
+
+/** Every string in `value`, at any depth. */
+function stringsIn(value: unknown, out: Set<string>): Set<string> {
+  if (typeof value === 'string') out.add(value);
+  else if (Array.isArray(value)) for (const item of value) stringsIn(item, out);
+  else if (typeof value === 'object' && value !== null) {
+    for (const item of Object.values(value)) stringsIn(item, out);
+  }
+  return out;
+}
+
+const INSTANT = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/u;
+const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u;
+
+/**
+ * Instants and days in `observed` that no input of the case holds: the SDK took them from its
+ * clock (a record's `createdAt`, an audit event's `at`, a panel's `now.today`).
+ */
+function freshTimes(test: OperationCase, observed: unknown, into: Map<string, string>): void {
+  const { expect: _expect, ...inputs } = test;
+  const known = stringsIn(registrations(test.registrations), stringsIn(inputs, new Set()));
+  for (const value of stringsIn(observed, new Set())) {
+    if (known.has(value)) continue;
+    if (INSTANT.test(value)) into.set(value, '<instant>');
+    else if (DAY.test(value)) into.set(value, '<day>');
+  }
 }
 
 /** The request signature under the suite's fixed vector, for a request with `json` as body. */
@@ -81,13 +116,27 @@ export function expectationOf(
 ): OperationExpect {
   const replacements = new Map<string, string>();
   const fixedTraceId = 'guard' in test.call ? test.call.guard.traceId : undefined;
-  const traceId =
-    sentTraceId(observed.requests) ??
-    (typeof observed.decision === 'object' && observed.decision !== null
-      ? Reflect.get(observed.decision, 'traceId')
-      : undefined);
-  if (typeof traceId === 'string' && traceId !== fixedTraceId)
-    replacements.set(traceId, '<traceId>');
+  // Trace ids in the order the SDK used them: the requests it sent, then what it answered.
+  const traceIds = traceIdsIn(
+    [
+      observed.requests.map((request) => bodyJson(request)),
+      observed.decision,
+      observed.response?.json,
+      observed.result,
+      observed.audit,
+    ],
+    [],
+  ).filter((traceId) => traceId !== fixedTraceId);
+  traceIds.forEach((traceId, index) => {
+    const placeholder = TRACE_IDS[index];
+    if (placeholder === undefined) throw new Error(`${test.name}: more than 3 trace ids`);
+    replacements.set(traceId, placeholder);
+  });
+  freshTimes(
+    test,
+    [observed.response?.json, observed.result, observed.store, observed.audit],
+    replacements,
+  );
 
   const runtimeRequests = observed.requests.map((request): ExpectedRequest => {
     const headers: Record<string, string> = {};
@@ -130,6 +179,14 @@ export function expectationOf(
       Reflect.get(observed.refresh, 'outcome') === 'rejected';
     // A rejection's detail is the signature or binding error code; other details are diagnostics.
     expect.refresh = mask(observed.refresh, replacements, rejected ? new Map() : DETAILS);
+  }
+  if (observed.result !== undefined) {
+    expect.result = mask(observed.result, replacements, DIAGNOSTIC_IDS);
+  }
+  if (observed.store !== undefined) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same shape, masked
+    expect.store = mask(observed.store, replacements) as StoreState;
+    expect.audit = (observed.audit ?? []).map((event) => mask(event, replacements));
   }
   return expect;
 }
@@ -210,7 +267,7 @@ export function operationProblems(
       problems.push(...mismatches(expect.response.json, actual.json, bindings, 'body'));
     }
   }
-  for (const key of ['decision', 'health', 'refresh'] as const) {
+  for (const key of ['decision', 'health', 'refresh', 'result', 'store', 'audit'] as const) {
     if (expect[key] !== undefined || observed[key] !== undefined) {
       problems.push(...mismatches(expect[key], observed[key], bindings, key));
     }

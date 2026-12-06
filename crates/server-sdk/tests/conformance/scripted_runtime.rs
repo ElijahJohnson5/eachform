@@ -42,7 +42,7 @@ impl Received {
 #[derive(Debug, Default)]
 struct State {
     requests: Vec<Received>,
-    next: usize,
+    used: Vec<usize>,
     unexpected: usize,
 }
 
@@ -240,12 +240,24 @@ async fn serve(mut stream: TcpStream, script: Arc<Script>, state: Arc<Mutex<Stat
             return;
         };
         state.requests.push(request.clone());
-        let answer = script.answers.get(state.next).cloned();
-        state.next += 1;
-        if answer.is_none() {
+        // The first unused answer for this request: in script order, by path when it names one.
+        let index = script
+            .answers
+            .iter()
+            .enumerate()
+            .position(|(at, candidate)| {
+                !state.used.contains(&at)
+                    && candidate
+                        .get("path")
+                        .and_then(Value::as_str)
+                        .is_none_or(|path| path == request.path)
+            });
+        if let Some(index) = index {
+            state.used.push(index);
+        } else {
             state.unexpected += 1;
         }
-        answer
+        index.and_then(|index| script.answers.get(index).cloned())
     };
     let Some(answer) = answer else {
         let _ = stream.write_all(b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
@@ -273,6 +285,15 @@ async fn serve(mut stream: TcpStream, script: Arc<Script>, state: Arc<Mutex<Stat
     } else {
         Vec::new()
     };
+    let pad_to = answer
+        .get("padTo")
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0);
+    let mut body = body;
+    if body.len() < pad_to {
+        body.resize(pad_to, b' ');
+    }
     let mac = match answer.get("mac").and_then(Value::as_str).unwrap_or("valid") {
         "valid" if request.verified => {
             mac_headers(&request, &script.key_id, &script.secret, status, &body)

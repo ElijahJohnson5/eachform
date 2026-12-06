@@ -38,7 +38,7 @@ fn fixed_support() -> Value {
 }
 
 /// An access class as the catalog describes it (never its authorization).
-fn catalog_access_class(class: &RegisteredAccessClass) -> Value {
+fn catalog_access_class<H>(class: &RegisteredAccessClass<H>) -> Value {
     let mut operations = class.operations.clone();
     operations.sort();
     let mut anchor = json!({ "entity": class.entity });
@@ -69,8 +69,8 @@ fn catalog_access_class(class: &RegisteredAccessClass) -> Value {
     out
 }
 
-fn access_classes(classes: &[RegisteredAccessClass]) -> Value {
-    let mut named: Vec<&RegisteredAccessClass> = classes.iter().collect();
+fn access_classes<H>(classes: &[RegisteredAccessClass<H>]) -> Value {
+    let mut named: Vec<&RegisteredAccessClass<H>> = classes.iter().collect();
     named.sort_by(|a, b| a.name.cmp(&b.name));
     Value::Object(
         named

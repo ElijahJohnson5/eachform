@@ -1,7 +1,7 @@
 # Host-SDK conformance suite
 
-What every Eachform **server SDK** (the host backend SDK: `@eachform/server` today, a Rust SDK
-for the Console next) must do, as data. The TypeScript SDK is the reference: every `expect` in
+What every Eachform **server SDK** (the host backend SDK: `@eachform/server`, and
+`eachform-server` in `crates/server-sdk` for the Console) must do, as data. The TypeScript SDK is the reference: every `expect` in
 these files was generated from it, and `tests/host-conformance` checks on every `mise run check`
 that it still conforms. Another SDK conforms when it gives the same results for the same cases.
 
@@ -20,6 +20,10 @@ server. It does not pin log wording, timing or internal structure.
 | `fail-closed.json`                  | operation | Every bad runtime answer: no panel (503) and an `unavailable` guard decision       |
 | `installation-index.json`           | operation | Signed installation index: what is stored or rejected, and the guard outage bypass |
 | `handlers.json`                     | operation | The slot route's answers to the browser, and per-panel host authorization          |
+| `pages.json`                        | operation | Pages route, `resolvePage`, `listNavigation`; record, collection and query panels  |
+| `submit.json`                       | operation | Submit and page-submit routes: field checks, writes, conflicts, replays, audit     |
+| `storage.json`                      | operation | The stored layout itself: keys, escaped and hashed indexes, envelopes, registry    |
+| `regions.json`                      | operation | `resolveRegion` and `resolveNavigation`: layouts, menu profiles, preview           |
 | `values/*.json`                     | values    | `@eachform/protocol/values` functions the SDK runs server-side                     |
 | `schemas/cases.schema.json`         | schema    | Every case file (contract, operation and values suites)                            |
 | `schemas/registrations.schema.json` | schema    | Registrations documents                                                            |
@@ -60,7 +64,7 @@ recorded value **byte for byte**, and its digest the recorded `sha256:` digest.
 `crates/protocol/tests/host_sdk_contract.rs` recomputes those digests with the Rust
 canonicalizer, validates both documents and round-trips them through the typed Rust documents.
 
-### Operation cases (runtime calls, fail closed, installation index, handlers)
+### Operation cases (runtime calls, fail closed, installation index, handlers, pages, submit, storage, regions)
 
 Each file has `server` (the runtime key id and secret the SDK signs with; the origins the browser
 routes allow), a `signatureVector` and `cases`. A case gives:
@@ -73,12 +77,22 @@ routes allow), a `signatureVector` and `cases`. A case gives:
   index clock `now`. The SDK fetches the index at start; the runner waits for that fetch (the TS
   runner calls `refreshInstallationIndex()`, which joins the start-up fetch) before the call.
 - `runtime`: the scripted runtime's answers, one per request, in order (see below).
+- `store` (optional): feature storage for the call, an in-memory adapter seeded from
+  `{key: {version, json | text}}`: each key committed `version` times with that value (`json` as
+  `JSON.stringify` text, `text` as UTF-8). Keys are the TS Postgres adapter's layout
+  (`eachform/v1/…`). Only a case with `store` configures storage and a submit audit sink.
+- `requestOrder` (optional): `"path"` sorts the observed runtime requests by path (stably)
+  before comparing: for calls that send several requests at once.
 - `call`: one of
   - `handler`: a browser request `{method, path, headers, json | text}` to the SDK's same-origin
     handler (origin `https://app.example.test`);
   - `guard`: `{hook, input, traceId?}` evaluated with the case's context;
   - `health`: the runtime health probe;
-  - `refreshInstallationIndex`: one index refresh.
+  - `refreshInstallationIndex`: one index refresh;
+  - `resolvePage`: `{surface, path | slug, pageContext}` for the case's context (`null`: signed out);
+  - `listNavigation`: `{surface?}`;
+  - `resolveRegion`: `{region, context}`;
+  - `resolveNavigation`: `{menu?, preview?}`.
 - `expect` (generated):
   - `runtimeRequests`: every request the runtime got, in order: method, path, the `accept` and
     `content-type` headers and **every** `x-eachform-*` header (no other may be sent, and no
@@ -93,14 +107,22 @@ routes allow), a `signatureVector` and `cases`. A case gives:
   - `health`: the health result.
   - `refresh`: the refresh result (`stored`, `rejected` with the verification error code as
     `detail`, `not_found` or `failed`).
+  - `result`: what a `resolvePage`, `listNavigation`, `resolveRegion` or `resolveNavigation` call
+    returned, as plain JSON.
+  - `store` (cases with `store`): every entry after the call, in the seeding format; a value is
+    `json` when its UTF-8 text parses as a JSON object (compared as parsed JSON, so member order
+    is not pinned), else `text`.
+  - `audit` (cases with `store`): the `submit-audit-event`s the sink received, in order.
 
-Run the server with the runtime `warmUp` probe off and nothing else configured (no `onAudit`,
-no store). The runner settings in `tests/host-conformance/src/operations.ts` are the reference.
+Run the server with the runtime `warmUp` probe off and nothing else configured (storage and the
+audit sink only for a case with `store`). The runner settings in
+`tests/host-conformance/src/operations.ts` are the reference.
 
 #### The scripted runtime
 
-The SDK talks to a local HTTP server that answers each request with the next scripted answer and
-records what it got. An answer has:
+The SDK talks to a local HTTP server that answers each request with the first unused scripted
+answer (in script order; an answer with a `path` only for a request to that path) and records
+what it got. An answer has:
 
 | Member     | Meaning                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
@@ -111,6 +133,8 @@ records what it got. An answer has:
 | `patch`    | With `fixture`: set members by JSON Pointer first, then send as JSON (a tampered payload)             |
 | `mac`      | Response MAC: `valid` (default), `none`, `other-secret`, `other-key-id`                               |
 | `behavior` | `answer` (default), `never` (no answer; the runner advances the SDK's deadline clock), `close` (drop) |
+| `path`     | Answer only a request to this path (e.g. `/v1/resolve-navigation`)                                    |
+| `padTo`    | Pad the body with spaces to this many bytes (a body over a size limit), before the MAC                |
 
 The response MAC is the one the runtime sends (`x-eachform-response-signature`, HKDF-derived key,
 see `packages/server-sdk/src/fake-runtime-auth.ts`). A request beyond the script gets a 500 and
@@ -143,6 +167,9 @@ Values an SDK draws fresh are written as placeholders in expectations, and match
 value: `<traceId>` (32 lowercase hex; binds, so every `<traceId>` of one case is the same value),
 `<nonce>` (32 hex), `<timestamp>` (integer milliseconds), `<signature>` (`v1=` and 64 hex),
 `<diagnosticId>` (32 hex) and `<any>` (any value: free-text `detail` diagnostics and latencies).
+`<traceId2>` and `<traceId3>` bind like `<traceId>`, for a call that uses several trace ids (a
+menu's own call, a page's second resolution). `<instant>` (`YYYY-MM-DDTHH:MM:SS.mmmZ`) and `<day>`
+(`YYYY-MM-DD`) stand for times the SDK took from its clock (record timestamps, `now.today`).
 A case that passes a `traceId` gets it back literally. Objects match by exact key set; numbers by
 value.
 
@@ -199,6 +226,16 @@ Things the cases pin that are easy to get wrong:
   process's default locale; the cases fix `en-US`.
 - The browser route's error bodies are `JSON.stringify` output, not canonical JSON (the cases
   compare parsed JSON, so either passes).
+- A page create's record id is the first 32 characters of
+  base64url(SHA-256(`eachform.page.create\n<tenant>\n<feature>\n<collection>\n<actor>\n<idempotencyKey>`)),
+  so a retried create finds its own record; a conflict whose current record carries the same
+  attempt tag, actor and body is a replay (`replayed`), not a 409.
+- Submit problems are `application/problem+json`; field errors are sorted by the field's place in
+  the form, and a required field the user left empty gets its error even when other fields fail.
+- A query panel reads at most 200 records (pages of 50, by creation) and says `truncated` when more
+  remain; the per-anchor read check runs before any record is shown.
+- A region or menu call's runtime deadline is the smaller of its timeout and 1 s; a menu sends
+  its `resolve-slot` and the page listing concurrently.
 
 ## Checklist
 
@@ -220,32 +257,22 @@ Things the cases pin that are easy to get wrong:
 | Slot route protections (CSRF, origin, type, size, parse, method)      | done                                     |
 | Per-panel host authorization and allowlists                           | done                                     |
 | Values: evaluate/test, field values, stored values, order, day, dates | done; Rust: all 158 in `crates/protocol` |
-| Page, page-submit and submit routes                                   | TODO (DF-5/DF-6)                         |
-| Feature storage                                                       | TODO (DF-5/DF-6)                         |
-| Regions and navigation resolution                                     | TODO (DF-5/DF-6)                         |
-| Actions, audit events                                                 | TODO (DF-5/DF-6)                         |
-| Guard fleet, response size limits, log events                         | TODO (DF-5/DF-6)                         |
+| Page, page-submit and submit routes                                   | done; Rust passes all                    |
+| Feature storage (layout, CAS, replays, registry, limits)              | done; Rust passes all, also on Postgres  |
+| Regions and navigation resolution                                     | done; Rust passes all                    |
+| Submit audit events                                                   | done                                     |
+| Response and input size limits                                        | done                                     |
+| Actions (buttons, `thenAction`), guard fleet, log events              | TODO (DF-6)                              |
 
-## TODO for DF-5 / DF-6
+## TODO for DF-6
 
 Cases not written yet, each with what it needs:
 
-1. **Page route** (`POST /api/eachform/pages`): page request signing, page surface `authorize`
-   and `recordContext`, access-class role checks, panel drops on a page. Needs a `pageSurface`
-   registration with record access (fieldservice.json has one) and scripted page resolutions.
-2. **Submit and page-submit routes**: action input validation with `kindValueProblem`, form
-   field checks, `SubmitProblem` answers, the action audit event (needs an `onAudit` sink in the
-   runner settings and an `audit` expectation member), idempotency keys.
-3. **Feature storage**: record create/read/update/list through the host store, compare-and-set
-   versions, idempotent creates, access-class filters on lists, `storedKindProblem` on writes,
-   record limits. Needs a store fixture format (an in-memory store with seeded records) and an
-   expectation member for the store state after the call.
-4. **Regions and navigation resolution**: signed region and navigation requests, block props
-   validation, reserved menu entries, role-filtered entries, page links with `{slug}`.
-5. **Actions called from panels**: `actions` allowlist on submit, action `authorize` and `run`
-   failures, `timeoutMs`.
-6. **Guard fleet**: several hooks and runtimes, retries if any, cancellation (`cancelled`).
-7. **Size limits**: a runtime answer over the response size limit (`invalid_response`), guard
-   input over its limit (`input_too_large`).
-8. **Log events**: if the event names and fields become part of the contract, an expectation
+1. **Actions called from panels**: buttons and a form's `thenAction` on submit; the `actions`
+   allowlist, action `authorize` and `run` failures, `timeoutMs`, and the action audit event.
+   The Rust SDK refuses these submits `unavailable` today.
+2. **Board moves and step sequences** on page forms (the Rust SDK refuses them `unavailable`).
+3. **Aggregates** in query panels (the Rust SDK drops such a panel, `aggregates_unsupported`).
+4. **Guard fleet**: several hooks and runtimes, retries if any, cancellation (`cancelled`).
+5. **Log events**: if the event names and fields become part of the contract, an expectation
    member for them (the TS runner already records them: `Observed.logs`).

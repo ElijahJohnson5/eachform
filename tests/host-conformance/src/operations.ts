@@ -7,13 +7,15 @@
  */
 
 import type { EachformServer } from '@eachform/server';
+import type { MemoryStore } from '@eachform/server/storage/memory';
 import { useManualDeadlines } from '@eachform/server/testing';
 
 import { FIXTURES_URL, readFixtureBytes, readJson, registrations } from './fixtures.ts';
-import type { OperationCase, OperationSuite } from './fixtures.ts';
+import type { OperationCase, OperationSuite, StoreState } from './fixtures.ts';
 import { serverFor } from './registrations.ts';
 import { startScriptedRuntime } from './scripted-runtime.ts';
 import type { ReceivedRequest } from './scripted-runtime.ts';
+import { seededStore, storeState } from './store.ts';
 
 /** The origin the handler cases' browser requests are sent to. */
 export const APP_ORIGIN = 'https://app.example.test';
@@ -33,6 +35,12 @@ export interface Observed {
   readonly decision?: unknown;
   readonly health?: unknown;
   readonly refresh?: unknown;
+  /** What a server-side call returned (`resolvePage`, `listNavigation`, ...). */
+  readonly result?: unknown;
+  /** The storage adapter's entries after the call (cases with a `store`). */
+  readonly store?: StoreState;
+  /** The submit audit events the host's sink received (cases with a `store`). */
+  readonly audit?: readonly unknown[];
   /** What the SDK logged (event names and fields), to explain a failing case. Not compared. */
   readonly logs?: readonly string[];
 }
@@ -118,6 +126,22 @@ async function call(server: EachformServer, test: OperationCase): Promise<Observ
   if ('health' in operation) {
     return { requests: [], unexpected: 0, health: plain(await server.runtimeHealth()) };
   }
+  if ('resolvePage' in operation) {
+    const result = await server.resolvePage(test.context, operation.resolvePage);
+    return { requests: [], unexpected: 0, result: plain(result) };
+  }
+  if ('listNavigation' in operation) {
+    const result = await server.listNavigation(test.context, operation.listNavigation);
+    return { requests: [], unexpected: 0, result: plain(result) };
+  }
+  if ('resolveRegion' in operation) {
+    const result = await server.resolveRegion(test.context, operation.resolveRegion);
+    return { requests: [], unexpected: 0, result: plain(result) };
+  }
+  if ('resolveNavigation' in operation) {
+    const result = await server.resolveNavigation(test.context, operation.resolveNavigation);
+    return { requests: [], unexpected: 0, result: plain(result) };
+  }
   return {
     requests: [],
     unexpected: 0,
@@ -137,6 +161,9 @@ export async function runOperation(suite: OperationSuite, test: OperationCase): 
   });
   const index = test.installationIndex;
   const logs: string[] = [];
+  const store: MemoryStore | undefined =
+    test.store === undefined ? undefined : await seededStore(test.store);
+  const audit: unknown[] = [];
   let server: EachformServer | undefined;
   try {
     server = serverFor(registrations(test.registrations), {
@@ -150,6 +177,14 @@ export async function runOperation(suite: OperationSuite, test: OperationCase): 
       resolveContext: () => test.context,
       slotRoute: { allowedOrigins: suite.server.allowedOrigins },
       logger: recorder(logs),
+      ...(store === undefined
+        ? {}
+        : {
+            storage: store,
+            onSubmitAudit: (event: unknown) => {
+              audit.push(plain(event));
+            },
+          }),
       ...(index === undefined
         ? {}
         : {
@@ -172,7 +207,18 @@ export async function runOperation(suite: OperationSuite, test: OperationCase): 
       clock.advance(NEVER_ADVANCE_MS);
     }
     const observed = await pending;
-    return { ...observed, requests: [...runtime.requests], unexpected: runtime.unexpected, logs };
+    const requests = [...runtime.requests];
+    // Requests sent at once arrive in any order: compared by path (a stable sort).
+    if (test.requestOrder === 'path') {
+      requests.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    }
+    return {
+      ...observed,
+      requests,
+      unexpected: runtime.unexpected,
+      logs,
+      ...(store === undefined ? {} : { store: await storeState(store), audit }),
+    };
   } finally {
     server?.close();
     await runtime.close();

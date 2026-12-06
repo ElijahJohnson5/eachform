@@ -1,12 +1,14 @@
 //! Builds a server from a registrations document (`registrations/*.json`), as
 //! `registrations.ts` does for the TS SDK.
 
+use std::sync::Arc;
+
 use eachform_server::{
-    AccessClassOptions, ActionOptions, Anchor, Authorization, BoxFuture, CatalogOptions,
-    CatalogRelationship, ComponentOptions, EachformServerBuilder, GuardErrorCodes, HookOptions,
-    HostError, NavEntry, NavPages, NavigationOptions, PageNavigation, PageSurfaceOptions,
-    RegionOptions, ResourceCall, ResourceHandler, ResourceOptions, SlotOptions, SlotRecords,
-    WritableAnchor, protocol_schema,
+    AccessCall, AccessClassOptions, ActionOptions, Anchor, Authorization, BoxFuture,
+    CatalogOptions, CatalogRelationship, ComponentOptions, EachformServerBuilder, GuardErrorCodes,
+    HookOptions, HostError, NavEntry, NavPages, NavigationOptions, PageCall, PageNavigation,
+    PageSurfaceOptions, RecordAccess, RecordCall, RegionOptions, ResourceCall, ResourceHandler,
+    ResourceOptions, SlotOptions, SlotRecords, WritableAnchor, protocol_schema,
 };
 use serde_json::{Map, Value, json};
 
@@ -81,7 +83,57 @@ fn catalog(value: Option<&Value>) -> Option<CatalogOptions> {
     })
 }
 
-fn access_classes(value: Option<&Value>) -> Vec<(String, AccessClassOptions)> {
+/// A verdict as an answer: `throw` errs, `deny` denies, anything else (absent too) allows.
+fn verdict(value: Option<&str>) -> Result<Authorization, HostError> {
+    match value {
+        Some("throw") => Err("conformance: authorize throws".into()),
+        Some("deny") => Ok(Authorization::Deny),
+        _ => Ok(Authorization::Allow),
+    }
+}
+
+fn allow_if(allowed: bool) -> Result<Authorization, HostError> {
+    Ok(if allowed {
+        Authorization::Allow
+    } else {
+        Authorization::Deny
+    })
+}
+
+/// An access class's rule: a verdict, or `{ anchors }` (a null anchor or a listed one).
+fn access_rule(value: Option<&Value>) -> Arc<dyn eachform_server::AccessAuthorizer<Host>> {
+    if let Some(anchors) = value.and_then(|v| v.get("anchors")) {
+        let anchors = strings(Some(anchors));
+        return Arc::new(move |call: &AccessCall<'_, Host>| {
+            allow_if(call.anchor.is_none_or(|a| anchors.iter().any(|x| x == a)))
+        });
+    }
+    let rule = value.and_then(Value::as_str).map(str::to_owned);
+    Arc::new(move |_: &AccessCall<'_, Host>| verdict(rule.as_deref()))
+}
+
+/// A slot's records rule: a verdict, or `{ accesses }`.
+fn records_rule(value: Option<&Value>) -> Arc<dyn eachform_server::RecordAuthorizer<Host>> {
+    if let Some(accesses) = value.and_then(|v| v.get("accesses")) {
+        let accesses = strings(Some(accesses));
+        return Arc::new(move |call: &RecordCall<'_, Host>| {
+            let wanted = match call.access {
+                RecordAccess::Read => "read",
+                RecordAccess::Write => "write",
+            };
+            allow_if(accesses.iter().any(|a| a == wanted))
+        });
+    }
+    let rule = value.and_then(Value::as_str).map(str::to_owned);
+    Arc::new(move |_: &RecordCall<'_, Host>| verdict(rule.as_deref()))
+}
+
+fn page_rule(value: Option<&Value>) -> Arc<dyn eachform_server::PageAuthorizer<Host>> {
+    let rule = value.and_then(Value::as_str).map(str::to_owned);
+    Arc::new(move |_: &PageCall<'_, Host>| verdict(rule.as_deref()))
+}
+
+fn access_classes(value: Option<&Value>) -> Vec<(String, AccessClassOptions<Host>)> {
     object(value)
         .into_iter()
         .map(|(name, spec)| {
@@ -102,15 +154,17 @@ fn access_classes(value: Option<&Value>) -> Vec<(String, AccessClassOptions)> {
                     not: strings(writable.get("not")),
                     description: str_of(writable, "description").to_owned(),
                 }),
+                authorize: Some(access_rule(spec.get("authorize"))),
             };
             (name, options)
         })
         .collect()
 }
 
-fn records(value: Option<&Value>) -> Option<SlotRecords> {
+fn records(value: Option<&Value>) -> Option<SlotRecords<Host>> {
     let value = value?;
     Some(SlotRecords {
+        authorize: Some(records_rule(value.get("authorize"))),
         collections: value.get("collections").map(|collections| {
             object(Some(collections))
                 .into_iter()
@@ -207,8 +261,8 @@ fn check_members(entry: &Value) {
             "registration member {kind}.{key} is not covered by the Rust runner"
         );
     }
-    // Members that only drive DF-5 behavior (actions, pages, records authorization, modes):
-    // the contract carries none of them, so the Rust SDK has no option for them yet.
+    // Members that only drive DF-6 behavior (action `run`, region `modes`) have no Rust option
+    // yet; the contract carries neither.
 }
 
 fn register(builder: EachformServerBuilder<Host>, entry: &Value) -> EachformServerBuilder<Host> {
@@ -298,6 +352,7 @@ fn register(builder: EachformServerBuilder<Host>, entry: &Value) -> EachformServ
                     description: str_of(navigation, "description").to_owned(),
                 }),
                 catalog,
+                authorize: Some(page_rule(entry.get("authorize"))),
             },
         ),
         "block" => builder.block(

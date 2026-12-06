@@ -58,6 +58,34 @@ impl CompiledSchema {
 
 /// Normalizes and compiles a registration schema; `label` (e.g. `resource jobs.get input`)
 /// prefixes every error.
+/// The first problem a schema finds in a value: where, and the property a `required` names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SchemaIssue {
+    /// JSON Pointer of the value (`""` for the root).
+    pub(crate) path: String,
+    /// The missing property, for `required`.
+    pub(crate) required: Option<String>,
+    pub(crate) keyword: String,
+}
+
+impl CompiledSchema {
+    /// The first problem, as the TS SDK's validator reports it (one error, not all).
+    pub(crate) fn first_issue(&self, value: &Value) -> Option<SchemaIssue> {
+        let error = self.validator.iter_errors(value).next()?;
+        let required = match error.kind() {
+            jsonschema::error::ValidationErrorKind::Required { property } => {
+                property.as_str().map(str::to_owned)
+            }
+            _ => None,
+        };
+        Some(SchemaIssue {
+            path: error.instance_path().to_string(),
+            required,
+            keyword: error.kind().keyword().to_owned(),
+        })
+    }
+}
+
 pub(crate) fn compile_schema(source: &Value, label: &str) -> Result<CompiledSchema, ConfigError> {
     let copy = match to_json_data(source, MAX_JSON_DEPTH) {
         Ok(copy) => copy,

@@ -19,6 +19,10 @@ export const OPERATION_FILES = [
   'fail-closed.json',
   'installation-index.json',
   'handlers.json',
+  'pages.json',
+  'submit.json',
+  'storage.json',
+  'regions.json',
 ] as const;
 
 /** The values case files (`values/`), by the `@eachform/protocol/values` function they check. */
@@ -98,7 +102,36 @@ export type OperationCall =
       };
     }
   | { readonly health: Readonly<Record<string, never>> }
-  | { readonly refreshInstallationIndex: Readonly<Record<string, never>> };
+  | { readonly refreshInstallationIndex: Readonly<Record<string, never>> }
+  | {
+      /** `resolvePage` (a server-rendered page) with the case's context. */
+      readonly resolvePage: {
+        readonly surface: string;
+        readonly path?: string | readonly string[];
+        readonly slug?: string;
+        readonly pageContext?: Readonly<Record<string, unknown>>;
+      };
+    }
+  | { readonly listNavigation: { readonly surface?: string } }
+  | {
+      readonly resolveRegion: {
+        readonly region: string;
+        readonly context: Readonly<Record<string, unknown>>;
+      };
+    }
+  | { readonly resolveNavigation: { readonly menu?: string; readonly preview?: boolean } };
+
+/**
+ * One stored entry of the feature storage adapter: its version and its value, as JSON when the
+ * value is the UTF-8 JSON text of an object (records, counts, the schema registry) and as text
+ * otherwise (index entries hold the record id).
+ */
+export type StoreEntry =
+  | { readonly version: number; readonly json: Readonly<Record<string, unknown>> }
+  | { readonly version: number; readonly text: string };
+
+/** The adapter's entries by key. */
+export type StoreState = Readonly<Record<string, StoreEntry>>;
 
 export interface ExpectedRequest {
   readonly method: string;
@@ -121,6 +154,12 @@ export interface OperationExpect {
   readonly decision?: unknown;
   readonly health?: unknown;
   readonly refresh?: unknown;
+  /** What a server-side call (`resolvePage`, `listNavigation`, ...) returned, as JSON. */
+  readonly result?: unknown;
+  /** Every entry of the storage adapter after the call (cases with a `store`). */
+  readonly store?: StoreState;
+  /** The `submit-audit-event`s the host's sink received, in order (cases with a `store`). */
+  readonly audit?: readonly unknown[];
 }
 
 export interface OperationCase {
@@ -135,6 +174,16 @@ export interface OperationCase {
     /** The index clock (RFC 3339). */
     readonly now: string;
   };
+  /**
+   * Turns on feature storage: an in-memory adapter holding these entries (each written as often
+   * as its version says), and a submit audit sink. Absent: no storage, no sink.
+   */
+  readonly store?: StoreState;
+  /**
+   * `path`: the runtime requests are compared sorted by path (for a call that sends several at
+   * once). Default `arrival`.
+   */
+  readonly requestOrder?: 'arrival' | 'path';
   readonly runtime: readonly RuntimeAnswer[];
   readonly call: OperationCall;
   /** Generated. */

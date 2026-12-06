@@ -1,0 +1,3381 @@
+{
+  "description": "Replaceable regions (resolveRegion) and host menus (resolveNavigation): the layout or menu profile a feature installs, resolved through resolve-slot under the region's or menu's own timeout, checked against the region's blocks or the menu's entries, and every way back to the host's default. A menu also lists the feature pages the actor may see (resolve-navigation, sent at the same time: requests are compared in path order).",
+  "server": {
+    "runtime": {
+      "keyId": "conformance-1",
+      "secret": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    "allowedOrigins": ["https://app.example.test"]
+  },
+  "signatureVector": {
+    "timestamp": 1796443200000,
+    "nonce": "00112233445566778899aabbccddeeff",
+    "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+  },
+  "cases": [
+    {
+      "name": "a feature lays out the region: replaced, its panel served and the blocks it places in layout order",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "job-notes",
+                "panelId": "job-layout",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "job": {
+                      "resource": "jobs.get",
+                      "input": {
+                        "jobId": {
+                          "bind": "slot.jobId"
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "hostBlock",
+                        "block": "jobNotes"
+                      },
+                      {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        },
+                        "tone": "strong"
+                      },
+                      {
+                        "type": "hostBlock",
+                        "block": "jobSummary"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "job": {
+                    "resource": "jobs.get",
+                    "input": {
+                      "jobId": "job_1"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.page",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1404c95090a77bda9c07596ac772b7ac145b0c6aab23efc183c2786b543eb68c"
+          }
+        ],
+        "result": {
+          "status": "replaced",
+          "region": "job.page",
+          "feature": "job-notes",
+          "panel": {
+            "feature": "job-notes",
+            "panelId": "job-layout",
+            "diagnosticId": "<diagnosticId>",
+            "tree": {
+              "protocol": 1,
+              "data": {
+                "job": {
+                  "resource": "jobs.get",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "root": {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "hostBlock",
+                    "block": "jobNotes"
+                  },
+                  {
+                    "type": "text",
+                    "value": {
+                      "bind": "data.job.title"
+                    },
+                    "tone": "strong"
+                  },
+                  {
+                    "type": "hostBlock",
+                    "block": "jobSummary"
+                  }
+                ]
+              }
+            },
+            "data": {
+              "job": {
+                "id": "job_1",
+                "title": "Replace boiler",
+                "status": "in_progress"
+              }
+            }
+          },
+          "blocks": ["jobNotes", "jobSummary"]
+        }
+      }
+    },
+    {
+      "name": "a layout that lists records through the region's access class",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "store": {
+        "eachform/v1/fieldservice/production/tenant-a/job-notes/notes/r/n1": {
+          "version": 1,
+          "json": {
+            "id": "n1",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "text": "Ladder"
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/job-notes/notes/i/jobId/s.job_1/n1": {
+          "version": 1,
+          "text": "n1"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/job-notes/notes/r/n2": {
+          "version": 1,
+          "json": {
+            "id": "n2",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_2",
+              "text": "Other"
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/job-notes/notes/i/jobId/s.job_2/n2": {
+          "version": 1,
+          "text": "n2"
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "job-notes",
+                "panelId": "job-layout",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "notes": {
+                      "query": {
+                        "collection": "notes",
+                        "where": {
+                          "jobId": {
+                            "bind": "slot.jobId"
+                          }
+                        },
+                        "limit": 5
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "hostBlock",
+                        "block": "jobSummary"
+                      },
+                      {
+                        "type": "list",
+                        "items": {
+                          "bind": "data.notes.items"
+                        },
+                        "item": {
+                          "type": "text",
+                          "value": {
+                            "bind": "item.body.text"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "notes": {
+                    "query": {
+                      "collection": "notes",
+                      "where": {
+                        "jobId": "job_1"
+                      },
+                      "limit": 5
+                    }
+                  }
+                },
+                "collections": {
+                  "notes": {
+                    "version": 1,
+                    "description": "Notes about one job.",
+                    "record": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": ["open", "done"]
+                        },
+                        "due": {
+                          "type": "string",
+                          "kind": "date"
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "kind": "money",
+                          "currency": "USD",
+                          "minimum": 0
+                        },
+                        "assignee": {
+                          "type": "string",
+                          "kind": "reference",
+                          "entity": "technician"
+                        },
+                        "pinned": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["jobId", "text"]
+                    },
+                    "indexes": ["jobId", "state"],
+                    "maxRecordBytes": 512,
+                    "maxRecordsPerTenant": 3,
+                    "access": {
+                      "class": "job-anchored",
+                      "anchor": "jobId"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.page",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1404c95090a77bda9c07596ac772b7ac145b0c6aab23efc183c2786b543eb68c"
+          }
+        ],
+        "result": {
+          "status": "replaced",
+          "region": "job.page",
+          "feature": "job-notes",
+          "panel": {
+            "feature": "job-notes",
+            "panelId": "job-layout",
+            "diagnosticId": "<diagnosticId>",
+            "tree": {
+              "protocol": 1,
+              "data": {
+                "notes": {
+                  "query": {
+                    "collection": "notes",
+                    "where": {
+                      "jobId": {
+                        "bind": "slot.jobId"
+                      }
+                    },
+                    "limit": 5
+                  }
+                }
+              },
+              "root": {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "hostBlock",
+                    "block": "jobSummary"
+                  },
+                  {
+                    "type": "list",
+                    "items": {
+                      "bind": "data.notes.items"
+                    },
+                    "item": {
+                      "type": "text",
+                      "value": {
+                        "bind": "item.body.text"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "data": {
+              "notes": {
+                "items": [
+                  {
+                    "id": "n1",
+                    "version": 1,
+                    "createdAt": "2025-01-02T03:04:05.000Z",
+                    "updatedAt": "2025-01-02T03:04:05.000Z",
+                    "updatedBy": "user_9",
+                    "body": {
+                      "jobId": "job_1",
+                      "text": "Ladder"
+                    }
+                  }
+                ],
+                "truncated": false
+              }
+            }
+          },
+          "blocks": ["jobSummary"]
+        },
+        "store": {
+          "eachform/v1/fieldservice/production/tenant-a/job-notes/notes/i/jobId/s.job_1/n1": {
+            "version": 1,
+            "text": "n1"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/job-notes/notes/i/jobId/s.job_2/n2": {
+            "version": 1,
+            "text": "n2"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/job-notes/notes/r/n1": {
+            "version": 1,
+            "json": {
+              "id": "n1",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "text": "Ladder"
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/job-notes/notes/r/n2": {
+            "version": 1,
+            "json": {
+              "id": "n2",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_2",
+                "text": "Other"
+              }
+            }
+          }
+        },
+        "audit": []
+      }
+    },
+    {
+      "name": "no feature lays out the region: default, no_replacement",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": []
+          }
+        }
+      ],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.page",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1404c95090a77bda9c07596ac772b7ac145b0c6aab23efc183c2786b543eb68c"
+          }
+        ],
+        "result": {
+          "status": "default",
+          "region": "job.page",
+          "reason": "no_replacement",
+          "blocks": ["jobSummary", "jobNotes"]
+        }
+      }
+    },
+    {
+      "name": "two features lay out the region: default, conflict",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "job-notes",
+                "panelId": "job-layout",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "job": {
+                      "resource": "jobs.get",
+                      "input": {
+                        "jobId": {
+                          "bind": "slot.jobId"
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "hostBlock",
+                        "block": "jobNotes"
+                      },
+                      {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        },
+                        "tone": "strong"
+                      },
+                      {
+                        "type": "hostBlock",
+                        "block": "jobSummary"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "job": {
+                    "resource": "jobs.get",
+                    "input": {
+                      "jobId": "job_1"
+                    }
+                  }
+                }
+              },
+              {
+                "feature": "other-layout",
+                "panelId": "job-layout",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "job": {
+                      "resource": "jobs.get",
+                      "input": {
+                        "jobId": {
+                          "bind": "slot.jobId"
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "hostBlock",
+                        "block": "jobNotes"
+                      },
+                      {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        },
+                        "tone": "strong"
+                      },
+                      {
+                        "type": "hostBlock",
+                        "block": "jobSummary"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "job": {
+                    "resource": "jobs.get",
+                    "input": {
+                      "jobId": "job_1"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.page",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1404c95090a77bda9c07596ac772b7ac145b0c6aab23efc183c2786b543eb68c"
+          }
+        ],
+        "result": {
+          "status": "default",
+          "region": "job.page",
+          "reason": "conflict",
+          "blocks": ["jobSummary", "jobNotes"]
+        }
+      }
+    },
+    {
+      "name": "a layout that places a block the region does not have: default, withheld",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "job-notes",
+                "panelId": "job-layout",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "hostBlock",
+                        "block": "jobPhotos"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.page",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1404c95090a77bda9c07596ac772b7ac145b0c6aab23efc183c2786b543eb68c"
+          }
+        ],
+        "result": {
+          "status": "default",
+          "region": "job.page",
+          "reason": "withheld",
+          "blocks": ["jobSummary", "jobNotes"]
+        }
+      }
+    },
+    {
+      "name": "a layout whose resource the region does not allow: dropped, withheld",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "job-notes",
+                "panelId": "job-layout",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "techs": {
+                      "resource": "technicians.list",
+                      "input": {}
+                    }
+                  },
+                  "root": {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "hostBlock",
+                        "block": "jobSummary"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "techs": {
+                    "resource": "technicians.list",
+                    "input": {}
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.page",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1404c95090a77bda9c07596ac772b7ac145b0c6aab23efc183c2786b543eb68c"
+          }
+        ],
+        "result": {
+          "status": "default",
+          "region": "job.page",
+          "reason": "withheld",
+          "blocks": ["jobSummary", "jobNotes"]
+        }
+      }
+    },
+    {
+      "name": "a layout that lists records on a host without storage: dropped, withheld",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "job-notes",
+                "panelId": "job-layout",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "notes": {
+                      "query": {
+                        "collection": "notes",
+                        "where": {
+                          "jobId": {
+                            "bind": "slot.jobId"
+                          }
+                        },
+                        "limit": 5
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "hostBlock",
+                        "block": "jobSummary"
+                      },
+                      {
+                        "type": "list",
+                        "items": {
+                          "bind": "data.notes.items"
+                        },
+                        "item": {
+                          "type": "text",
+                          "value": {
+                            "bind": "item.body.text"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "notes": {
+                    "query": {
+                      "collection": "notes",
+                      "where": {
+                        "jobId": "job_1"
+                      },
+                      "limit": 5
+                    }
+                  }
+                },
+                "collections": {
+                  "notes": {
+                    "version": 1,
+                    "description": "Notes about one job.",
+                    "record": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": ["open", "done"]
+                        },
+                        "due": {
+                          "type": "string",
+                          "kind": "date"
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "kind": "money",
+                          "currency": "USD",
+                          "minimum": 0
+                        },
+                        "assignee": {
+                          "type": "string",
+                          "kind": "reference",
+                          "entity": "technician"
+                        },
+                        "pinned": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["jobId", "text"]
+                    },
+                    "indexes": ["jobId", "state"],
+                    "maxRecordBytes": 512,
+                    "maxRecordsPerTenant": 3,
+                    "access": {
+                      "class": "job-anchored",
+                      "anchor": "jobId"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.page",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1404c95090a77bda9c07596ac772b7ac145b0c6aab23efc183c2786b543eb68c"
+          }
+        ],
+        "result": {
+          "status": "default",
+          "region": "job.page",
+          "reason": "withheld",
+          "blocks": ["jobSummary", "jobNotes"]
+        }
+      }
+    },
+    {
+      "name": "no session: default, signed_out, nothing sent",
+      "registrations": "records",
+      "context": null,
+      "runtime": [],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "result": {
+          "status": "default",
+          "region": "job.page",
+          "reason": "signed_out",
+          "blocks": ["jobSummary", "jobNotes"]
+        }
+      }
+    },
+    {
+      "name": "a context the region's schema refuses: default, bad_context, nothing sent",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": 7
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "result": {
+          "status": "default",
+          "region": "job.page",
+          "reason": "bad_context",
+          "blocks": ["jobSummary", "jobNotes"]
+        }
+      }
+    },
+    {
+      "name": "the runtime is down: default, unavailable with a diagnostic id",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "status": 503,
+          "json": {}
+        }
+      ],
+      "call": {
+        "resolveRegion": {
+          "region": "job.page",
+          "context": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.page",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1404c95090a77bda9c07596ac772b7ac145b0c6aab23efc183c2786b543eb68c"
+          }
+        ],
+        "result": {
+          "status": "default",
+          "region": "job.page",
+          "reason": "unavailable",
+          "blocks": ["jobSummary", "jobNotes"],
+          "diagnosticId": "<diagnosticId>"
+        }
+      }
+    },
+    {
+      "name": "no profile: the host's menu with the visible entries, then the pages the actor may see, reserved entries first and last",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": []
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "default",
+          "reason": "no_profile",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:reports",
+                "label": "Reports",
+                "href": "/reports",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:job-notes",
+                "label": "Notes",
+                "href": "/custom/job-notes",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audits",
+                "href": "/custom/audit",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a profile arranges entries and pages into links and groups with their own labels and hides a page",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["dispatcher"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "menu-layout",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "page": "audit",
+                        "label": "Audit log"
+                      },
+                      {
+                        "group": "Work",
+                        "items": [
+                          {
+                            "entry": "reports",
+                            "label": "Job reports"
+                          },
+                          {
+                            "page": "job-notes"
+                          }
+                        ]
+                      },
+                      {
+                        "entry": "schedule"
+                      }
+                    ],
+                    "hidden": [
+                      {
+                        "page": "audit-board"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              }
+            ]
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["dispatcher"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=4cf123d4fc9c27ca4569804c10f7a343c6498e84d3fd4876324e8982be5329a8"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["dispatcher"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=1b3c6606614669b9348c59ef7d05ccf43d7db05a60a0c89cde26e4710c3a1d63"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "customized",
+          "feature": "menu-layout",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audit log",
+                "href": "/custom/audit",
+                "reserved": false,
+                "ownLabel": "Audits"
+              }
+            },
+            {
+              "kind": "group",
+              "label": "Work",
+              "links": [
+                {
+                  "key": "entry:reports",
+                  "label": "Job reports",
+                  "href": "/reports",
+                  "reserved": false,
+                  "ownLabel": "Reports"
+                },
+                {
+                  "key": "page:job-notes",
+                  "label": "Notes",
+                  "href": "/custom/job-notes",
+                  "reserved": false
+                }
+              ]
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:schedule",
+                "label": "Schedule",
+                "href": "/schedule",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a profile names an entry the actor may not see: that link is left out",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "menu-layout",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "page": "audit",
+                        "label": "Audit log"
+                      },
+                      {
+                        "group": "Work",
+                        "items": [
+                          {
+                            "entry": "reports",
+                            "label": "Job reports"
+                          },
+                          {
+                            "page": "job-notes"
+                          }
+                        ]
+                      },
+                      {
+                        "entry": "schedule"
+                      }
+                    ],
+                    "hidden": [
+                      {
+                        "page": "audit-board"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              }
+            ]
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "customized",
+          "feature": "menu-layout",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audit log",
+                "href": "/custom/audit",
+                "reserved": false,
+                "ownLabel": "Audits"
+              }
+            },
+            {
+              "kind": "group",
+              "label": "Work",
+              "links": [
+                {
+                  "key": "entry:reports",
+                  "label": "Job reports",
+                  "href": "/reports",
+                  "reserved": false,
+                  "ownLabel": "Reports"
+                },
+                {
+                  "key": "page:job-notes",
+                  "label": "Notes",
+                  "href": "/custom/job-notes",
+                  "reserved": false
+                }
+              ]
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "with preview: the definition, the visible entries and pages and the profile",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "menu-layout",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "page": "audit",
+                        "label": "Audit log"
+                      },
+                      {
+                        "group": "Work",
+                        "items": [
+                          {
+                            "entry": "reports",
+                            "label": "Job reports"
+                          },
+                          {
+                            "page": "job-notes"
+                          }
+                        ]
+                      },
+                      {
+                        "entry": "schedule"
+                      }
+                    ],
+                    "hidden": [
+                      {
+                        "page": "audit-board"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              }
+            ]
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu",
+          "preview": true
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "customized",
+          "feature": "menu-layout",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audit log",
+                "href": "/custom/audit",
+                "reserved": false,
+                "ownLabel": "Audits"
+              }
+            },
+            {
+              "kind": "group",
+              "label": "Work",
+              "links": [
+                {
+                  "key": "entry:reports",
+                  "label": "Job reports",
+                  "href": "/reports",
+                  "reserved": false,
+                  "ownLabel": "Reports"
+                },
+                {
+                  "key": "page:job-notes",
+                  "label": "Notes",
+                  "href": "/custom/job-notes",
+                  "reserved": false
+                }
+              ]
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ],
+          "preview": {
+            "definition": {
+              "entries": [
+                {
+                  "id": "jobs",
+                  "reserved": true
+                },
+                {
+                  "id": "schedule",
+                  "reserved": false
+                },
+                {
+                  "id": "reports",
+                  "reserved": false
+                },
+                {
+                  "id": "settings",
+                  "reserved": true
+                }
+              ]
+            },
+            "entries": [
+              {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs"
+              },
+              {
+                "key": "entry:reports",
+                "label": "Reports",
+                "href": "/reports"
+              },
+              {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings"
+              }
+            ],
+            "pages": [
+              {
+                "key": "page:job-notes",
+                "label": "Notes",
+                "href": "/custom/job-notes"
+              },
+              {
+                "key": "page:audit",
+                "label": "Audits",
+                "href": "/custom/audit"
+              }
+            ],
+            "profile": {
+              "items": [
+                {
+                  "page": "audit",
+                  "label": "Audit log"
+                },
+                {
+                  "group": "Work",
+                  "items": [
+                    {
+                      "entry": "reports",
+                      "label": "Job reports"
+                    },
+                    {
+                      "page": "job-notes"
+                    }
+                  ]
+                },
+                {
+                  "entry": "schedule"
+                }
+              ],
+              "hidden": [
+                {
+                  "page": "audit-board"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a profile that moves a reserved entry: withheld, the usual menu",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "menu-layout",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "entry": "settings"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              }
+            ]
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "default",
+          "reason": "withheld",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:reports",
+                "label": "Reports",
+                "href": "/reports",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:job-notes",
+                "label": "Notes",
+                "href": "/custom/job-notes",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audits",
+                "href": "/custom/audit",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a profile that names an entry the menu does not have: withheld",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "menu-layout",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "entry": "billing"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              }
+            ]
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "default",
+          "reason": "withheld",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:reports",
+                "label": "Reports",
+                "href": "/reports",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:job-notes",
+                "label": "Notes",
+                "href": "/custom/job-notes",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audits",
+                "href": "/custom/audit",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a menu profile that reads data fails the slot-resolution checks: unavailable",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "menu-layout",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "job": {
+                      "resource": "jobs.get",
+                      "input": {
+                        "jobId": "job_1"
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "entry": "reports"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "job": {
+                    "resource": "jobs.get",
+                    "input": {
+                      "jobId": "job_1"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "default",
+          "reason": "unavailable",
+          "diagnosticId": "<diagnosticId>",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:reports",
+                "label": "Reports",
+                "href": "/reports",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:job-notes",
+                "label": "Notes",
+                "href": "/custom/job-notes",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audits",
+                "href": "/custom/audit",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "two features arrange the menu: conflict, the usual menu",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "menu-layout",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "page": "audit",
+                        "label": "Audit log"
+                      },
+                      {
+                        "group": "Work",
+                        "items": [
+                          {
+                            "entry": "reports",
+                            "label": "Job reports"
+                          },
+                          {
+                            "page": "job-notes"
+                          }
+                        ]
+                      },
+                      {
+                        "entry": "schedule"
+                      }
+                    ],
+                    "hidden": [
+                      {
+                        "page": "audit-board"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              },
+              {
+                "feature": "other-menu",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "page": "audit",
+                        "label": "Audit log"
+                      },
+                      {
+                        "group": "Work",
+                        "items": [
+                          {
+                            "entry": "reports",
+                            "label": "Job reports"
+                          },
+                          {
+                            "page": "job-notes"
+                          }
+                        ]
+                      },
+                      {
+                        "entry": "schedule"
+                      }
+                    ],
+                    "hidden": [
+                      {
+                        "page": "audit-board"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              }
+            ]
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "default",
+          "reason": "conflict",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:reports",
+                "label": "Reports",
+                "href": "/reports",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:job-notes",
+                "label": "Notes",
+                "href": "/custom/job-notes",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audits",
+                "href": "/custom/audit",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "the profile call fails: unavailable with a diagnostic id, the usual menu with the pages",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "entries": [
+              {
+                "feature": "job-notes",
+                "page": "job-notes",
+                "slug": "job-notes",
+                "title": "Job notes",
+                "navigation": {
+                  "label": "Notes",
+                  "order": 10
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "audit",
+                "slug": "audit",
+                "title": "Audits",
+                "navigation": {
+                  "label": "Audits",
+                  "order": 20
+                }
+              },
+              {
+                "feature": "audits",
+                "page": "board",
+                "slug": "audit-board",
+                "title": "Audit board",
+                "navigation": {
+                  "label": "Board",
+                  "order": 30
+                },
+                "audience": {
+                  "roles": ["dispatcher"]
+                }
+              }
+            ]
+          },
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "status": 503,
+          "json": {},
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "default",
+          "reason": "unavailable",
+          "diagnosticId": "<diagnosticId>",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:reports",
+                "label": "Reports",
+                "href": "/reports",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:job-notes",
+                "label": "Notes",
+                "href": "/custom/job-notes",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "page:audit",
+                "label": "Audits",
+                "href": "/custom/audit",
+                "reserved": false
+              }
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "the pages call fails: the menu without pages",
+      "registrations": "records",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "status": 503,
+          "json": {},
+          "path": "/v1/resolve-navigation"
+        },
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": [
+              {
+                "feature": "menu-layout",
+                "panelId": "main-menu",
+                "tree": {
+                  "protocol": 1,
+                  "data": {},
+                  "root": {
+                    "type": "menu",
+                    "items": [
+                      {
+                        "page": "audit",
+                        "label": "Audit log"
+                      },
+                      {
+                        "group": "Work",
+                        "items": [
+                          {
+                            "entry": "reports",
+                            "label": "Job reports"
+                          },
+                          {
+                            "page": "job-notes"
+                          }
+                        ]
+                      },
+                      {
+                        "entry": "schedule"
+                      }
+                    ],
+                    "hidden": [
+                      {
+                        "page": "audit-board"
+                      }
+                    ]
+                  }
+                },
+                "data": {}
+              }
+            ]
+          },
+          "path": "/v1/resolve-slot"
+        }
+      ],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-navigation",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=e3b0f94f3e34d286f4855a1ffeb5925cd91ee281676e7d3a999bfaaa61a8131e"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId2>"
+              },
+              "protocol": 1,
+              "slot": "main.menu",
+              "slotContext": {},
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=d6c18f48c61931789aa111d6f907aae4889c8ec1f4913beba7f4fe54bcd1c4a2"
+          }
+        ],
+        "result": {
+          "menu": "main.menu",
+          "status": "customized",
+          "feature": "menu-layout",
+          "items": [
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:jobs",
+                "label": "Jobs",
+                "href": "/jobs",
+                "reserved": true
+              }
+            },
+            {
+              "kind": "group",
+              "label": "Work",
+              "links": [
+                {
+                  "key": "entry:reports",
+                  "label": "Job reports",
+                  "href": "/reports",
+                  "reserved": false,
+                  "ownLabel": "Reports"
+                }
+              ]
+            },
+            {
+              "kind": "link",
+              "link": {
+                "key": "entry:settings",
+                "label": "Settings",
+                "href": "/settings",
+                "reserved": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "no session: signed_out, no items, nothing sent",
+      "registrations": "records",
+      "context": null,
+      "requestOrder": "path",
+      "runtime": [],
+      "call": {
+        "resolveNavigation": {
+          "menu": "main.menu"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "result": {
+          "menu": "main.menu",
+          "status": "default",
+          "reason": "signed_out",
+          "items": []
+        }
+      }
+    }
+  ]
+}

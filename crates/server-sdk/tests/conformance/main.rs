@@ -1,8 +1,9 @@
 //! The host-SDK conformance suite (`protocol/fixtures/host-sdk/`) against the Rust SDK.
 //!
 //! Runs every contract and operation case and fails if the folder holds a case file or a case
-//! kind this runner does not know. The `values/` files are the value functions of DF-5 and are
-//! listed as not covered (each file must still exist, so a new one fails the run).
+//! kind this runner does not know. The `values/` files test `eachform_protocol::values`, the
+//! value functions this SDK calls, and run in `crates/protocol/tests/host_sdk_values.rs`; they
+//! are listed here (each must still exist, so a new one fails the run).
 
 #![allow(
     clippy::unwrap_used,
@@ -14,6 +15,7 @@
 mod operations;
 mod registrations;
 mod scripted_runtime;
+mod store;
 mod support;
 
 use std::collections::BTreeMap;
@@ -23,16 +25,22 @@ use serde_json::Value;
 
 use crate::operations::{operation_problems, run_operation};
 use crate::registrations::{builder_for, registrations};
+use crate::store::Backend;
 use crate::support::{read_json, str_of, suite_dir};
 
 const CONTRACT_FILE: &str = "contract.json";
-const OPERATION_FILES: [&str; 4] = [
+const OPERATION_FILES: [&str; 8] = [
     "runtime-calls.json",
     "fail-closed.json",
     "installation-index.json",
     "handlers.json",
+    "pages.json",
+    "submit.json",
+    "storage.json",
+    "regions.json",
 ];
-/// Value functions the Rust SDK does not have yet (DF-5): listed, never silently skipped.
+/// Value-function cases, run by `crates/protocol` (the functions live there): listed, never
+/// silently skipped.
 const NOT_COVERED: [&str; 6] = [
     "values/dates.json",
     "values/evaluate.json",
@@ -79,7 +87,7 @@ fn every_case_file_is_run_or_listed() {
     for file in NOT_COVERED {
         let suite = read_json(&suite_dir().join(file));
         let count = suite["cases"].as_array().map_or(0, Vec::len);
-        println!("not covered (DF-5 value functions): {file}, {count} cases");
+        println!("run by crates/protocol/tests/host_sdk_values.rs: {file}, {count} cases");
     }
 }
 
@@ -181,16 +189,26 @@ fn contract_cases() {
 }
 
 async fn operation_file(file: &str) {
+    operation_file_on(file, &Backend::Memory, |_| true).await;
+}
+
+/// The cases of `file` that `pick` selects, with their storage on `backend`.
+async fn operation_file_on(file: &str, backend: &Backend, pick: impl Fn(&Value) -> bool) {
     let suite = read_json(&suite_dir().join(file));
     let mut results = Vec::new();
     let mut calls: BTreeMap<String, usize> = BTreeMap::new();
-    for test in suite["cases"].as_array().into_iter().flatten() {
+    for test in suite["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|t| pick(t))
+    {
         let kind = test["call"]
             .as_object()
             .and_then(|call| call.keys().next().cloned())
             .unwrap_or_default();
         *calls.entry(kind).or_default() += 1;
-        let observed = run_operation(&suite, test).await;
+        let observed = run_operation(&suite, test, backend).await;
         results.push((
             str_of(test, "name").to_owned(),
             operation_problems(&suite, test, &observed),
@@ -219,4 +237,51 @@ async fn installation_index() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn handlers() {
     operation_file("handlers.json").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pages() {
+    operation_file("pages.json").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn submit() {
+    operation_file("submit.json").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn storage() {
+    operation_file("storage.json").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn regions() {
+    operation_file("regions.json").await;
+}
+
+/// Every case with a `store`, on `PostgresStorage` in a scratch schema of the compose Postgres
+/// (`mise run infra:up`): the Rust SDK on Postgres leaves the bytes the TS SDK leaves. Skipped,
+/// and says so, when no database is reachable.
+#[cfg(feature = "postgres")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn store_cases_on_postgres() {
+    let pool = match store::connect().await {
+        Ok(pool) => pool,
+        Err(why) => {
+            println!("skipped: store cases on Postgres: {why}");
+            return;
+        }
+    };
+    let scratch = std::sync::Arc::new(store::Scratch::create(pool, "rsconf").await);
+    let backend = Backend::Postgres(std::sync::Arc::clone(&scratch));
+    let outcome = tokio::spawn(async move {
+        for file in ["storage.json", "submit.json", "pages.json"] {
+            operation_file_on(file, &backend, |test| test.get("store").is_some()).await;
+        }
+    })
+    .await;
+    scratch.drop_schema().await;
+    if let Err(error) = outcome {
+        std::panic::resume_unwind(error.into_panic());
+    }
 }

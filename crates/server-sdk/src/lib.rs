@@ -16,6 +16,8 @@
 //! derives tenant and actor from its own session ([`ResolveContext`]); nothing in a browser
 //! request names them. The SDK's effects (clock, ids, transport) are injectable.
 
+mod authorize;
+mod browser;
 mod builder;
 mod catalog;
 mod catalog_checks;
@@ -31,11 +33,18 @@ mod handler;
 mod health;
 mod index;
 mod json;
+mod menus;
 mod names;
 mod navigation_page;
 mod options;
+mod page_route;
+mod page_submit;
+mod pages;
+mod panel_checks;
+mod panel_records;
 mod panels;
 mod protocol_refs;
+mod regions;
 mod register;
 mod register_access;
 mod register_surfaces;
@@ -44,7 +53,15 @@ mod resource;
 mod runtime;
 mod schema;
 mod server;
+pub mod storage;
+mod submit;
+mod submit_audit;
+mod submit_values;
 
+pub use authorize::{
+    AccessAuthorizer, AccessCall, PageAuthorizer, PageCall, PageOperation, RecordAccess,
+    RecordAuthorizer, RecordCall,
+};
 pub use builder::EachformServerBuilder;
 pub use catalog::{CATALOG_VERSION, ExportedCatalog};
 pub use context::{Actor, ResolveContext, Resolved, TrustedContext, is_trace_id};
@@ -56,18 +73,22 @@ pub use guard::GuardCall;
 pub use guard_error::GuardBlocked;
 pub use health::RuntimeHealth;
 pub use index::{IndexRefresh, InstallationIndexOptions, InstallationIndexStatus, LastRefresh};
+pub use menus::{ArrangedItem, ArrangedLink, MenuDefaultReason, NavigationMenu};
 pub use options::{
     AccessClassOptions, ActionOptions, Anchor, CatalogOptions, CatalogRelationship,
     ComponentOptions, GuardErrorCodes, HookOptions, NavEntry, NavPages, NavigationOptions,
     PageNavigation, PageSurfaceOptions, RegionOptions, ResourceOptions, SlotOptions, SlotRecords,
     WritableAnchor,
 };
+pub use pages::{NavigationItem, PageLookup, PageResult};
 pub use protocol_refs::protocol_schema;
+pub use regions::{RegionDefaultReason, RegionResolution};
 pub use resource::{Authorization, ResourceCall, ResourceHandler};
 pub use runtime::{
     HyperTransport, RuntimeConfig, Transport, TransportError, TransportRequest, TransportResponse,
 };
 pub use server::{DEFAULT_BASE_PATH, EachformServer};
+pub use submit_audit::SubmitAuditSink;
 
 /// The protocol crate this SDK speaks (trust roots, documents, signing).
 pub use eachform_protocol as protocol;

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/host-sdk/cases.schema.json",
   "title": "HostSdkCases",
-  "description": "The host-SDK conformance case files (see the README next to this folder): a contract suite (contract.json), an operation suite (runtime-calls.json, fail-closed.json, installation-index.json, handlers.json) or a values suite (values/*.json). `expect` members are generated from the TypeScript SDK; strings in angle brackets in an expectation are placeholders.",
+  "description": "The host-SDK conformance case files (see the README next to this folder): a contract suite (contract.json), an operation suite (runtime-calls.json, fail-closed.json, installation-index.json, handlers.json, pages.json, submit.json, storage.json, regions.json) or a values suite (values/*.json). `expect` members are generated from the TypeScript SDK; strings in angle brackets in an expectation are placeholders.",
   "oneOf": [
     { "$ref": "#/$defs/contractSuite" },
     { "$ref": "#/$defs/operationSuite" },
@@ -150,8 +150,16 @@
             "now": { "type": "string", "format": "date-time" }
           }
         },
+        "store": {
+          "description": "Turns on feature storage: an in-memory storage adapter holding these entries (keys in the TS Postgres adapter's layout, each written as often as its version says), and a submit audit sink. Absent: no storage and no sink.",
+          "$ref": "#/$defs/store"
+        },
+        "requestOrder": {
+          "description": "`path`: runtime requests are compared sorted by path, for a call that sends several at once. Default `arrival`.",
+          "enum": ["arrival", "path"]
+        },
         "runtime": {
-          "description": "The scripted runtime's answers, one per request in arrival order. A request beyond the script gets a 500 and fails the case.",
+          "description": "The scripted runtime's answers, one per request in arrival order (an answer with a `path` only for a request to that path). A request beyond the script gets a 500 and fails the case.",
           "type": "array",
           "items": { "$ref": "#/$defs/runtimeAnswer" }
         },
@@ -189,6 +197,15 @@
         "behavior": {
           "description": "`answer` (default), `never` (no answer: the runner advances the SDK's deadline clock) or `close` (drop the connection).",
           "enum": ["answer", "never", "close"]
+        },
+        "path": {
+          "type": "string",
+          "description": "Answer only a request to this path (for calls that send several requests at once). Default: any request."
+        },
+        "padTo": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Pads the body with trailing spaces (the same JSON) to this many bytes: an answer over a size limit."
         }
       }
     },
@@ -221,7 +238,37 @@
           }
         },
         "health": { "type": "object", "maxProperties": 0 },
-        "refreshInstallationIndex": { "type": "object", "maxProperties": 0 }
+        "refreshInstallationIndex": { "type": "object", "maxProperties": 0 },
+        "resolvePage": {
+          "description": "`resolvePage` for a server-rendered page, with the case's context.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["surface"],
+          "properties": {
+            "surface": { "type": "string" },
+            "path": {
+              "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+            },
+            "slug": { "type": "string" },
+            "pageContext": { "type": "object" }
+          }
+        },
+        "listNavigation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "surface": { "type": "string" } }
+        },
+        "resolveRegion": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["region", "context"],
+          "properties": { "region": { "type": "string" }, "context": { "type": "object" } }
+        },
+        "resolveNavigation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "menu": { "type": "string" }, "preview": { "type": "boolean" } }
+        }
       },
       "additionalProperties": false
     },
@@ -265,7 +312,17 @@
         },
         "decision": { "type": "object" },
         "health": { "type": "object" },
-        "refresh": { "type": "object" }
+        "refresh": { "type": "object" },
+        "result": { "description": "What a server-side call returned, as JSON." },
+        "store": {
+          "description": "Every entry of the storage adapter after the call.",
+          "$ref": "#/$defs/store"
+        },
+        "audit": {
+          "description": "The submit-audit-events the host's sink received, in order.",
+          "type": "array",
+          "items": { "type": "object" }
+        }
       }
     },
     "valuesSuite": {
@@ -318,6 +375,30 @@
           }
         }
       }
+    },
+    "store": { "type": "object", "additionalProperties": { "$ref": "#/$defs/storeEntry" } },
+    "storeEntry": {
+      "description": "A stored value and its version: `json` for the UTF-8 JSON text of an object (records, counts, the schema registry), `text` otherwise (an index entry's record id).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "json"],
+          "properties": {
+            "version": { "type": "integer", "minimum": 1 },
+            "json": { "type": "object" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "text"],
+          "properties": {
+            "version": { "type": "integer", "minimum": 1 },
+            "text": { "type": "string" }
+          }
+        }
+      ]
     }
   }
 }

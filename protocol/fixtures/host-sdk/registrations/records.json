@@ -1,0 +1,271 @@
+{
+  "description": "A host for the page, submit, storage, region and menu cases: slots whose panels read and save feature records (records authorization allowed, denied, read-only or throwing, a collection allowlist, an access class), a page surface with access classes that allow, refuse, throw, allow some anchors or need roles, a page surface that refuses every page, a replaceable region with blocks and an access class, and a menu that lists the page surface's pages.",
+  "appId": "fieldservice",
+  "environment": "production",
+  "roles": {
+    "technician": { "description": "Works on the jobs assigned to them" },
+    "dispatcher": { "description": "Assigns and schedules jobs" }
+  },
+  "register": [
+    {
+      "kind": "resource",
+      "name": "jobs.get",
+      "version": "1.0.0",
+      "description": "One job by id.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string", "maxLength": 200 },
+          "status": { "enum": ["scheduled", "in_progress", "completed"] }
+        }
+      },
+      "resolve": { "id": "job_1", "title": "Replace boiler", "status": "in_progress" }
+    },
+    {
+      "kind": "resource",
+      "name": "technicians.list",
+      "version": "1.0.0",
+      "description": "The technicians a job can be assigned to.",
+      "input": { "type": "object", "additionalProperties": false, "properties": {} },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name"],
+              "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+            }
+          }
+        }
+      },
+      "resolve": {
+        "items": [
+          { "id": "tech_1", "name": "Ada" },
+          { "id": "tech_2", "name": "Grace" }
+        ]
+      }
+    },
+    {
+      "kind": "slot",
+      "name": "job.notes",
+      "version": "1.0.0",
+      "description": "Notes beside a job: the job's checklist record and its notes.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "resources": ["jobs.get", "technicians.list"],
+      "records": { "authorize": "allow", "collections": { "job-notes": ["checklist", "notes"] } },
+      "accessClasses": {
+        "job-anchored": {
+          "description": "Records about a job, visible to whoever can see the job.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list"]
+        }
+      }
+    },
+    {
+      "kind": "slot",
+      "name": "job.notes.denied",
+      "version": "1.0.0",
+      "description": "The same, where the host refuses every record.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "resources": ["jobs.get", "technicians.list"],
+      "records": { "authorize": "deny" }
+    },
+    {
+      "kind": "slot",
+      "name": "job.notes.readonly",
+      "version": "1.0.0",
+      "description": "The same, where the host lets records be read but not written.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "resources": ["jobs.get", "technicians.list"],
+      "records": { "authorize": { "accesses": ["read"] } }
+    },
+    {
+      "kind": "slot",
+      "name": "job.notes.throws",
+      "version": "1.0.0",
+      "description": "The same, where the host's record rule throws.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "resources": ["jobs.get", "technicians.list"],
+      "records": { "authorize": "throw" }
+    },
+    {
+      "kind": "slot",
+      "name": "job.plain",
+      "version": "1.0.0",
+      "description": "A slot without records.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "resources": ["jobs.get"]
+    },
+    {
+      "kind": "pageSurface",
+      "name": "custom.page",
+      "version": "1.0.0",
+      "description": "A feature page under /custom/<slug>.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "recordId": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      },
+      "resources": ["jobs.get", "technicians.list"],
+      "recordContext": "recordId",
+      "navigation": { "placement": "main", "description": "The app's main navigation." },
+      "accessClasses": {
+        "job-anchored": {
+          "description": "Records about a job, visible to whoever can see the job.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list", "create", "update"],
+          "roles": { "create": ["technician"] }
+        },
+        "job-refused": {
+          "description": "Records the host refuses every operation on.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list", "create", "update"],
+          "authorize": "deny"
+        },
+        "job-throws": {
+          "description": "Records whose host rule throws.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list", "create", "update"],
+          "authorize": "throw"
+        },
+        "job-one": {
+          "description": "Records of job_1 only.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list", "update"],
+          "authorize": { "anchors": ["job_1"] }
+        },
+        "dispatch-read": {
+          "description": "Records only dispatchers may read.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list"],
+          "roles": { "read": ["dispatcher"] }
+        },
+        "dispatch-list": {
+          "description": "Records only dispatchers may list.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list"],
+          "roles": { "list": ["dispatcher"] }
+        }
+      },
+      "authorize": "allow"
+    },
+    {
+      "kind": "pageSurface",
+      "name": "closed.page",
+      "version": "1.0.0",
+      "description": "A page surface whose host refuses every page.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "navigation": { "placement": "main", "description": "The app's main navigation." },
+      "authorize": "deny"
+    },
+    {
+      "kind": "block",
+      "name": "jobSummary",
+      "version": "1.0.0",
+      "description": "The job's title and status.",
+      "label": "Job summary",
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      }
+    },
+    {
+      "kind": "block",
+      "name": "jobNotes",
+      "version": "1.0.0",
+      "description": "The job's internal notes.",
+      "label": "Notes",
+      "props": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      }
+    },
+    {
+      "kind": "region",
+      "name": "job.page",
+      "version": "1.0.0",
+      "description": "The main column of the job page.",
+      "label": "The job page",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "blocks": ["jobSummary", "jobNotes"],
+      "resources": ["jobs.get"],
+      "accessClasses": {
+        "job-anchored": {
+          "description": "Records about a job, visible to whoever can see the job.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list"]
+        }
+      }
+    },
+    {
+      "kind": "navigation",
+      "name": "main.menu",
+      "version": "1.0.0",
+      "description": "The app's main menu.",
+      "label": "The main menu",
+      "entries": [
+        { "id": "jobs", "label": "Jobs", "href": "/jobs", "reserved": true },
+        { "id": "schedule", "label": "Schedule", "href": "/schedule", "roles": ["dispatcher"] },
+        { "id": "reports", "label": "Reports", "href": "/reports" },
+        { "id": "settings", "label": "Settings", "href": "/settings", "reserved": true }
+      ],
+      "pages": { "surface": "custom.page", "href": "/custom/{slug}" }
+    }
+  ]
+}

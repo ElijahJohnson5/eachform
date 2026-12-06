@@ -101,8 +101,12 @@ impl Clock for FixedWallClock {
     }
 }
 
-const PLACEHOLDERS: [&str; 6] = [
+const PLACEHOLDERS: [&str; 10] = [
     "<traceId>",
+    "<traceId2>",
+    "<traceId3>",
+    "<instant>",
+    "<day>",
     "<nonce>",
     "<diagnosticId>",
     "<timestamp>",
@@ -114,12 +118,40 @@ fn is_lower_hex(text: &str, len: usize) -> bool {
     text.len() == len && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// `YYYY-MM-DD`.
+fn is_day(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 10
+        && bytes.iter().enumerate().all(|(i, b)| match i {
+            4 | 7 => *b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+}
+
+/// `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+fn is_instant(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 24
+        && text.get(..10).is_some_and(is_day)
+        && bytes.iter().enumerate().skip(10).all(|(i, b)| match i {
+            10 => *b == b'T',
+            13 | 16 => *b == b':',
+            19 => *b == b'.',
+            23 => *b == b'Z',
+            _ => b.is_ascii_digit(),
+        })
+}
+
 fn matches_placeholder(placeholder: &str, actual: &Value) -> bool {
     let Some(text) = actual.as_str() else {
         return placeholder == "<any>";
     };
     match placeholder {
-        "<traceId>" | "<nonce>" | "<diagnosticId>" => is_lower_hex(text, 32),
+        "<traceId>" | "<traceId2>" | "<traceId3>" | "<nonce>" | "<diagnosticId>" => {
+            is_lower_hex(text, 32)
+        }
+        "<instant>" => is_instant(text),
+        "<day>" => is_day(text),
         "<timestamp>" => {
             text == "0"
                 || (text.len() <= 16
@@ -154,11 +186,13 @@ pub(crate) fn mismatches(
         if !matches_placeholder(placeholder, actual) {
             return vec![format!("{path}: {actual} is not a {placeholder}")];
         }
-        if placeholder == "<traceId>" {
+        if placeholder.starts_with("<traceId") {
             if let Some(seen) = bindings.get(placeholder)
                 && seen != actual
             {
-                return vec![format!("{path}: {actual} is not the <traceId> seen before")];
+                return vec![format!(
+                    "{path}: {actual} is not the {placeholder} seen before"
+                )];
             }
             bindings.insert(placeholder.to_owned(), actual.clone());
         }
