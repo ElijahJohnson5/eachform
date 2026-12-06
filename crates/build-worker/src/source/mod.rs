@@ -28,6 +28,7 @@
 //!   | `storage.json`          | no              | Protocol `feature-storage` document                      |
 //!   | `ui/<name>.json`        | no              | Protocol `ui-tree` documents (one level, no subfolders)   |
 //!   | `pages/<name>.json`     | no              | Page `ui-tree` documents (one level, no subfolders)       |
+//!   | `regions/<name>.json`   | no              | Region layout `ui-tree` documents (one level, ADR-0031)   |
 //!   | `hooks/**/<name>.ts`    | no              | Guard entry points (directly in `hooks/`) and helpers    |
 //!   | `tests/acceptance.json` | no              | Acceptance fixtures ([`crate::acceptance`])              |
 //!   | `**/<name>.md`          | no              | Documentation; never built or shipped                    |
@@ -86,6 +87,8 @@ pub const FEATURE_FILE: &str = "feature.json";
 pub const MANIFEST_FILE: &str = eachform_protocol::BUILT_MANIFEST_PATH;
 /// Directory of page UI trees.
 pub const PAGES_DIR: &str = "pages";
+/// Directory of region layout UI trees (ADR-0031).
+pub const REGIONS_DIR: &str = "regions";
 /// The feature storage declaration.
 pub const STORAGE_FILE: &str = "storage.json";
 /// The acceptance fixtures.

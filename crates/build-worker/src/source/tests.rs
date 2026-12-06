@@ -58,6 +58,8 @@ fn layout_is_enforced() {
         ("tests/other.json", "{}"),
         ("hooks/ok.ts", ""),
         ("docs/notes.md", ""),
+        ("regions/job-details-main.json", "{}"),
+        ("regions/nested/x.json", "{}"),
     ]);
     let errors = source.check();
     let unexpected: Vec<_> = errors
@@ -70,6 +72,7 @@ fn layout_is_enforced() {
         [
             "hooks/a.json",
             "package.json",
+            "regions/nested/x.json",
             "scripts/x.ts",
             "tests/other.json",
             "ui/nested/x.json"
