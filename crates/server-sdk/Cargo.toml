@@ -1,0 +1,36 @@
+[package]
+name = "eachform-server"
+description = "Rust host SDK: contracts, trusted context, signed runtime calls, guards and the slot route."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+eachform-protocol.workspace = true
+# Nonces, trace ids and diagnostic ids from the OS CSPRNG.
+getrandom.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+# `client`: the runtime client speaks HTTP/1.1, one connection per call, as the runtime's own
+# control-plane client does.
+hyper = { workspace = true, features = ["client"] }
+hyper-util.workspace = true
+# Host schemas (JSON Schema 2020-12) are compiled once at registration, offline.
+jsonschema.workspace = true
+# The runtime client's TLS for an `https` runtime: rustls with aws-lc-rs, TLS 1.3 and
+# X25519MLKEM768 only (ADR-0010), as in the runtime and the build worker.
+rustls.workspace = true
+rustls-native-certs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "sync", "time", "rt"] }
+tokio-rustls.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread"] }
