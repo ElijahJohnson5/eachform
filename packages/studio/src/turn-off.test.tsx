@@ -108,6 +108,9 @@ describe('turning an own feature off and on (ADR-0043)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Turn Job page layout on again?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on again' }));
     expect((await within(dialog).findByRole('alert')).textContent).toContain(message);
+    // Trying again would only be refused again: the dialog offers the way out alone.
+    expect(within(dialog).queryByRole('button', { name: 'Turn on again' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Keep it off' })).toBeTruthy();
   });
 
   it('lists the switch in History, with no Restore while it is off', async () => {

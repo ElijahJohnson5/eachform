@@ -68,20 +68,27 @@ function SwitchDialog({
       testId={`${action}-dialog`}
       footer={
         <>
-          <button type="button" className="ef-button" onClick={onClose}>
-            {text.cancel}
-          </button>
+          {/* Once refused, the dialog offers only the way out: the refusal says what to do first. */}
           <button
             type="button"
-            className="ef-button ef-button--primary"
-            data-testid={`${action}-confirm`}
-            aria-disabled={sending || undefined}
-            onClick={() => {
-              if (!sending) void send();
-            }}
+            className={problem ? 'ef-button ef-button--primary' : 'ef-button'}
+            onClick={onClose}
           >
-            {sending ? text.working : text.confirm}
+            {text.cancel}
           </button>
+          {problem ? null : (
+            <button
+              type="button"
+              className="ef-button ef-button--primary"
+              data-testid={`${action}-confirm`}
+              aria-disabled={sending || undefined}
+              onClick={() => {
+                if (!sending) void send();
+              }}
+            >
+              {sending ? text.working : text.confirm}
+            </button>
+          )}
         </>
       }
     >
