@@ -1,13 +1,13 @@
 /**
  * `eachform check [--candidate]` (CI) and `eachform contracts sync`.
  *
- * `check` loads the server module, exports the contract and catalog, and compares them with the
- * committed exports: exit 0 in sync, 1 drifted (EF0501). `--write` updates the committed files
- * instead (no control plane needed). With `--candidate` it also classifies
- * the change against the committed contract (`compat.ts`) instead of failing on it: exit 0
- * compatible, 1 incompatible (EF0502), 2 needs review (EF0503).
+ * `check` probes the server (its module, or `server.command` for a host in any language),
+ * exports the contract and catalog, and compares them with the committed exports: exit 0 in sync,
+ * 1 drifted (EF0501). `--write` updates the committed files instead (no control plane needed).
+ * With `--candidate` it also classifies the change against the committed contract (`compat.ts`)
+ * instead of failing on it: exit 0 compatible, 1 incompatible (EF0502), 2 needs review (EF0503).
  *
- * `contracts sync` exports from the server module, writes the committed exports (for the linked
+ * `contracts sync` exports from the server, writes the committed exports (for the linked
  * environment), registers contract and catalog in the target environment and activates the
  * contract: it asks first outside development environments.
  */
@@ -25,7 +25,7 @@ import { CliError } from './errors.ts';
 import { compareExport, readExport, writeExport } from './exports.ts';
 import type { ExportState } from './exports.ts';
 import { requiredFlag } from './flags.ts';
-import { exportFromServer } from './probe-project.ts';
+import { exportFromServer, serverLabel } from './probe-project.ts';
 import type { ProbeResult } from './probe.ts';
 import { projectPaths, requireProject } from './project.ts';
 import type { Project } from './project.ts';
@@ -78,7 +78,7 @@ export async function checkCommand(invocation: Invocation): Promise<void> {
     context.stdout(
       JSON.stringify(
         {
-          server: rel(paths.server),
+          server: serverLabel(project),
           contract: {
             path: rel(paths.contract),
             state: contract,
@@ -94,7 +94,7 @@ export async function checkCommand(invocation: Invocation): Promise<void> {
     );
   } else {
     for (const path of written) context.stdout(`wrote ${path}`);
-    context.stdout(`eachform check: ${rel(paths.server)} against the committed exports`);
+    context.stdout(`eachform check: ${serverLabel(project)} against the committed exports`);
     context.stdout(
       `  ${LABEL[contract]}  contract  ${rel(paths.contract)}  ${exported.contract?.digest ?? ''}`,
     );

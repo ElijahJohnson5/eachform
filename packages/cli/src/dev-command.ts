@@ -23,7 +23,7 @@ import { devDown, devPin, devStatus, devTrust, devUp } from './dev.ts';
 import { CliError, UsageError } from './errors.ts';
 import { writeExport } from './exports.ts';
 import { stringFlag } from './flags.ts';
-import { exportFromServer } from './probe-project.ts';
+import { exportFromServer, serverLabel } from './probe-project.ts';
 import { DEFAULTS, projectPaths } from './project.ts';
 
 function devIoOf(invocation: Invocation, cwd: string): DevIo {
@@ -86,7 +86,7 @@ export async function devCommand(invocation: Invocation): Promise<void> {
     if (value !== undefined && writeExport(path, value)) context.stdout(`wrote ${rel(path)}`);
   }
   context.stdout(
-    `ok  exported the contract (${exported.contract?.digest ?? '?'}) from ${rel(paths.server)}`,
+    `ok  exported the contract (${exported.contract?.digest ?? '?'}) from ${serverLabel(project)}`,
   );
 
   if (local) return devLocal(invocation, project, io);

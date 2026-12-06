@@ -49,6 +49,24 @@ export interface ProjectDev {
   readonly pins?: KitPins;
 }
 
+/**
+ * `server` as a command instead of a module: a host in any language prints its description,
+ * contract and catalog as one JSON object (`eachform-probe.schema.json`). Run without a shell.
+ */
+export interface ServerCommand {
+  /** The program and its arguments, e.g. `["cargo", "run", "-q", "--bin", "eachform-describe"]`. */
+  readonly command: readonly string[];
+  /** Where it runs, relative to the app. Default: the app directory. */
+  readonly cwd?: string;
+  /** Variables added to its environment (after the app's `.env*` files). */
+  readonly env?: Readonly<Record<string, string>>;
+  /** How long it may take. Default 60 s. */
+  readonly timeoutMs?: number;
+}
+
+/** The longest `server.timeoutMs` (a first `cargo run` may compile for minutes). */
+export const MAX_COMMAND_TIMEOUT_MS = 900_000;
+
 /** The parsed file. Every member is optional; commands say what they need. */
 export interface ProjectFile {
   readonly app?: string;
@@ -56,8 +74,8 @@ export interface ProjectFile {
   readonly apiUrl?: string;
   /** The app's origin in development (production sets `APP_ORIGIN`). */
   readonly origin?: string;
-  /** The server module that calls `createEachformServer`. */
-  readonly server?: string;
+  /** The server module that calls `createEachformServer`, or a command that describes the server. */
+  readonly server?: string | ServerCommand;
   /** Node import conditions for loading the server module (`react-server` is always on). */
   readonly conditions?: readonly string[];
   readonly exports?: { readonly contract?: string; readonly catalog?: string };
@@ -87,16 +105,23 @@ const TOP = new Set([
   'previews',
   'dev',
 ]);
+const COMMAND = new Set(['command', 'cwd', 'env', 'timeoutMs']);
 const DEV = new Set(['kit', 'config', 'fixtures', 'runtimePort', 'tenant', 'studioPath', 'pins']);
 const SLUG = /^[a-z][a-z0-9-]{0,62}$/u;
 const FEATURE = /^[a-z][a-z0-9-]{0,62}$/u;
 const TENANT = /^[!-~]{1,128}$/u;
 const CONDITION = /^[A-Za-z0-9@][A-Za-z0-9@._/-]{0,63}$/u;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/u;
 
 /** The names of the members the schema allows (the schema test compares them). */
-export const PROJECT_KEYS: { readonly top: readonly string[]; readonly dev: readonly string[] } = {
+export const PROJECT_KEYS: {
+  readonly top: readonly string[];
+  readonly dev: readonly string[];
+  readonly command: readonly string[];
+} = {
   top: [...TOP],
   dev: [...DEV],
+  command: [...COMMAND],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -210,6 +235,62 @@ function parseDev(value: unknown, path: string): ProjectDev {
   };
 }
 
+/** An argument or environment value: a string without NUL, at most 4096 characters. */
+function isArgument(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 4096 && !value.includes('\0');
+}
+
+function parseServer(value: unknown, path: string): string | ServerCommand {
+  if (typeof value === 'string') return insidePath(value, 'server', path);
+  if (!isRecord(value)) {
+    throw invalid(path, '"server" must be the server module\'s path or { "command": [...] }');
+  }
+  for (const key of Object.keys(value)) {
+    if (!COMMAND.has(key)) throw invalid(path, `unknown setting "server.${printable(key, 60)}"`);
+  }
+  const { command, cwd, env, timeoutMs } = value;
+  if (
+    !Array.isArray(command) ||
+    command.length === 0 ||
+    command.length > 64 ||
+    !command.every(isArgument) ||
+    command[0] === ''
+  ) {
+    throw invalid(
+      path,
+      '"server.command" must list the program and its arguments, e.g. ["cargo", "run", "--bin", "eachform-describe"]',
+    );
+  }
+  if (
+    env !== undefined &&
+    (!isRecord(env) ||
+      Object.keys(env).length > 64 ||
+      !Object.entries(env).every(([name, item]) => ENV_NAME.test(name) && isArgument(item)))
+  ) {
+    throw invalid(path, '"server.env" must map variable names to strings');
+  }
+  if (
+    timeoutMs !== undefined &&
+    (typeof timeoutMs !== 'number' ||
+      !Number.isInteger(timeoutMs) ||
+      timeoutMs < 1000 ||
+      timeoutMs > MAX_COMMAND_TIMEOUT_MS)
+  ) {
+    throw invalid(
+      path,
+      `"server.timeoutMs" must be milliseconds from 1000 to ${MAX_COMMAND_TIMEOUT_MS}`,
+    );
+  }
+  return {
+    command: command.map(String),
+    ...(cwd === undefined ? {} : { cwd: insidePath(cwd, 'server.cwd', path) }),
+    ...(isRecord(env)
+      ? { env: Object.fromEntries(Object.entries(env).map(([name, item]) => [name, String(item)])) }
+      : {}),
+    ...(typeof timeoutMs === 'number' ? { timeoutMs } : {}),
+  };
+}
+
 /**
  * Parses and checks the text of `eachform.json`.
  *
@@ -257,7 +338,7 @@ export function parseProject(text: string, path: string = PROJECT_FILE): Project
     ...(environment === undefined ? {} : { environment: slug(environment, 'environment', path) }),
     ...(apiUrl === undefined ? {} : { apiUrl: apiUrlOf(apiUrl, path) }),
     ...(origin === undefined ? {} : { origin: originOf(origin, 'origin', path) }),
-    ...(server === undefined ? {} : { server: insidePath(server, 'server', path) }),
+    ...(server === undefined ? {} : { server: parseServer(server, path) }),
     ...(Array.isArray(conditions) ? { conditions: conditions.map(String) } : {}),
     ...(exported === undefined ? {} : { exports: exported }),
     ...(previews === undefined ? {} : { previews: insidePath(previews, 'previews', path) }),
@@ -299,16 +380,20 @@ export function requireProject(cwd: string): Project {
   return project;
 }
 
-/** The file's paths with defaults applied, absolute. */
+/**
+ * The file's paths with defaults applied, absolute. `server` is undefined when the server is a
+ * command (`ServerCommand`), not a module.
+ */
 export function projectPaths(project: Project): {
-  readonly server: string;
+  readonly server: string | undefined;
   readonly contract: string;
   readonly catalog: string;
   readonly previews: string;
 } {
   const { file, root } = project;
   return {
-    server: join(root, file.server ?? DEFAULTS.server),
+    server:
+      typeof file.server === 'object' ? undefined : join(root, file.server ?? DEFAULTS.server),
     contract: join(root, file.exports?.contract ?? DEFAULTS.contract),
     catalog: join(root, file.exports?.catalog ?? DEFAULTS.catalog),
     previews: join(root, file.previews ?? DEFAULTS.previews),
