@@ -319,7 +319,7 @@ mod tests {
         .unwrap()
     }
 
-    fn manifest(permissions: &[&str], ui: &[&str], pages: Value) -> eachform_protocol::FeatureManifest {
+    fn manifest(permissions: &[&str], ui: &[&str], pages: &Value) -> eachform_protocol::FeatureManifest {
         let ui: serde_json::Map<String, Value> = ui
             .iter()
             .map(|slot| ((*slot).to_owned(), file(&format!("ui/{slot}.json"))))
@@ -353,7 +353,7 @@ mod tests {
         let labels = Labels::from([("slot:feature.details.sidebar".to_owned(), "Feature sidebar".to_owned())]);
         let found = findings(
             "notes",
-            &manifest(&[], &["feature.details.sidebar"], json!({})),
+            &manifest(&[], &["feature.details.sidebar"], &json!({})),
             &contract(),
             &grants(&[]),
             &labels,
@@ -377,7 +377,7 @@ mod tests {
     fn a_requested_permission_the_installation_does_not_grant_is_reported() {
         let found = findings(
             "notes",
-            &manifest(&["features.read"], &["feature.details.sidebar"], json!({})),
+            &manifest(&["features.read"], &["feature.details.sidebar"], &json!({})),
             &contract(),
             &grants(&[]),
             &Labels::new(),
@@ -397,7 +397,7 @@ mod tests {
         let manifest = manifest(
             &["features.read"],
             &["feature.details.sidebar", "feature.footer"],
-            json!({}),
+            &json!({}),
         );
         let found = findings(
             "notes",
@@ -414,7 +414,7 @@ mod tests {
         // The runtime never holds such a grant: installing refuses it.
         let found = findings(
             "notes",
-            &manifest(&[], &["feature.details.sidebar"], json!({})),
+            &manifest(&[], &["feature.details.sidebar"], &json!({})),
             &contract(),
             &grants(&["features.read"]),
             &Labels::new(),
@@ -427,7 +427,7 @@ mod tests {
         let manifest = manifest(
             &["features.read", "features.write"],
             &["console.menu", "feature.details.main", "feature.details.sidebar"],
-            json!({}),
+            &json!({}),
         );
         let found = findings(
             "notes",
@@ -464,7 +464,7 @@ mod tests {
         let labels = Labels::from([("pageSurface:console.pages".to_owned(), "Console pages".to_owned())]);
         let found = findings(
             "notes",
-            &manifest(&["features.read"], &[], pages),
+            &manifest(&["features.read"], &[], &pages),
             &contract(),
             &grants(&[]),
             &labels,
@@ -504,7 +504,7 @@ mod tests {
         let pages = json!({ "p": { "surface": "gone.pages", "slug": "p", "title": "P", "ui": file("p.json") } });
         let found = findings(
             "notes",
-            &manifest(&[], &["gone.slot"], pages),
+            &manifest(&[], &["gone.slot"], &pages),
             &contract(),
             &grants(&[]),
             &Labels::new(),
