@@ -69,6 +69,8 @@ export interface Seeded {
   readonly tokenFiles: {
     readonly engineer: string;
     readonly publisher: string;
+    /** The owner's token, with every CLI scope: one token for `eachform contracts sync`. */
+    readonly cli: string;
     readonly runtime: string;
     readonly buildWorker: string;
   };
@@ -205,6 +207,7 @@ export class ManagedStack {
       tokenFiles: {
         engineer: secret('engineer-token', engineer),
         publisher: secret('publisher-token', publisher),
+        cli: secret('cli-token', value('EACHFORM_OWNER_TOKEN')),
         runtime: secret('runtime-token', value('EACHFORM_RUNTIME_TOKEN')),
         buildWorker: secret('build-worker-token', value('EACHFORM_BUILD_WORKER_TOKEN')),
       },

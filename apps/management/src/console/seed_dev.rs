@@ -5,7 +5,7 @@ use crate::actions::access::{Member, Trace};
 use crate::actions::credentials::{self, Issued};
 use crate::actions::environments;
 use crate::console::seed_dev_app;
-use crate::models::{Credential, Membership, Organization, Role, User};
+use crate::models::{Credential, CredentialKind, Membership, Organization, Role, Scope, User};
 
 const ORGANIZATION: &str = "acme";
 const APP: &str = "fieldservice";
@@ -119,6 +119,8 @@ pub async fn seed_dev(
         None,
     )
     .await?;
+    // The owner may both register and activate, so `eachform contracts sync` works with one token.
+    let owner_token = credentials::issue_user_token(&owner, &trace, "dev-seed owner", &all_user_scopes(), None).await?;
     let runtime_token = credentials::issue_runtime(&owner, &trace, &environment, "dev-seed runtime").await?;
     let worker_token = credentials::issue_build_worker(&trace, "dev-seed build worker").await?;
 
@@ -133,6 +135,7 @@ pub async fn seed_dev(
     console.warn("These tokens are shown once:");
     print(console, "EACHFORM_ENGINEER_TOKEN", &engineer_token);
     print(console, "EACHFORM_PUBLISHER_TOKEN", &publisher_token);
+    print(console, "EACHFORM_OWNER_TOKEN", &owner_token);
     print(console, "EACHFORM_RUNTIME_TOKEN", &runtime_token);
     print(console, "EACHFORM_BUILD_WORKER_TOKEN", &worker_token);
     console.line(format!("EACHFORM_ENVIRONMENT_ID={}", environment.id));
@@ -191,6 +194,14 @@ async fn revoke_previous_seed_tokens() -> laravel::Result<()> {
 
 fn scopes(scopes: &[&str]) -> Vec<String> {
     scopes.iter().map(|scope| (*scope).to_owned()).collect()
+}
+
+fn all_user_scopes() -> Vec<String> {
+    CredentialKind::UserToken
+        .allowed_scopes()
+        .iter()
+        .map(|scope| Scope::as_str(*scope).to_owned())
+        .collect()
 }
 
 fn print(console: &mut Console, name: &str, issued: &Issued) {

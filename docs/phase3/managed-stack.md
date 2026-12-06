@@ -39,7 +39,9 @@ mise run stack:managed            # builds everything, then runs the stack until
    (organization `acme`, users `{owner,engineer,publisher,viewer}@acme.test` with password
    `password`, app `fieldservice`, test environment `development`, tenants `tenant-a`/`tenant-b`,
    fresh tokens). Tokens are written to `target/managed-stack/secrets/*-token` (0600 in a 0700
-   directory) and never printed;
+   directory) and never printed. `cli-token` is the owner's, with every CLI scope, so one token
+   registers and activates (`eachform contracts sync`); `engineer-token` and `publisher-token`
+   keep the two roles apart;
 2. starts management (web, queue worker, scheduler) with the dev signing key, certificate and
    trust root, the build worker, the runtime and the reference app with
    `ADAPTIVE_TRUST_ROOT`/`ADAPTIVE_ENVIRONMENT_ID` set (the installation-index bypass);
@@ -68,9 +70,9 @@ start: a missing or invalid file at start denies everything).
 export ADAPTIVE_API_URL=http://127.0.0.1:$MANAGEMENT_PORT
 adaptive() { node --conditions=@adaptive/source packages/cli/src/bin.ts "$@"; }
 S=target/managed-stack/secrets
-ADAPTIVE_TOKEN="$(cat $S/engineer-token)" adaptive contracts push \
-  apps/reference-field-service/adaptive/contracts/fieldservice.contract.json --app fieldservice --env development
-ADAPTIVE_TOKEN="$(cat $S/publisher-token)" adaptive contracts activate <digest> --app fieldservice --env development
+# Register and activate the contract and catalog in one step, as the owner:
+(cd apps/reference-field-service && EACHFORM_API_URL=$ADAPTIVE_API_URL EACHFORM_TOKEN="$(cat ../../$S/cli-token)" \
+  node --conditions=@eachform/source ../../packages/cli/src/bin.ts contracts sync)
 ADAPTIVE_TOKEN="$(cat $S/engineer-token)" adaptive feature push examples/features/installation-compliance --app fieldservice
 ADAPTIVE_TOKEN="$(cat $S/engineer-token)" adaptive build start --app fieldservice --feature installation-compliance \
   --revision 1 --env development --wait

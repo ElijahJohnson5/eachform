@@ -11,6 +11,7 @@ async fn seeding_twice_reuses_data_and_replaces_tokens(app: Application) -> lara
         .assert_successful()
         .assert_output_contains("EACHFORM_ENGINEER_TOKEN=efm_u_")
         .assert_output_contains("EACHFORM_PUBLISHER_TOKEN=efm_u_")
+        .assert_output_contains("EACHFORM_OWNER_TOKEN=efm_u_")
         .assert_output_contains("EACHFORM_RUNTIME_TOKEN=efm_r_")
         .assert_output_contains("EACHFORM_BUILD_WORKER_TOKEN=efm_b_");
     app.command("eachform:seed-dev --lease-seconds 120")
@@ -31,13 +32,13 @@ async fn seeding_twice_reuses_data_and_replaces_tokens(app: Application) -> lara
         .or_abort(500)?;
     assert_eq!((environment.lease_seconds, environment.is_test), (120, true));
     assert_eq!(ExternalTenant::query().count().await?, 2);
-    assert_eq!(Credential::query().count().await?, 8);
+    assert_eq!(Credential::query().count().await?, 10);
     assert_eq!(
         Credential::query()
             .filter(Credential::revoked_at.is_null())
             .count()
             .await?,
-        4
+        5
     );
 
     Ok(())
@@ -65,6 +66,11 @@ async fn seeded_tokens_work_against_the_api(app: Application) -> laravel::Result
         .token(token("EACHFORM_RUNTIME_TOKEN"))
         .await
         .assert_not_found();
+    // One owner token registers and activates contracts (`eachform contracts sync`).
+    app.get("/api/v1/apps")
+        .token(token("EACHFORM_OWNER_TOKEN"))
+        .await
+        .assert_ok();
 
     Ok(())
 }
