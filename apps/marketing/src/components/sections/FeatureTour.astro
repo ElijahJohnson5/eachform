@@ -1,0 +1,201 @@
+---
+import Shot from '../common/Shot.astro';
+
+/**
+ * The home page's tour: what a customer admin and a provider actually do, one real screenshot per
+ * step. Every step is Built (src/lib/claims.ts); the intro says so once instead of a badge on
+ * each. Screenshots: public/product/, from tests/e2e (see the README).
+ */
+interface Step {
+  readonly id: string;
+  readonly eyebrow: string;
+  readonly title: string;
+  readonly text: string;
+  readonly points: readonly string[];
+  readonly shots: readonly {
+    readonly src: string;
+    readonly darkSrc?: string;
+    readonly alt: string;
+    readonly width: number;
+    readonly height: number;
+  }[];
+  readonly caption: string;
+}
+
+const steps: readonly Step[] = [
+  {
+    id: 'ask',
+    eyebrow: 'Studio, on any page',
+    title: 'Customers ask where the work happens.',
+    text: 'An admin opens Customize on the page they want to change and describes what their team needs, the way they would to a colleague. Studio starts from that page, or from a template you offer.',
+    points: [
+      'Opens as a drawer in your app, on your sign-in, for the admins you allow',
+      'Knows the page it was opened on and what is already there',
+      'Only builds with the data and actions you exposed',
+    ],
+    shots: [
+      {
+        src: '/product/studio-page-home.webp',
+        alt: 'Studio open beside a FieldOps job page, titled This job page, with a box to describe something to add to every job page and an option to rearrange the page.',
+        width: 1280,
+        height: 720,
+      },
+    ],
+    caption: 'Customize, opened on a job page.',
+  },
+  {
+    id: 'preview',
+    eyebrow: 'Live preview',
+    title: 'They see it working on their own data first.',
+    text: 'Studio drafts the feature and shows it in place, on the real page, with the organization’s real records. Nobody else sees a thing until it’s published.',
+    points: [
+      'Preview as another role, or as another organization, to check who sees what',
+      'Change it by asking again, or edit fields, columns and rules directly',
+      'Previews read through your access rules and can never write or run an action',
+    ],
+    shots: [
+      {
+        src: '/product/studio-job-page.webp',
+        alt: 'A FieldOps job page with Studio beside it. Studio lists what it drafted: an Equipment on this job panel, an Add equipment page and a Kit record type, each with the permission it needs.',
+        width: 1280,
+        height: 720,
+      },
+    ],
+    caption: 'Studio’s draft of an equipment panel for the job page, with every change it makes listed.',
+  },
+  {
+    id: 'features',
+    eyebrow: 'What they can build',
+    title: 'Real features, not just extra fields.',
+    text: 'Pages with lists, forms and detail views. Boards whose cards move only the way your rules allow. Summary tiles and charts, computed values, fields that show when they matter, and child pages with their own breadcrumbs.',
+    points: [
+      'Records live in your database, scoped to one customer and one feature',
+      'Forms call the operations you registered, up to four steps in sequence',
+      'Everything renders with your components, in your app shell',
+    ],
+    shots: [
+      {
+        src: '/product/app-board.webp',
+        alt: 'A Site issues page in FieldOps with an issue board: six cards in Open, none in progress or done, each with its severity and a Move to button.',
+        width: 1280,
+        height: 700,
+      },
+      {
+        src: '/product/app-summary.webp',
+        alt: 'A Quotes page in FieldOps with summary tiles for total quoted, open quotes, accepted value and quotes given, and a bar chart of quotes by status.',
+        width: 1280,
+        height: 460,
+      },
+    ],
+    caption: 'An issue board and a quotes summary, both made in Studio and running in FieldOps.',
+  },
+  {
+    id: 'reshape',
+    eyebrow: 'Reshape, not just add',
+    title: 'They can rearrange what’s already there.',
+    text: 'Admins put your job page in the order their team works, and arrange your main menu: their pages first, links grouped and renamed in their own words, unused ones out of the way.',
+    points: [
+      'You choose which pages and menus can change, and which links stay fixed',
+      'Hiding something only changes the layout, never who may open it',
+      'If anything fails, your app’s own layout comes back',
+    ],
+    shots: [
+      {
+        src: '/product/studio-menu.webp',
+        darkSrc: '/product/studio-menu-dark.webp',
+        alt: 'Studio’s menu editor beside FieldOps’s job list. The draft menu shows Jobs, Equipment, an Office group holding Equipment needing attention and Clients, and Customize; Team is hidden. The app’s menu above shows the draft in place.',
+        width: 1440,
+        height: 960,
+      },
+    ],
+    caption: 'Arranging FieldOps’s main menu, previewed in place. Studio follows the system’s dark mode too.',
+  },
+  {
+    id: 'control',
+    eyebrow: 'Your policy, your Console',
+    title: 'You decide what goes live without you.',
+    text: 'Your publish policy judges what each build actually changes. Small, in-policy changes go live at once. Everything else comes to your team in the Console, explained in plain words, with exactly what it would change.',
+    points: [
+      'Three presets to start from, and rules of your own',
+      'Approve or refuse the exact revision the customer asked for',
+      'Every version is kept: admins restore an earlier one while their data stays put',
+    ],
+    shots: [
+      {
+        src: '/product/studio-publish.webp',
+        alt: 'Studio’s Publish to your team dialog: FieldOps reviews this change before it goes live, because it hides Team from the main menu.',
+        width: 1440,
+        height: 960,
+      },
+      {
+        src: '/product/console-review.webp',
+        alt: 'The Eachform Console showing a review: tenant-a wants to publish Job equipment 0.1.0, why it came to review under the Recommended policy, what changes, and an Approve and publish button.',
+        width: 1280,
+        height: 560,
+      },
+    ],
+    caption: 'Publishing from Studio, and the same request waiting in the provider’s Console.',
+  },
+];
+---
+
+<section id="tour" class="wrap mt-28 md:mt-36" aria-labelledby="tour-title">
+  <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div>
+      <p class="eyebrow">The product, today</p>
+      <h2 id="tour-title" class="mt-3 max-w-[16ch] text-headline font-[720]">
+        From a request to a live feature in one sitting.
+      </h2>
+    </div>
+    <div class="measure space-y-4 text-lede text-graphite lg:pt-8">
+      <p>
+        Here is what your customers and your team do with Eachform, shown in the real product.
+      </p>
+      <p class="text-[0.95rem]">
+        Everything in this tour is built and tested in our pre-release code. The screenshots come
+        from our own test runs against FieldOps, a fictional app we built to integrate with,
+        using test data. Studio’s replies there come from the scripted model our tests use.
+      </p>
+    </div>
+  </div>
+
+  <ol class="mt-16 space-y-24 md:mt-20 md:space-y-32">
+    {
+      steps.map((step, index) => (
+        <li
+          id={step.id}
+          class="grid items-center gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]"
+        >
+          <div class:list={['max-w-xl', index % 2 === 1 && 'lg:order-2']}>
+            <p class="eyebrow">
+              <span class="tabular-nums">{String(index + 1).padStart(2, '0')}</span>
+              <span aria-hidden="true"> · </span>
+              {step.eyebrow}
+            </p>
+            <h3 class="mt-3 text-title font-[720]">{step.title}</h3>
+            <p class="mt-4 text-graphite">{step.text}</p>
+            <ul class="mt-6 space-y-2.5 border-t border-rule pt-5 text-[0.975rem]">
+              {step.points.map((point) => (
+                <li class="flex gap-3">
+                  <span
+                    class="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-[2px] bg-seal"
+                    aria-hidden="true"
+                  />
+                  {point}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div class="min-w-0 space-y-4">
+            {step.shots.map((shot, shotIndex) => (
+              <Shot
+                {...shot}
+                caption={shotIndex === step.shots.length - 1 ? step.caption : undefined}
+              />
+            ))}
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+</section>

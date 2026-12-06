@@ -76,6 +76,8 @@ test('every internal link and fragment on every page resolves', async () => {
     for (const url of links) {
       // The site has no external links yet, and canonical paths end with a slash.
       if (url.origin !== origin) failures.push(`${path}: external link ${url.href}`);
+      // A file, such as a full-size product screenshot: it must exist.
+      else if (/\.\w+$/.test(url.pathname)) statuses.set(url.pathname, 0);
       else if (!url.pathname.endsWith('/')) failures.push(`${path}: ${url.pathname} lacks /`);
       // The page itself was just loaded (and /missing/ is meant to be a 404).
       else if (url.pathname !== path) statuses.set(url.pathname, 0);
