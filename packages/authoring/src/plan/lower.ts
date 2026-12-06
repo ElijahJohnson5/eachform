@@ -52,7 +52,6 @@ import type {
   CollectionDefinition,
   CollectionView,
   DisplayField,
-  EditField,
   FeatureManifest,
   FeaturePlan,
   FeatureStorage,
@@ -63,12 +62,10 @@ import type {
 
 import { actionForm, stepActions } from './action-lower.ts';
 import { isBoardView, isResourceView, isSummaryView, pageViews } from './binding.ts';
-import { controlFor } from './controls.ts';
-import { formBinder, formChildren, formUsesExpressions } from './expression-lower.ts';
-import { kindControlNode } from './kind-lower.ts';
 import { boardView } from './lower-board.ts';
 import { fieldsNode, inputExpression, linkNode, withLinks } from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
+import { formNodes } from './lower-forms.ts';
 import { navigationPath, navigationTree } from './lower-navigation.ts';
 import { placedRegionBlocks, regionPath, regionTree } from './lower-regions.ts';
 import { summaryView } from './lower-summary.ts';
@@ -139,80 +136,6 @@ export function lowerStorage(plan: FeaturePlan): FeatureStorage | undefined {
   return { protocol: 1, collections };
 }
 
-/** The form control nodes for `fields` of `collection` (initial values from `valuePrefix`). */
-function controls(
-  fields: readonly EditField[],
-  collection: PlanCollection,
-  valuePrefix: string | undefined,
-  reference: ((entity: string) => ReferenceSource) | undefined,
-): unknown[] {
-  return fields.map((field) => {
-    const control = controlFor(collection.record.properties[field.field]);
-    if ('problem' in control) {
-      throw new Error(`field ${field.field} cannot be edited (check the plan first)`);
-    }
-    const value =
-      valuePrefix === undefined ? {} : { value: { bind: `${valuePrefix}.${field.field}` } };
-    const base = { name: field.field, label: field.label };
-    switch (control.kind) {
-      case 'select':
-        return {
-          type: 'select',
-          ...base,
-          options: control.values.map((option) => ({
-            value: option,
-            label: field.options?.[option] ?? option,
-          })),
-          ...value,
-        };
-      case 'text':
-        return {
-          type: 'input',
-          inputType: 'text',
-          ...base,
-          maxLength: control.maxLength,
-          ...value,
-        };
-      case 'number':
-        return {
-          type: 'input',
-          inputType: 'number',
-          ...base,
-          ...(control.min === undefined ? {} : { min: control.min }),
-          ...(control.max === undefined ? {} : { max: control.max }),
-          ...value,
-        };
-      case 'date':
-      case 'dateTime':
-      case 'textArea':
-      case 'money':
-      case 'reference':
-        return kindControlNode(control, base, value, reference);
-      default:
-        return { type: 'checkbox', ...base, ...value };
-    }
-  });
-}
-
-/** A form's children: its controls, or with conditions and computed values `formChildren`. */
-function formNodes(
-  view: CollectionView,
-  collection: PlanCollection,
-  valuePrefix: string | undefined,
-  reference: ((entity: string) => ReferenceSource) | undefined,
-  key: string,
-): unknown[] {
-  if (!formUsesExpressions(view.fields)) {
-    return controls(view.fields.filter(isEdit), collection, valuePrefix, reference);
-  }
-  return formChildren(
-    view.fields,
-    (field) => controls([field], collection, valuePrefix, reference)[0],
-    formBinder(key),
-    collection.record.properties,
-  );
-}
-
 /** One resource view: its data source and node. */
 function resourceView(
   view: ResourceView,
@@ -242,7 +165,6 @@ function resourceView(
 
 type ViewField = CollectionView['fields'][number];
 const isDisplay = (field: ViewField): field is DisplayField => Object.hasOwn(field, 'value');
-const isEdit = (field: ViewField): field is EditField => Object.hasOwn(field, 'field');
 
 /** One collection view: its data source (none for create) and node. */
 function collectionView(
