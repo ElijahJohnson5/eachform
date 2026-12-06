@@ -215,6 +215,19 @@ describe('a new feature from blank', () => {
           steps: [
             ...script.steps,
             {
+              // The compliance pages, whose job page carries a checker warning (jobId).
+              when: { includes: ['inspections'] },
+              reply: {
+                kind: 'plan',
+                message: 'Drafted inspections.',
+                patch: [
+                  { op: 'replace', path: '/permissions', value: compliance.permissions },
+                  { op: 'add', path: '/collections', value: compliance.collections },
+                  { op: 'replace', path: '/pages', value: compliance.pages },
+                ],
+              },
+            },
+            {
               when: { includes: ['block completing'] },
               reply: {
                 kind: 'plan',
@@ -226,7 +239,7 @@ describe('a new feature from blank', () => {
         }),
       ),
     });
-    const first = await say(guarded, blank, 'We need a way to track loaner tools');
+    const first = await say(guarded, blank, 'Track inspections');
     const answer = await guarded.respond({
       conversation: first.next,
       message: 'Block completing jobs without the checklist',
@@ -236,6 +249,10 @@ describe('a new feature from blank', () => {
     if (answer.kind !== 'save') throw new Error(`refused: ${answer.refusal.code}`);
     expect(answer.save.reply.kind).not.toBe('draft');
     expect(JSON.stringify(answer.save)).toContain('authoring.guards_unavailable');
+    // The explanation names the refusal, not the page's warning that comes first.
+    expect(JSON.stringify(answer.save.reply)).toContain(
+      'final checks (Studio cannot build completion rules (guards) yet)',
+    );
     expect(view(guarded, applySave(first.next, answer.save)).draft?.version).toBe(1);
   });
 
