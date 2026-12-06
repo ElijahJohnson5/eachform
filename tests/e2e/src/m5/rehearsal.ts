@@ -74,7 +74,7 @@ export async function approveInConsole(
   }
 }
 
-/** The job page's region cells in layout order (`block:<name>`, `panel:<id>`); none: default. */
+/** The job page’s region cells in layout order (`block:<name>`, `content`); none: default. */
 export async function regionCells(page: Page): Promise<string[]> {
   const nodes = await page.locator('[data-region-cell]').all();
   return Promise.all(
