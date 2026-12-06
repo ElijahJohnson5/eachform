@@ -241,7 +241,11 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
     let operations = publication_binding::proposed_operations(&subject)?;
     let review = studio_review::review(&subject.contents, &operations, contract.as_ref());
     let active_review = active_review(&subject, contract.as_ref()).await?;
-    let changes = studio_review::changes(active_review.as_ref().map(|(_, review)| review), &review);
+    let mut changes = studio_review::changes(active_review.as_ref().map(|(_, review)| review), &review);
+    let (decision, layouts) = predicted_decision(&subject).await?;
+    // A page's layout (ADR-0031) is in no page, record or permission: said from its own fact, as
+    // the draft's changes say it, so the list never claims that nothing people see changes.
+    changes.extend(layouts);
     let pages: Vec<Value> = subject
         .contents
         .pages
@@ -281,7 +285,7 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
         "changes": changes,
         "binding": binding,
         "problem": problem,
-        "decision": predicted_decision(&subject).await?,
+        "decision": decision,
     }))
 }
 
@@ -289,7 +293,8 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
 /// outcome, plain-language reasons and alternatives. A prediction only: publishing decides again
 /// under the environment lock. A predicted denial is recorded (once per revision, policy and
 /// facts): Studio shows no Publish button for it, so this is the tenant's only attempt.
-async fn predicted_decision(subject: &Subject) -> laravel::Result<Value> {
+/// Also the layouts the revision changes (`region_layout`, from its `region.replace` facts).
+async fn predicted_decision(subject: &Subject) -> laravel::Result<(Value, Vec<studio_review::Change>)> {
     let facts = policy_decisions::facts_or_unavailable(change_facts::for_subject(subject).await)?;
     let evaluation = policy_decisions::evaluate(
         &subject.environment,
@@ -311,13 +316,36 @@ async fn predicted_decision(subject: &Subject) -> laravel::Result<Value> {
         };
         policy_decisions::record_denial(&decided, &evaluation).await?;
     }
-    Ok(json!({
-        "outcome": evaluation.outcome().as_str(),
-        "reasons": evaluation.decision.reasons,
-        "alternatives": evaluation.alternatives(),
-        "rules": evaluation.decision.rules,
-        "policy": evaluation.policy.digest,
-    }))
+    let layouts = evaluation
+        .decision
+        .facts
+        .iter()
+        .filter(|fact| fact.fact == "region.replace")
+        .map(|fact| studio_review::Change {
+            kind: "region_layout",
+            subject: fact.subject.clone(),
+            before: Value::Null,
+            after: json!(capitalized(&fact.summary)),
+        })
+        .collect();
+    Ok((
+        json!({
+            "outcome": evaluation.outcome().as_str(),
+            "reasons": evaluation.decision.reasons,
+            "alternatives": evaluation.alternatives(),
+            "rules": evaluation.decision.rules,
+            "policy": evaluation.policy.digest,
+        }),
+        layouts,
+    ))
+}
+
+/// `text` with its first letter in upper case.
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
 
 async fn active_review(
