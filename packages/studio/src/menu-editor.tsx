@@ -27,6 +27,7 @@ import {
   moveGroup,
   moveLink,
   profileOf,
+  usualProfile,
   renameGroup,
   renameLink,
   sameArrangement,
@@ -38,6 +39,7 @@ import type { MenuArrangement, MenuDrop, MenuLinkItem } from './menu-arrange.ts'
 import { useMenuInPlace } from './menu-in-place.ts';
 import { Handle, LinkRow, LockedRow, MenuDropLine } from './menu-rows.tsx';
 import type { DropZone } from './menu-rows.tsx';
+import { profileToSave } from './menu-save.ts';
 import { useStudioSession } from './session.tsx';
 import { drawerStore, useDrawerState } from './store.ts';
 import type { AuthoringView, MenuOutline } from './types.ts';
@@ -269,7 +271,18 @@ export function MenuEditor({ menu, view, busy, onSave }: MenuEditorProps): React
   const save = async () => {
     const result = await onSave({
       opsVersion: 1,
-      ops: [{ op: 'arrangeMenu', menu: menu.name, profile: profileOf(parts, arrangement) }],
+      ops: [
+        {
+          op: 'arrangeMenu',
+          menu: menu.name,
+          profile: profileToSave(
+            view,
+            menu.name,
+            profileOf(parts, arrangement),
+            usualProfile(parts),
+          ),
+        },
+      ],
     });
     if (result !== false) setMessage(`Saved. ${menu.label} has this order in the draft.`);
   };

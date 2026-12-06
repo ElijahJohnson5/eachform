@@ -16,6 +16,7 @@ import {
   showLink,
   ungroup,
   usualArrangement,
+  usualProfile,
 } from './menu-arrange.ts';
 import type { MenuArrangement } from './menu-arrange.ts';
 import type { MenuOutline } from './types.ts';
@@ -137,5 +138,13 @@ describe('the menu editor’s model', () => {
     const long = renameLink(usual, 'entry:team', 'A name far too long for any menu bar', 'Team');
     expect(arrangementProblems(long)[0]).toMatch(/too long for the menu/);
     expect(arrangementProblems(usual)).toEqual([]);
+  });
+
+  it('says the usual order as the shortest arrangement that still names a link', () => {
+    const named = usualProfile(parts);
+    expect(named).toEqual({ items: [{ entry: 'customers' }] });
+    expect(arrangementOf(parts, named)).toEqual(usual);
+    expect(profileOf(parts, arrangementOf(parts, named))).toBeNull();
+    expect(usualProfile(menuParts({ ...MENU, entries: MENU.entries.slice(0, 1) }, []))).toBeNull();
   });
 });

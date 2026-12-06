@@ -148,6 +148,15 @@ function fullProfile(arrangement: MenuArrangement): MenuProfile {
   return hidden === null ? { items } : { items, hidden };
 }
 
+/**
+ * The shortest profile that still names a link and lays the menu out as usual: its first
+ * customizable link, first (`null` when it has none).
+ */
+export function usualProfile(parts: MenuParts): MenuProfile | null {
+  const [first] = fullProfile(usualArrangement(parts)).items;
+  return first === undefined ? null : { items: [first] };
+}
+
 const candidate = (c: MenuChoice): MenuCandidate => ({ key: c.key, label: c.label, href: c.key });
 
 /** What `profile` shows, as comparable keys (everyone sees every link). */
