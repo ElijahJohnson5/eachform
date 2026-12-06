@@ -23,6 +23,7 @@ import type { PointerDrag } from './board-drag.ts';
 import { MoveMenu } from './board-menu.tsx';
 import { BOARD_TEXT } from './board-model.ts';
 import type { BoardCardProps, BoardColumnProps, BoardProps } from './board-props.ts';
+import { NOT_SET } from './summary-format.ts';
 
 export { BOARD_TEXT } from './board-model.ts';
 
@@ -114,7 +115,15 @@ function CardView(props: CardViewProps): ReactNode {
             <div key={index} className="eachform-board__field">
               <dt dir="auto">{field.label}</dt>
               <dd dir="auto" {...(field.kind === undefined ? {} : { 'data-kind': field.kind })}>
-                {field.href === undefined || field.value === '' ? (
+                {field.value === '' ? (
+                  // No value: the dash key-value rows show for one, and words for screen readers.
+                  <>
+                    <span aria-hidden="true" className="eachform-board__unset">
+                      —
+                    </span>
+                    <span className="eachform-board__sr">{NOT_SET}</span>
+                  </>
+                ) : field.href === undefined ? (
                   field.value
                 ) : (
                   <a href={field.href}>{field.value}</a>
