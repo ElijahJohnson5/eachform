@@ -68,7 +68,7 @@ pub use compat::{
     Issue, IssueCode, check_collection_compatibility, check_storage_compatibility,
     check_tree_storage,
 };
-pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
+pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema, embedded_schema_files};
 pub use error::{ProtocolError, Stage};
 pub use field_kinds::{added_choices, check_order, kind_field_fits};
 pub use installations::{
