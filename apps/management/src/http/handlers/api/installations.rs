@@ -3,7 +3,9 @@ use laravel::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::actions::installation_checks;
 use crate::actions::installations::{self, DesiredInstallation, MAX_BODY_BYTES};
+use crate::actions::unreachable_ui::Context;
 use crate::http::api;
 use crate::models::Ability;
 use crate::support::json;
@@ -31,20 +33,32 @@ pub struct EnvironmentPath {
 }
 
 /// `GET …/installations` (any member): every installation of the environment, desired and
-/// observed state side by side (`installation-state` documents).
+/// observed state side by side (`installation-state` documents), and `warnings`: the UI of each
+/// that the runtime always withholds for a permission (`unreachable_ui`, with its `tenant`).
 pub async fn index(Params(path): Params<EnvironmentPath>, request: Request) -> laravel::Result<Json<Value>> {
     let (member, _) = api::member(&request).await?;
     member.authorize(Ability::View)?;
     let (application, environment) = member.environment(&path.app, &path.environment).await?;
+    let context = Context::of(&environment).await?;
     let mut views = Vec::new();
+    let mut warnings = Vec::new();
     for installation in installations::for_environment(&environment).await? {
-        views.push(installations::view(&installation).await?);
+        let view = installations::view(&installation).await?;
+        if let Some(context) = &context {
+            for finding in installation_checks::of_installation(context, &installation).await? {
+                let mut warning = json!(finding);
+                warning["tenant"] = view["tenant"].clone();
+                warnings.push(warning);
+            }
+        }
+        views.push(view);
     }
     Ok(Json(json!({
         "app": application.slug,
         "environment": environment.name,
         "generation": environment.last_generation,
         "installations": views,
+        "warnings": warnings,
     })))
 }
 

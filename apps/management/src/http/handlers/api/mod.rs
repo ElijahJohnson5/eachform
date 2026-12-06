@@ -13,6 +13,7 @@ pub mod drafts;
 pub mod environments;
 pub mod guard_rollouts;
 pub mod guard_suites;
+pub mod installation_checks;
 pub mod installation_disables;
 pub mod installation_enables;
 pub mod installation_rollbacks;

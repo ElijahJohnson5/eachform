@@ -7,14 +7,14 @@ use crate::actions::publish_policies::MAX_BODY_BYTES as MAX_POLICY_BYTES;
 use crate::actions::studio_candidates::MAX_BODY_BYTES as MAX_CANDIDATE_BYTES;
 use crate::actions::studio_conversations as conversations;
 use crate::actions::studio_turns as turns;
-use crate::actions::{app_directory, tenant_mappings};
+use crate::actions::{app_directory, installation_checks as checks, tenant_mappings};
 use crate::actions::{studio_features, studio_offers, studio_switches};
 use crate::http::handlers::api::{
     apps, build_approvals, build_evidence, build_worker, builds, catalogs, contract_activations, contracts, drafts,
-    environments, guard_rollouts, guard_suites, installation_disables, installation_enables, installation_rollbacks,
-    installations, me, publication_decisions, publication_requests, publish_policies, publish_policy_simulations,
-    review_approvals, review_refusals, reviews, runtime, studio, studio_candidates, studio_conversations,
-    studio_publishing, studio_turn_cancellations, studio_turns, tenants,
+    environments, guard_rollouts, guard_suites, installation_checks, installation_disables, installation_enables,
+    installation_rollbacks, installations, me, publication_decisions, publication_requests, publish_policies,
+    publish_policy_simulations, review_approvals, review_refusals, reviews, runtime, studio, studio_candidates,
+    studio_conversations, studio_publishing, studio_turn_cancellations, studio_turns, tenants,
 };
 use crate::http::handlers::studio_drafts;
 use crate::support::blobs::MAX_BLOB_BYTES;
@@ -94,6 +94,12 @@ pub fn routes(route: &mut Router) {
                 .put("/environments/{environment}/tenants/{tenant}", tenants::update)
                 .middleware(LimitBody::bytes(tenant_mappings::MAX_BODY_BYTES));
             route.get("/environments/{environment}/installations", installations::index);
+            route
+                .post(
+                    "/environments/{environment}/installation-checks",
+                    installation_checks::store,
+                )
+                .middleware(LimitBody::bytes(checks::MAX_BODY_BYTES));
             route.post("/environments/{environment}/contracts", contracts::store);
             route.post(
                 "/environments/{environment}/contracts/{digest}/activate",
