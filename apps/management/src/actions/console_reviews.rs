@@ -339,6 +339,8 @@ pub struct ReviewDetail {
     pub policy: Option<PolicyReading>,
     /// The region layouts it adds, changes or removes (`region.replace` facts, ADR-0031).
     pub regions: Vec<Value>,
+    /// The menus it arranges (`navigation.arrange` and `navigation.hide` facts, ADR-0041).
+    pub menus: Vec<Value>,
     /// For a restore: the earlier revision's own history with this tenant.
     pub restore: Option<RestoreView>,
     /// The host's descriptions of the permissions and capabilities the revision uses.
@@ -407,6 +409,7 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
     };
     let policy = console_decisions::policy_reading(&request, &environment.name).await?;
     let regions = console_decisions::region_facts(&request).await?;
+    let menus = console_decisions::menu_facts(&request).await?;
     let restore = if request.kind == PublicationKind::Rollback {
         Some(RestoreView {
             version: artifact.version.clone(),
@@ -456,6 +459,7 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
         decided_by,
         policy,
         regions,
+        menus,
         restore,
         vocabulary: console_vocabulary::of(&environment).await?,
     })

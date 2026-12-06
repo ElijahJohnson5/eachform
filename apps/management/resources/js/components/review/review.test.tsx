@@ -79,6 +79,7 @@ function detail(overrides: Partial<ReviewDetail> = {}): ReviewDetail {
     binding: {},
     policy: null,
     regions: [],
+    menus: [],
     restore: null,
     vocabulary: { permissions: {}, capabilities: {} },
     ...overrides,

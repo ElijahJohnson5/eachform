@@ -83,6 +83,8 @@ export interface ReviewDetail {
   policy: PolicyReading | null;
   /** The region layouts it adds, changes or removes (`region.replace` facts, ADR-0031). */
   regions: unknown[];
+  /** The menus it arranges (`navigation.arrange` and `navigation.hide` facts, ADR-0041). */
+  menus: unknown[];
   /** For a restore: the earlier revision it brings back and when it was approved and running. */
   restore: { version: string; approvedAt: string | null; installedAt: string | null } | null;
   /** The host's descriptions of the permissions and capabilities it uses. */

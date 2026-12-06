@@ -17,10 +17,13 @@ const SIGNS = {
 export function ChangeList({
   summary,
   rearranges = false,
+  arrangesMenu = false,
 }: {
   summary: ChangeSummary;
   /** The request also changes a page's layout (shown in its own section). */
   rearranges?: boolean;
+  /** The request also arranges the app's menu (shown in its own section). */
+  arrangesMenu?: boolean;
 }) {
   const changes = describeChanges(summary);
   if (changes.length === 0) {
@@ -28,8 +31,14 @@ export function ChangeList({
       <p className="text-sm text-graphite">
         {summary.firstPublish
           ? 'Turns the feature on for this tenant, with nothing on its pages yet.'
-          : rearranges
-            ? 'The pages, records and permissions are the same as the installed revision; only a page’s layout changes (below).'
+          : rearranges || arrangesMenu
+            ? `The pages, records and permissions are the same as the installed revision; only ${
+                rearranges && arrangesMenu
+                  ? 'a page’s layout and the app’s menu change'
+                  : rearranges
+                    ? 'a page’s layout changes'
+                    : 'the app’s menu changes'
+              } (below).`
             : 'Nothing people see changes: the pages, records and permissions are the same as the installed revision.'}
       </p>
     );
