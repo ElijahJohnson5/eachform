@@ -496,8 +496,12 @@
   "slots": {
     "job.details.main": {
       "context": "slot.job.details.main.context",
-      "description": "EXPERIMENTAL. Main column of the job details page: a replacement arranges the job blocks and its own panel. The context is a hint; the job is re-resolved.",
+      "description": "Main column of the job details page: the job summary, photos and inspection checklist. A layout may reorder or hide these cards and show the feature’s own records about the job beside them. The context is a hint; the job is re-resolved.",
       "permissions": ["jobs.read"],
+      "region": {
+        "blocks": ["jobSummary", "jobPhotos", "jobChecklist"],
+        "modes": ["replace"]
+      },
       "version": "1.0.0"
     },
     "job.details.sidebar": {

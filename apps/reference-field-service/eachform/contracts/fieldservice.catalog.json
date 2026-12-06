@@ -59,6 +59,7 @@
       "authorable": false,
       "description": "The inspection card: checklist and supervisor approval, with their forms.",
       "kind": "component",
+      "label": "Checklist",
       "name": "jobChecklist",
       "permissions": [],
       "relationships": [],
@@ -71,6 +72,7 @@
       "authorable": false,
       "description": "The job photos card, with photo verification for supervisors and admins.",
       "kind": "component",
+      "label": "Photos",
       "name": "jobPhotos",
       "permissions": [],
       "relationships": [],
@@ -83,6 +85,7 @@
       "authorable": false,
       "description": "The job details card: schedule, type, value, status and completion.",
       "kind": "component",
+      "label": "Summary",
       "name": "jobSummary",
       "permissions": [],
       "relationships": [],
@@ -227,15 +230,34 @@
       "version": "1.0.0"
     },
     "slot:job.details.main": {
-      "authorable": false,
-      "description": "EXPERIMENTAL. Main column of the job details page: a replacement arranges the job blocks and its own panel. The context is a hint; the job is re-resolved.",
+      "authorable": true,
+      "description": "Main column of the job details page: the job summary, photos and inspection checklist. A layout may reorder or hide these cards and show the feature’s own records about the job beside them. The context is a hint; the job is re-resolved.",
       "kind": "slot",
+      "label": "The job page",
       "name": "job.details.main",
       "permissions": ["jobs.read"],
       "relationships": [
         {
           "target": "resource:jobs.get",
           "type": "reads"
+        },
+        {
+          "target": "component:jobSummary",
+          "type": "places"
+        },
+        {
+          "target": "component:jobPhotos",
+          "type": "places"
+        },
+        {
+          "target": "component:jobChecklist",
+          "type": "places"
+        },
+        {
+          "entity": "job",
+          "field": "/jobId",
+          "target": "resource:jobs.get",
+          "type": "names"
         }
       ],
       "schemas": {
@@ -266,7 +288,7 @@
     }
   },
   "catalogVersion": 2,
-  "contract": "sha256:bda8dd94a26f0ba094bd0392a880357e025c74a0b374f5ea1b704e4ff3f2789c",
+  "contract": "sha256:d5b176ec0b84027174470a7d3b022edf5e3457dafc924e61bf8eb192752d5067",
   "diagnostics": [],
   "environment": "development",
   "renderer": {
@@ -290,7 +312,9 @@
       "button",
       "link",
       "summary",
-      "board"
+      "board",
+      "hostBlock",
+      "columns"
     ],
     "pageNodes": [
       "stack",
@@ -780,6 +804,18 @@
           }
         },
         "recordContext": "recordId"
+      },
+      "job.details.main": {
+        "accessClasses": {
+          "job-anchored": {
+            "anchor": {
+              "context": "jobId",
+              "entity": "job"
+            },
+            "description": "Records about this job: visible to whoever can see the job.",
+            "operations": ["list", "read"]
+          }
+        }
       }
     },
     "viewKinds": ["action", "board", "create", "detail", "edit", "list", "summary"]

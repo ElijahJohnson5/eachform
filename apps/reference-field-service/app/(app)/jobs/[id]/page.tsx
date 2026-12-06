@@ -1,6 +1,5 @@
-import { EachformSlot } from '@eachform/react';
-import { EachformRegion } from '@eachform/react/regions-experimental';
-import { experimentalResolveRegion, regionBlocks } from '@eachform/server/regions-experimental';
+import { EachformRegion, EachformSlot } from '@eachform/react';
+import { regionBlocks } from '@eachform/server';
 import { StudioLauncher } from '@eachform/studio';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -30,12 +29,18 @@ export default async function JobPage({ params }: JobPageProps) {
   if (details === null) notFound();
   const { job, technician } = details;
   const regionContext = { jobId: job.id };
-  // The region's replacement for this organization, if any (one runtime call); our default
-  // otherwise, also when the runtime is down.
-  const region = await experimentalResolveRegion(eachform, trustedContextFor(actor), {
+  // The organization's layout of the main column, if its admin made one: none (no runtime call
+  // at all when the signed installation index says so), or the layout within a short wait;
+  // our default otherwise, also when the runtime is slow or down.
+  const region = await eachform.resolveRegion(trustedContextFor(actor), {
     region: JOB_MAIN_REGION,
     context: regionContext,
   });
+  const cards = {
+    jobSummary: <JobSummaryBlock jobId={job.id} />,
+    jobPhotos: <JobPhotosBlock jobId={job.id} />,
+    jobChecklist: <JobChecklistBlock jobId={job.id} />,
+  };
 
   return (
     <>
@@ -58,7 +63,14 @@ export default async function JobPage({ params }: JobPageProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-3">
-          {/* Renders only where the Studio drawer is mounted (admins). */}
+          {/* Render only where the Studio drawer is mounted (admins). */}
+          <StudioLauncher
+            rearrange={JOB_MAIN_REGION}
+            context={regionContext}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Rearrange this page
+          </StudioLauncher>
           <StudioLauncher
             surface="job.details.sidebar"
             context={{ jobId: job.id }}
@@ -69,25 +81,16 @@ export default async function JobPage({ params }: JobPageProps) {
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-3">
-        {/* EXPERIMENT (E6-x): a replaceable region. Our three cards are its default; an
-            organization's replacement may rearrange them beside its own panel. */}
-        <div className="space-y-6 lg:col-span-2">
+        {/* A replaceable region: our three cards, or the organization's layout of them. */}
+        <div className="lg:col-span-2">
           <EachformRegion
             name={JOB_MAIN_REGION}
             context={regionContext}
             resolution={region}
-            blocks={regionBlocks(region, {
-              jobSummary: <JobSummaryBlock jobId={job.id} />,
-              jobPhotos: <JobPhotosBlock jobId={job.id} />,
-              jobChecklist: <JobChecklistBlock jobId={job.id} />,
-            })}
-            components={fieldOpsComponents}
-            regionComponents={fieldOpsRegionComponents}
-          >
-            <JobSummaryBlock jobId={job.id} />
-            <JobPhotosBlock jobId={job.id} />
-            <JobChecklistBlock jobId={job.id} />
-          </EachformRegion>
+            // Admins may preview a draft layout in place from Studio, which can show any card.
+            blocks={actor.role === 'admin' ? cards : regionBlocks(region, cards)}
+            components={fieldOpsRegionComponents}
+          />
         </div>
 
         <aside className="space-y-6" aria-label="Job information">
