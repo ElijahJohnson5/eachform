@@ -245,8 +245,11 @@ description = "Dependency advisories, licenses, bans and sources"
 run = "cargo deny --locked check"
 
 [tasks."rust:test-protocol-features"]
-description = "Protocol tests with serde_json's arbitrary_precision/preserve_order (enabled by Laravel Rust in full-workspace builds)"
-run = "cargo nextest run -p eachform-protocol --locked --features serde_json/arbitrary_precision,serde_json/preserve_order"
+description = "Protocol and Rust host SDK tests with serde_json's arbitrary_precision/preserve_order (enabled by Laravel Rust in full-workspace builds)"
+run = [
+  "cargo nextest run -p eachform-protocol --locked --features serde_json/arbitrary_precision,serde_json/preserve_order",
+  "cargo nextest run -p eachform-server --locked --features serde_json/arbitrary_precision,serde_json/preserve_order",
+]
 
 [tasks.rust]
 description = "All Rust checks"
