@@ -44,6 +44,7 @@ mod resource;
 mod runtime;
 mod schema;
 mod server;
+pub mod storage;
 
 pub use builder::EachformServerBuilder;
 pub use catalog::{CATALOG_VERSION, ExportedCatalog};
