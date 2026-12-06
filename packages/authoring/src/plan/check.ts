@@ -69,7 +69,7 @@
  * Regions (ADR-0031), `check-regions.ts`: `plan.region.unavailable`, `plan.region.mode`,
  * `plan.region.block_unknown`, `plan.region.block_twice`, `plan.region.view_unknown`,
  * `plan.region.view_twice`, `plan.region.view_unused` (warning), `plan.region.view_kind`,
- * `plan.region.empty`, `plan.region.with_guards`.
+ * `plan.region.empty`.
  *
  * Guards (ADR-0022, ADR-0026: with or without pages), `check-guards.ts`: `plan.empty`,
  * `plan.guard.unavailable`, `plan.guard.not_a_guard`, `plan.guard.rule_id`,

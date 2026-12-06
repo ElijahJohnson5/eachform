@@ -6,7 +6,7 @@
 //!
 //! | Member    | Template value                                | Built manifest value                         |
 //! | --------- | --------------------------------------------- | -------------------------------------------- |
-//! | `ui`      | slot → `ui/<name>.json`                       | slot → `{ path: "ui/<name>.json", digest }`  |
+//! | `ui`      | slot → `ui/<name>.json` or `regions/<name>.json` | slot → `{ path, digest }`                 |
 //! | `logic`   | hook → `hooks/<name>.ts` (directly in hooks/) | hook → `{ path: "hooks/<name>.wasm", digest }` |
 //! | `storage` | `"storage.json"` (optional)                   | `{ path: "storage.json", digest }`           |
 //! | `tests`   | `"tests/acceptance.json"` (optional)          | `{ path: "tests/acceptance.json", digest }`  |
@@ -15,6 +15,10 @@
 //! `pages` (ADR-0026) are the declared pages of a plan with pages and guards, exactly as the plan's
 //! page lowering wrote them: already pinned by digest, passed through like a declarative bundle's
 //! (ADR-0017), and checked by the runtime's verification against the page files the bundle ships.
+//!
+//! A `ui` tree in `regions/` is a region layout (ADR-0031), as a plan with a layout and guards
+//! lowers it; whether its slot is a replaceable region is the runtime verification's to check,
+//! like everything else about the tree.
 //!
 //! `tests` is filled in whenever the bundle has `tests/acceptance.json`, whether or not the
 //! template names it. Everything else is checked by the protocol's `feature-manifest` schema and
@@ -29,7 +33,8 @@ use serde_json::{Map, Value, json};
 
 use crate::diag::Diagnostic;
 use crate::source::{
-    ACCEPTANCE_FILE, FEATURE_FILE, HOOKS_DIR, PAGES_DIR, STORAGE_FILE, SourceBundle, UI_DIR,
+    ACCEPTANCE_FILE, FEATURE_FILE, HOOKS_DIR, PAGES_DIR, REGIONS_DIR, STORAGE_FILE, SourceBundle,
+    UI_DIR,
 };
 
 /// A digest that pins nothing, for checking a manifest before its files exist.
@@ -97,12 +102,13 @@ impl Template {
 
         let ui = string_map(base.remove("ui"), "ui", &mut problem);
         for (slot, path) in &ui {
-            let in_ui_dir = path
-                .strip_prefix(&format!("{UI_DIR}/"))
-                .is_some_and(|name| !name.contains('/') && name.ends_with(".json"));
+            let in_ui_dir = [UI_DIR, REGIONS_DIR].iter().any(|dir| {
+                path.strip_prefix(&format!("{dir}/"))
+                    .is_some_and(|name| !name.contains('/') && name.ends_with(".json"))
+            });
             if !in_ui_dir {
                 problem(format!(
-                    "ui `{slot}`: the tree must be a ui/<name>.json file"
+                    "ui `{slot}`: the tree must be a ui/<name>.json or regions/<name>.json file"
                 ));
             } else if source.file(path).is_none() {
                 problem(format!("ui `{slot}`: `{path}` is not in the bundle"));
@@ -415,6 +421,46 @@ mod tests {
         value["pages"]["outstanding"]["ui"]["path"] = json!("ui/panel.json");
         let elsewhere = Template::parse(&source(&value, &files)).unwrap_err();
         assert!(elsewhere[0].message.contains("pages/<name>.json"));
+    }
+
+    #[test]
+    fn region_layouts_are_pinned_beside_the_guard() {
+        let mut value = template();
+        value["requires"]["slots"] = json!({ "job.details.main": "^1.0.0" });
+        value["requires"]["components"] = json!({ "jobPhotos": "^1.0.0" });
+        value["ui"] = json!({ "job.details.main": "regions/job-details-main.json" });
+        let files = [
+            "regions/job-details-main.json",
+            "hooks/guard.ts",
+            "storage.json",
+        ];
+        let parsed = Template::parse(&source(&value, &files)).unwrap();
+        assert_eq!(
+            parsed.json_files(),
+            ["regions/job-details-main.json", "storage.json"]
+        );
+        let digests = FileDigests::from([(
+            "regions/job-details-main.json".to_owned(),
+            "sha256:1111111111111111111111111111111111111111111111111111111111111111".to_owned(),
+        )]);
+        let manifest = parsed.manifest(&digests);
+        assert_eq!(
+            manifest["ui"]["job.details.main"],
+            json!({ "path": "regions/job-details-main.json", "digest": digests["regions/job-details-main.json"] })
+        );
+        assert_eq!(
+            manifest["logic"]["job.beforeComplete"]["path"],
+            "hooks/guard.wasm"
+        );
+        validate_value(Document::FeatureManifest, &manifest).unwrap();
+
+        value["ui"] = json!({ "job.details.main": "regions/nested/job.json" });
+        let nested = Template::parse(&source(
+            &value,
+            &["regions/nested/job.json", "hooks/guard.ts", "storage.json"],
+        ))
+        .unwrap_err();
+        assert!(nested[0].message.contains("regions/<name>.json"));
     }
 
     #[test]

@@ -440,7 +440,7 @@ run = "pnpm -C tests/e2e exec vitest run --config vitest.managed.config.ts"
 # eachform_control_e2e_studio_live_preview, eachform_control_e2e_studio_summary,
 # eachform_control_e2e_studio_field_kinds, eachform_control_e2e_studio_conditions,
 # eachform_control_e2e_studio_board, eachform_control_e2e_studio_page_home,
-# eachform_control_e2e_studio_regions,
+# eachform_control_e2e_studio_regions, eachform_control_e2e_studio_region_guards,
 # eachform_control_e2e_m5 and eachform_control_e2e_m5_model,
 # all recreated). E2E_APP_DATABASE names another app database the fieldservice_test role owns (create it with
 # `mise run e2e:app-db`), so

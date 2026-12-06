@@ -192,7 +192,7 @@ async fn a_missing_or_mismatched_lineage_or_other_pins_refuse_and_change_nothing
     let pins = start(&app, &s, OTHER_CATALOG).await;
     pins.assert_status(409).assert_json(json!({
         "code": "base_pins_changed",
-        "message": "Revision 1.1.0 (your Studio draft 1) of installation-compliance was written for an earlier version of what FieldOps offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask your FieldOps provider for a revision of the current version, or restore one, then start a new conversation.",
+        "message": "Revision 1.1.0 (your Studio draft 1) of Installation compliance was written for an earlier version of what FieldOps offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask your FieldOps provider for a revision of the current version, or restore one, then start a new conversation.",
     }));
 
     let mut saved = saved_draft(&first, 1).await;
@@ -202,14 +202,14 @@ async fn a_missing_or_mismatched_lineage_or_other_pins_refuse_and_change_nothing
     update!(saved { plan: tampered.clone() }).await?;
     start(&app, &s, CATALOG).await.assert_status(409).assert_json(json!({
         "code": "base_mismatch",
-        "message": "Studio cannot refine revision 1.1.0 (your Studio draft 1) of installation-compliance: the saved plan of your Studio draft 1 does not match the installed build (plan digest). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your FieldOps provider to check it.",
+        "message": "Studio cannot refine revision 1.1.0 (your Studio draft 1) of Installation compliance: the saved plan of your Studio draft 1 does not match the installed build (plan digest). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your FieldOps provider to check it.",
     }));
     update!(saved { plan: original.clone() }).await?;
 
     update!(saved { version: 99_i64 }).await?;
     start(&app, &s, CATALOG).await.assert_status(409).assert_json(json!({
         "code": "base_missing",
-        "message": "Studio cannot refine revision 1.1.0 of installation-compliance: the saved plan of your Studio draft 1 is not on record. Nothing was changed and your installed revision keeps running. Restore a revision your provider published, or ask your FieldOps provider to publish this change as a revision, then start a new conversation.",
+        "message": "Studio cannot refine revision 1.1.0 of Installation compliance: the saved plan of your Studio draft 1 is not on record. Nothing was changed and your installed revision keeps running. Restore a revision your provider published, or ask your FieldOps provider to publish this change as a revision, then start a new conversation.",
     }));
     update!(saved { version: 1_i64 }).await?;
 
@@ -270,7 +270,7 @@ async fn a_publish_or_restore_while_a_conversation_is_open_makes_it_stale(app: A
         .assert_status(409)
         .assert_json(json!({
             "code": "stale_base",
-            "message": "Your organization's installed installation-compliance changed after this draft was written from revision 1.1.0 (your Studio draft 1): revision 1.2.0 (your Studio draft 2) was published. Nothing was built; start a new conversation from the installed revision.",
+            "message": "Your organization's installed Installation compliance changed after this draft was written from revision 1.1.0 (your Studio draft 1): revision 1.2.0 (your Studio draft 2) was published. Nothing was built; start a new conversation from the installed revision.",
         }));
     let (built4, _) = declared("1.4.0");
     let token = session(&app, &s.broker, "tenant-a").await;
@@ -293,7 +293,7 @@ async fn a_publish_or_restore_while_a_conversation_is_open_makes_it_stale(app: A
         .assert_status(409)
         .assert_json(json!({
             "code": "stale_base",
-            "message": "Your organization's installed installation-compliance changed after this conversation started from revision 1.1.0 (your Studio draft 1): revision 1.2.0 (your Studio draft 2) was published. Nothing was changed; start a new conversation from the installed revision.",
+            "message": "Your organization's installed Installation compliance changed after this conversation started from revision 1.1.0 (your Studio draft 1): revision 1.2.0 (your Studio draft 2) was published. Nothing was changed; start a new conversation from the installed revision.",
         }));
 
     // A conversation on 1.2.0 builds a draft; restoring 1.1.0 makes its request stale.
@@ -306,7 +306,7 @@ async fn a_publish_or_restore_while_a_conversation_is_open_makes_it_stale(app: A
         .assert_status(409)
         .assert_json(json!({
             "code": "stale_base",
-            "message": "Your organization's installed installation-compliance changed after this draft was written from revision 1.2.0 (your Studio draft 2): revision 1.1.0 (your Studio draft 1) was restored. Start a new conversation from the installed revision.",
+            "message": "Your organization's installed Installation compliance changed after this draft was written from revision 1.2.0 (your Studio draft 2): revision 1.1.0 (your Studio draft 1) was restored. Start a new conversation from the installed revision.",
         }));
     let package = preview(&app, &s, &offer4).await;
     assert_eq!(package["binding"], Value::Null);

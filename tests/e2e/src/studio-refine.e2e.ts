@@ -258,7 +258,7 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     expect(built.body).toEqual({
       code: 'stale_base',
       message:
-        "Your organization's installed equipment-management changed after this draft was written from revision 1.1.0 (your Studio draft 2): revision 1.2.0 (your Studio draft 1) was published. Nothing was built; start a new conversation from the installed revision.",
+        "Your organization's installed Equipment management changed after this draft was written from revision 1.1.0 (your Studio draft 2): revision 1.2.0 (your Studio draft 1) was published. Nothing was built; start a new conversation from the installed revision.",
     });
     refusals['concurrent publish (build)'] = String(prop(built.body, 'message'));
     expect(prop(await shown(open), 'candidates')).toEqual([]);
@@ -309,7 +309,7 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     expect(stale.body).toMatchObject({
       code: 'stale_base',
       message:
-        "Your organization's installed equipment-management changed after this draft was written from revision 1.2.0 (your Studio draft 1): revision 1.1.0 (your Studio draft 2) was restored. Start a new conversation from the installed revision.",
+        "Your organization's installed Equipment management changed after this draft was written from revision 1.2.0 (your Studio draft 1): revision 1.1.0 (your Studio draft 2) was restored. Start a new conversation from the installed revision.",
     });
     refusals['concurrent restore (request)'] = String(prop(stale.body, 'message'));
   });
@@ -402,7 +402,7 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     );
     refusals['mismatched base'] = await startRefused(page);
     expect(refusals['mismatched base']).toBe(
-      'Studio cannot refine revision 1.1.0 (your Studio draft 2) of equipment-management: the saved plan of your Studio draft 2 does not match the installed build (plan digest). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your FieldOps provider to check it.',
+      'Studio cannot refine revision 1.1.0 (your Studio draft 2) of Equipment management: the saved plan of your Studio draft 2 does not match the installed build (plan digest). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your FieldOps provider to check it.',
     );
     await controlSql(`UPDATE studio_conversation_drafts SET plan = $3::jsonb WHERE ${where}`, [
       first.conversation,
@@ -416,7 +416,7 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     ]);
     refusals['missing base'] = await startRefused(page);
     expect(refusals['missing base']).toBe(
-      'Studio cannot refine revision 1.1.0 of equipment-management: the saved plan of your Studio draft 2 is not on record. Nothing was changed and your installed revision keeps running. Restore a revision your provider published, or ask your FieldOps provider to publish this change as a revision, then start a new conversation.',
+      'Studio cannot refine revision 1.1.0 of Equipment management: the saved plan of your Studio draft 2 is not on record. Nothing was changed and your installed revision keeps running. Restore a revision your provider published, or ask your FieldOps provider to publish this change as a revision, then start a new conversation.',
     );
     await controlSql(
       `UPDATE studio_conversation_drafts SET version = $2 WHERE conversation_id = $1 AND version = 1000`,
@@ -449,7 +449,7 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     expect(prop(pins.body, 'code')).toBe('base_pins_changed');
     refusals['pins changed'] = String(prop(pins.body, 'message'));
     expect(refusals['pins changed']).toBe(
-      'Revision 1.1.0 (your Studio draft 2) of equipment-management was written for an earlier version of what FieldOps offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask your FieldOps provider for a revision of the current version, or restore one, then start a new conversation.',
+      'Revision 1.1.0 (your Studio draft 2) of Equipment management was written for an earlier version of what FieldOps offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask your FieldOps provider for a revision of the current version, or restore one, then start a new conversation.',
     );
 
     // Nothing live moved, and the repaired lineage works again.

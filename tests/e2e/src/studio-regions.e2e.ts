@@ -319,6 +319,14 @@ describe('E6-p: a tenant admin rearranges the job page from Studio', () => {
       .filter({ hasText: /^This version can’t be published: .*already rearranges the job page/ })
       .waitFor(LONG);
     expect(await dialog.getByRole('button', { name: 'Publish', exact: true }).count()).toBe(0);
+    // It names the customization that holds the page as Home does, never by its id.
+    const refusal =
+      (await dialog
+        .getByRole('alert')
+        .filter({ hasText: /already rearranges the job page/ })
+        .textContent()) ?? '';
+    expect(refusal).toContain('“Equipment management”, from your provider, already rearranges');
+    expect(refusal).not.toContain('equipment-management');
     await shot(admin, 'after/studio-second-layout-refused');
     await admin.keyboard.press('Escape');
     // Nothing was requested: the organization still runs the one layout.
