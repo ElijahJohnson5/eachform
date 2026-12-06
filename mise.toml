@@ -499,6 +499,30 @@ case "$name" in *[!a-z0-9_]*) echo "E2E_APP_DATABASE may use only a-z, 0-9 and _
 docker compose -f infra/compose.yml exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '"'"'$1'"'"'" | grep -q 1 || psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE $1 OWNER fieldservice_test"' sh "$name"
 """
 
+[tasks."m5:up"]
+description = "M5′: build and start the frozen breadth-run stack (pass --scripted without a model key, --resume to keep state); see docs/m5/runbook.md (needs infra:up, e2e:browsers)"
+run = "scripts/m5.sh up"
+
+[tasks."m5:seal"]
+description = "M5′: seal the held-out request (only a salted hash enters the repo)"
+run = "scripts/m5.sh seal"
+
+[tasks."m5:open"]
+description = "M5′: verify the held-out request against its seal, record the opening, print it"
+run = "scripts/m5.sh open"
+
+[tasks."m5:reshape"]
+description = "M5′: install or disable the job-page reshape for Acme (pass install or disable)"
+run = "scripts/m5.sh reshape"
+
+[tasks."m5:report"]
+description = "M5′: write docs/m5/run-<date>.md from recorded data (pass --held-out pass|fail --limiting \"<primitive>\")"
+run = "scripts/m5.sh report"
+
+[tasks."m5:reset"]
+description = "M5′: drop the breadth run's databases and state"
+run = "scripts/m5.sh reset"
+
 [tasks."infra:up"]
 description = "Start Postgres and the S3-compatible object store"
 run = [
