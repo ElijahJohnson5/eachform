@@ -1,20 +1,21 @@
 import { EachformSlot } from '@eachform/react';
+import { EachformRegion } from '@eachform/react/regions-experimental';
+import { experimentalResolveRegion, regionBlocks } from '@eachform/server/regions-experimental';
 import { StudioLauncher } from '@eachform/studio';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import type { ReactNode } from 'react';
 
 import { requireActor } from '../../../../src/server/auth/current-actor.ts';
-import { getDb } from '../../../../src/server/db/client.ts';
-import { canApproveJobs } from '../../../../src/server/jobs/permissions.ts';
-import { getJobForActor, type EvidenceRecordView } from '../../../../src/server/jobs/queries.ts';
+import { JOB_MAIN_REGION } from '../../../../src/server/eachform-regions.ts';
+import { eachform, trustedContextFor } from '../../../../src/server/eachform.ts';
 import { fieldOpsComponents } from '../../../../src/ui/eachform-components.tsx';
-import { formatCents, formatDay, formatTimestamp, kindLabel } from '../../../../src/ui/format.ts';
+import { fieldOpsRegionComponents } from '../../../../src/ui/eachform-region.tsx';
+import { formatCents, kindLabel } from '../../../../src/ui/format.ts';
 import { StatusBadge } from '../../../../src/ui/status-badge.tsx';
+import { JobChecklistBlock, JobPhotosBlock, JobSummaryBlock, jobFor } from './blocks.tsx';
 import { CompleteJobForm } from './complete-job-form.tsx';
-import { EvidenceForm } from './evidence-form.tsx';
-import { VerifyPhotoForm } from './verify-photo-form.tsx';
+import { Card } from './job-cards.tsx';
 
 interface JobPageProps {
   readonly params: Promise<{ id: string }>;
@@ -25,10 +26,16 @@ export const metadata: Metadata = { title: 'Job' };
 export default async function JobPage({ params }: JobPageProps) {
   const { id } = await params;
   const actor = await requireActor();
-  const details = await getJobForActor(getDb(), actor, id);
+  const details = await jobFor(id);
   if (details === null) notFound();
-  const { job, technician, photos, completedByName, checklist, approval } = details;
-  const open = job.status !== 'completed';
+  const { job, technician } = details;
+  const regionContext = { jobId: job.id };
+  // The region's replacement for this organization, if any (one runtime call); our default
+  // otherwise, also when the runtime is down.
+  const region = await experimentalResolveRegion(eachform, trustedContextFor(actor), {
+    region: JOB_MAIN_REGION,
+    context: regionContext,
+  });
 
   return (
     <>
@@ -62,72 +69,25 @@ export default async function JobPage({ params }: JobPageProps) {
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-3">
+        {/* EXPERIMENT (E6-x): a replaceable region. Our three cards are its default; an
+            organization's replacement may rearrange them beside its own panel. */}
         <div className="space-y-6 lg:col-span-2">
-          <Card title="Details">
-            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-              <Field label="Scheduled for">{formatDay(job.scheduledFor)}</Field>
-              <Field label="Type">{kindLabel(job.kind)}</Field>
-              <Field label="Value">{formatCents(job.valueCents)}</Field>
-              <Field label="Status">
-                <StatusBadge status={job.status} />
-              </Field>
-              {job.completedAt !== null && (
-                <Field label="Completed">
-                  {formatTimestamp(job.completedAt)}
-                  {completedByName !== null && ` by ${completedByName}`}
-                </Field>
-              )}
-            </dl>
-          </Card>
-
-          <Card title={`Photos (${photos.length})`}>
-            {photos.length === 0 ? (
-              <p className="text-sm text-slate-600">No photos uploaded.</p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {photos.map((photo) => (
-                  <li
-                    key={photo.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-3"
-                  >
-                    <div>
-                      <p className="text-sm font-medium">{photo.caption || photo.id}</p>
-                      <p className="text-xs text-slate-500">
-                        Uploaded by {photo.uploadedBy.name} · {formatTimestamp(photo.uploadedAt)}
-                      </p>
-                    </div>
-                    {photo.verified ? (
-                      <span className="text-xs font-medium text-emerald-800">
-                        Verified{photo.verifiedBy !== null && ` by ${photo.verifiedBy.name}`}
-                      </span>
-                    ) : (
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs font-medium text-slate-500">Not verified</span>
-                        {open && canApproveJobs(actor.role) && (
-                          <VerifyPhotoForm jobId={job.id} photoId={photo.id} />
-                        )}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          <Card title="Inspection">
-            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-              <Field label="Checklist">
-                <EvidenceStatus record={checklist} done="Complete" missing="Not complete" />
-                {open && checklist === null && <EvidenceForm jobId={job.id} kind="checklist" />}
-              </Field>
-              <Field label="Supervisor approval">
-                <EvidenceStatus record={approval} done="Approved" missing="Not approved" />
-                {open && approval === null && canApproveJobs(actor.role) && (
-                  <EvidenceForm jobId={job.id} kind="approval" />
-                )}
-              </Field>
-            </dl>
-          </Card>
+          <EachformRegion
+            name={JOB_MAIN_REGION}
+            context={regionContext}
+            resolution={region}
+            blocks={regionBlocks(region, {
+              jobSummary: <JobSummaryBlock jobId={job.id} />,
+              jobPhotos: <JobPhotosBlock jobId={job.id} />,
+              jobChecklist: <JobChecklistBlock jobId={job.id} />,
+            })}
+            components={fieldOpsComponents}
+            regionComponents={fieldOpsRegionComponents}
+          >
+            <JobSummaryBlock jobId={job.id} />
+            <JobPhotosBlock jobId={job.id} />
+            <JobChecklistBlock jobId={job.id} />
+          </EachformRegion>
         </div>
 
         <aside className="space-y-6" aria-label="Job information">
@@ -154,37 +114,5 @@ export default async function JobPage({ params }: JobPageProps) {
         </aside>
       </div>
     </>
-  );
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="rounded-lg border border-slate-200 bg-white p-5">
-      <h2 className="mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function EvidenceStatus(props: {
-  record: EvidenceRecordView | null;
-  done: string;
-  missing: string;
-}) {
-  const { record, done, missing } = props;
-  if (record === null) return <span className="text-slate-500">{missing}</span>;
-  return (
-    <span className="text-emerald-800">
-      {done} by {record.by.name} · {formatTimestamp(record.at)}
-    </span>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="mt-0.5 font-medium">{children}</dd>
-    </div>
   );
 }

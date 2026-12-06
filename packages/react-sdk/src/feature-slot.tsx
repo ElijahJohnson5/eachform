@@ -278,7 +278,8 @@ function Panel({ panel, slot, slotContext, config, display, reload }: PanelProps
   );
 }
 
-function PanelTree({
+/** One validated panel's tree with its submit runtime (also used by experimental regions). */
+export function PanelTree({
   panel,
   slot,
   slotContext,

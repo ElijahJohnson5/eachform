@@ -83,6 +83,8 @@ function authorableResources(catalog: () => ExportedCatalog): ReadonlySet<string
 
 /** Reads a server's storage service; assigned in the class's static block (declared first: TDZ). */
 let storageOf: (server: EachformServer<never>) => StorageService | undefined;
+/** Reads a server's whole state, for SDK-internal modules outside the class (experimental regions). */
+let stateOf: (server: EachformServer<never>) => ServerState;
 
 /**
  * The host's server-side Eachform integration: contract registration and export, guard
@@ -100,6 +102,7 @@ export class EachformServer<THost = undefined> {
 
   static {
     storageOf = (server) => server.#state.storageService;
+    stateOf = (server) => server.#state;
   }
 
   /**
@@ -497,6 +500,16 @@ export class EachformServer<THost = undefined> {
 export function featureStorage<THost>(server: EachformServer<THost>): StorageService | undefined {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the accessor ignores THost
   return storageOf(server as unknown as EachformServer<never>);
+}
+
+/**
+ * SDK-internal: a server's state, for the experimental region modules (`regions-experimental.ts`),
+ * which register through the same registries without growing the class. Not exported from any
+ * entry point.
+ */
+export function serverStateOf<THost>(server: EachformServer<THost>): ServerState {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the accessor ignores THost
+  return stateOf(server as unknown as EachformServer<never>);
 }
 
 /**

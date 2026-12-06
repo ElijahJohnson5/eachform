@@ -37,6 +37,7 @@ E2E_VERBOSE=1 mise run e2e         # also print runtime and app logs
 | `equipment.e2e.ts`      | M2 slice 4: a plan-built feature's own records on pages (access class, restart, 404s)               |
 | `issues.e2e.ts`         | M2 slice 4: a second record feature on the frozen integration (coexistence, cross-feature)          |
 | `issues-resolve.e2e.ts` | M3 slice 2: resolve an issue on a completed job with an internal note, in the browser               |
+| `regions.e2e.ts`        | E6-x experiment: a tenant's replacement of the job page's main column (own runtime and app server)  |
 
 `checklist.e2e.ts` is the Phase 2 exit gate (`docs/phase2/integration-report.md`): in Chromium,
 a technician fills the inspection checklist by keyboard and submits it (answers stored, reload

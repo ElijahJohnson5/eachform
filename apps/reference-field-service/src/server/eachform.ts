@@ -16,6 +16,7 @@ import { recordActionAudit } from './audit/action-audit.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
+import { registerJobRegion } from './eachform-regions.ts';
 import { canAccessJobEvidence, canRecordEvidence, recordInspection } from './jobs/evidence.ts';
 import { addInternalNote, canAddInternalNote } from './jobs/notes.ts';
 import { canApproveJobs, canOpenFeaturePages } from './jobs/permissions.ts';
@@ -491,3 +492,8 @@ eachform.pageSurface('custom.page', {
     roles: ['supervisor', 'admin'],
   },
 });
+
+// EXPERIMENT (E6-x): the job page's main column as a replaceable region of three host blocks
+// (src/server/eachform-regions.ts). Exported in the contract as one more slot and three
+// components; nothing else about the integration changes.
+registerJobRegion(eachform);

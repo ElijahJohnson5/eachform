@@ -413,7 +413,8 @@ export function lookUpSlot(
  */
 export async function resolveSlot(
   deps: SlotHandlerDependencies,
-  request: Request,
+  // Only its abort signal is read: a browser `Request`, or a server-side caller's own signal.
+  request: { readonly signal: AbortSignal },
   slot: RegisteredSlot,
   trusted: TrustedContext,
   slotContext: Readonly<Record<string, unknown>>,
