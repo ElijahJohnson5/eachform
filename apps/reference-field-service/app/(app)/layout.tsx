@@ -11,6 +11,7 @@ import { getTenant } from '../../src/server/jobs/queries.ts';
 import { studioOptionsFor } from '../../src/server/studio-options.ts';
 import { fieldOpsComponents } from '../../src/ui/eachform-components.tsx';
 import { roleLabel } from '../../src/ui/format.ts';
+import { MainNav } from '../../src/ui/main-nav.tsx';
 import { logoutAction, switchOrganizationAction } from './actions.ts';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
@@ -24,38 +25,20 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+          <div className="flex items-center gap-5">
             <Link href="/jobs" className="text-lg font-semibold text-blue-800">
               FieldOps
             </Link>
-            <nav aria-label="Main">
-              <Link
-                href="/jobs"
-                className="text-sm font-medium text-slate-700 hover:text-slate-900"
-              >
-                Jobs
-              </Link>
-              {featurePages.map((page) => (
-                <Link
-                  key={`${page.surface} ${page.slug}`}
-                  href={`/custom/${page.slug}`}
-                  className="ml-4 text-sm font-medium text-slate-700 hover:text-slate-900"
-                >
-                  {page.label}
-                </Link>
-              ))}
-              {actor.role === 'admin' ? (
-                <Link
-                  href="/settings/customize"
-                  className="ml-4 text-sm font-medium text-slate-700 hover:text-slate-900"
-                >
-                  Customize
-                </Link>
-              ) : null}
-            </nav>
+            <MainNav
+              features={featurePages.map((page) => ({
+                href: `/custom/${page.slug}`,
+                label: page.label,
+              }))}
+              admin={actor.role === 'admin'}
+            />
           </div>
-          <div className="flex items-center gap-4 text-sm">
+          <div className="flex min-w-0 items-center gap-4 text-sm">
             {organizations.length > 1 ? (
               // Keyed so the select shows the active organization again after a switch.
               <form
@@ -86,7 +69,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 </button>
               </form>
             ) : null}
-            <span className="text-slate-600">
+            <span className="min-w-0 text-slate-600">
               <span className="font-medium text-slate-900">{tenant?.name}</span>
               {' · '}
               {actor.name} ({roleLabel(actor.role)})

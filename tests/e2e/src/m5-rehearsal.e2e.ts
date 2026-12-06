@@ -149,7 +149,21 @@ describe('M5′ rehearsal', () => {
 
   it('members use the features in the app', async () => {
     const { page } = await signIn(browser, USERS.acmeSupervisor.email, m5.file.appUrl);
-    const nav = page.getByRole('navigation').first();
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    const more = nav.getByRole('button', { name: 'More' });
+    // Seven feature pages: the first three beside Jobs, the rest under More (one row).
+    expect(await nav.getByRole('link').count()).toBe(4);
+    const header = await page.locator('header > div').boundingBox();
+    expect(header?.height ?? 0).toBeLessThan(80);
+    await shoot(page, 'member-nav');
+    /** The page's link, opening More when it is under it. */
+    const linkTo = async (label: string) => {
+      const link = nav.getByRole('link', { name: label, exact: true });
+      if ((await link.count()) === 0 && (await more.getAttribute('aria-expanded')) !== 'true') {
+        await more.click();
+      }
+      return link;
+    };
     for (const label of [
       'Equipment',
       'Issue queue',
@@ -158,15 +172,32 @@ describe('M5′ rehearsal', () => {
       'Outstanding inspections',
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one link at a time
-      await nav.getByRole('link', { name: label, exact: true }).waitFor();
+      await (await linkTo(label)).waitFor();
     }
-    expect(await nav.getByRole('link', { name: 'Crew workspace', exact: true }).count()).toBe(1);
-    await nav.getByRole('link', { name: 'Quality reviews', exact: true }).click();
+    await shoot(page, 'member-nav-more');
+    // Escape closes it and puts focus back on More; the keyboard opens it again.
+    await page.keyboard.press('Escape');
+    expect(await more.getAttribute('aria-expanded')).toBe('false');
+    expect(await page.evaluate('document.activeElement?.getAttribute("aria-expanded")')).toBe(
+      'false',
+    );
+    await page.keyboard.press('Enter');
+    expect(await more.getAttribute('aria-expanded')).toBe('true');
+    await page.keyboard.press('Escape');
+
+    expect(await (await linkTo('Crew workspace')).count()).toBe(1);
+    await (await linkTo('Quality reviews')).click();
     await page.getByRole('heading', { name: 'Quality reviews' }).first().waitFor();
     await shoot(page, 'member-quality');
-    await nav.getByRole('link', { name: 'Crew workspace', exact: true }).click();
+    await (await linkTo('Crew workspace')).click();
     await page.getByRole('heading', { name: 'Crew workspace' }).first().waitFor();
     await shoot(page, 'member-crew');
+    // A phone: Jobs and Features, every feature page under Features.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const features = nav.getByRole('button', { name: 'Features' });
+    await features.click();
+    await nav.getByRole('link', { name: 'Equipment', exact: true }).waitFor();
+    await shoot(page, 'member-nav-390');
     await page.context().close();
   });
 
