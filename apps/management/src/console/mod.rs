@@ -1,3 +1,4 @@
+mod console_setup;
 mod console_spike_storage;
 mod inspire;
 mod registry;
