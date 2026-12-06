@@ -15,6 +15,7 @@ import type {
   AuthoringTurnFacts,
 } from '@eachform/server/studio';
 
+import { layoutOnly, layoutStart } from './engine-layout-start.ts';
 import type { EnginePlans, TurnStart } from './engine-plans.ts';
 import { jsonObject } from './json.ts';
 import { nextPhase } from './loop.ts';
@@ -239,11 +240,12 @@ export function editSave(
   expectedVersion: number,
   edit: AuthoringEdit,
 ): AuthoringResponse {
-  if (start.blank) {
-    return refuse('no_draft', 'Ask Studio for a first draft, then edit it here.');
-  }
   const undo = 'undo' in edit ? edit.undo : undefined;
   const batches = batchesOf(undo ? undo.inverse : ['ops' in edit ? edit.ops : undefined]);
+  // A new feature's first draft comes from a request, or from the region editor (a layout).
+  if (start.blank && (undo || !batches || !layoutOnly(batches))) {
+    return refuse('no_draft', 'Ask Studio for a first draft, then edit it here.');
+  }
   if (!batches || batches.length === 0) {
     return refuse(
       undo ? 'undo_unavailable' : 'edit_invalid',
@@ -257,7 +259,8 @@ export function editSave(
       ? refuse('undo_refused', 'That change can’t be undone any more: the draft changed since.')
       : refuse('edit_conflict', 'The draft changed in another window. Your edit was not saved.');
   }
-  const applied = reapply(context, start, batches);
+  const from = start.blank ? layoutStart(start, context.catalog, batches) : start;
+  const applied = reapply(context, from, batches);
   if (!applied.ok) {
     return undo
       ? refuse('undo_refused', `That change can’t be undone any more. ${applied.reason}`)
@@ -330,7 +333,8 @@ export function rebaseSave(
   const batches = batchesOf(turn.batches);
   // A whole-plan rewrite cannot be merged with the other window's changes: it would undo them.
   if (!batches || rewrites(batches)) return moved();
-  const applied = reapply(context, start, batches);
+  const from = start.blank ? layoutStart(start, context.catalog, batches) : start;
+  const applied = reapply(context, from, batches);
   if (!applied.ok) return moved(applied.reason);
   const final = finalDraft(
     context,
