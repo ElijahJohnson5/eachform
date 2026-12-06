@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/host-sdk/registrations.schema.json",
+  "title": "HostSdkRegistrations",
+  "description": "What a host registers with its Eachform server SDK, as data: the server options that shape the contract (appId, environment, permissions, roles, components) and an ordered list of registrations. Each SDK's conformance driver turns one document into its own registration calls in document order. Behaviour is declared, not coded: an `authorize` verdict (`allow` returns exactly true, `deny` false, `throw` throws), a resource's fixed `resolve` value (null: not found) and an action's fixed `run` value. Options this format does not name are not set. Schema positions hold JSON Schema as it is, or {\"$protocolSchema\": \"<protocol document>\"} for the SDK's bundled protocol schema of that name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["appId", "environment", "register"],
+  "properties": {
+    "description": { "type": "string" },
+    "appId": { "type": "string" },
+    "environment": { "type": "string" },
+    "permissions": { "$ref": "#/$defs/describedMap" },
+    "roles": { "$ref": "#/$defs/describedMap" },
+    "components": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "description", "props"],
+        "properties": {
+          "version": { "type": "string" },
+          "description": { "type": "string" },
+          "label": { "type": "string" },
+          "props": { "$ref": "#/$defs/schemaPosition" },
+          "catalog": { "$ref": "#/$defs/catalog" }
+        }
+      }
+    },
+    "register": { "type": "array", "items": { "$ref": "#/$defs/registration" } }
+  },
+  "$defs": {
+    "describedMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["description"],
+        "properties": { "description": { "type": "string" } }
+      }
+    },
+    "names": { "type": "array", "items": { "type": "string" } },
+    "verdict": { "enum": ["allow", "deny", "throw"] },
+    "schemaPosition": {
+      "description": "A JSON Schema, or a protocol schema by name.",
+      "type": "object",
+      "if": { "required": ["$protocolSchema"] },
+      "then": {
+        "additionalProperties": false,
+        "properties": { "$protocolSchema": { "type": "string" } }
+      }
+    },
+    "catalog": {
+      "description": "The SDK's catalog options (authorable, meaning, relationships, effect, roles), passed as they are.",
+      "type": "object"
+    },
+    "accessClasses": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["description", "anchor", "operations"],
+        "properties": {
+          "description": { "type": "string" },
+          "anchor": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["entity"],
+            "properties": { "entity": { "type": "string" }, "context": { "type": "string" } }
+          },
+          "operations": { "$ref": "#/$defs/names" },
+          "roles": { "type": "object", "additionalProperties": { "$ref": "#/$defs/names" } },
+          "writable": { "type": "object" },
+          "authorize": { "$ref": "#/$defs/verdict" }
+        }
+      }
+    },
+    "records": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "authorize": { "$ref": "#/$defs/verdict" },
+        "collections": { "type": "object", "additionalProperties": { "$ref": "#/$defs/names" } }
+      }
+    },
+    "registration": {
+      "type": "object",
+      "required": ["kind", "name", "version", "description"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "resource",
+            "action",
+            "hook",
+            "slot",
+            "pageSurface",
+            "block",
+            "region",
+            "navigation"
+          ]
+        }
+      },
+      "oneOf": [
+        { "$ref": "#/$defs/resource" },
+        { "$ref": "#/$defs/action" },
+        { "$ref": "#/$defs/hook" },
+        { "$ref": "#/$defs/slot" },
+        { "$ref": "#/$defs/pageSurface" },
+        { "$ref": "#/$defs/block" },
+        { "$ref": "#/$defs/region" },
+        { "$ref": "#/$defs/navigation" }
+      ]
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "description", "input", "output"],
+      "properties": {
+        "kind": { "const": "resource" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "catalog": { "$ref": "#/$defs/catalog" },
+        "input": { "$ref": "#/$defs/schemaPosition" },
+        "output": { "$ref": "#/$defs/schemaPosition" },
+        "permissions": { "$ref": "#/$defs/names" },
+        "authorize": { "$ref": "#/$defs/verdict" },
+        "resolve": { "description": "What the resource resolves to (null: not found). Default {}." }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "description", "input", "output"],
+      "properties": {
+        "kind": { "const": "action" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "catalog": { "$ref": "#/$defs/catalog" },
+        "input": { "$ref": "#/$defs/schemaPosition" },
+        "output": { "$ref": "#/$defs/schemaPosition" },
+        "permissions": { "$ref": "#/$defs/names" },
+        "timeoutMs": { "type": "integer" },
+        "authorize": { "$ref": "#/$defs/verdict" },
+        "run": { "description": "What the action returns. Default {}." }
+      }
+    },
+    "hook": {
+      "description": "A guard hook (mode guard, failure policy deny).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "description", "input", "deadlineMs"],
+      "properties": {
+        "kind": { "const": "hook" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "catalog": { "$ref": "#/$defs/catalog" },
+        "input": { "$ref": "#/$defs/schemaPosition" },
+        "deadlineMs": { "type": "integer" },
+        "errorCodes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "denied": { "type": "string" }, "unavailable": { "type": "string" } }
+        }
+      }
+    },
+    "slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "description", "context"],
+      "properties": {
+        "kind": { "const": "slot" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "catalog": { "$ref": "#/$defs/catalog" },
+        "context": { "$ref": "#/$defs/schemaPosition" },
+        "permissions": { "$ref": "#/$defs/names" },
+        "resources": { "$ref": "#/$defs/names" },
+        "actions": { "$ref": "#/$defs/names" },
+        "records": { "$ref": "#/$defs/records" },
+        "accessClasses": { "$ref": "#/$defs/accessClasses" }
+      }
+    },
+    "pageSurface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "description", "context"],
+      "properties": {
+        "kind": { "const": "pageSurface" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "catalog": { "$ref": "#/$defs/catalog" },
+        "context": { "$ref": "#/$defs/schemaPosition" },
+        "permissions": { "$ref": "#/$defs/names" },
+        "resources": { "$ref": "#/$defs/names" },
+        "actions": { "$ref": "#/$defs/names" },
+        "records": { "$ref": "#/$defs/records" },
+        "recordContext": { "type": "string" },
+        "accessClasses": { "$ref": "#/$defs/accessClasses" },
+        "navigation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["placement", "description"],
+          "properties": { "placement": { "type": "string" }, "description": { "type": "string" } }
+        },
+        "authorize": { "$ref": "#/$defs/verdict" }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "description", "label", "props"],
+      "properties": {
+        "kind": { "const": "block" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "catalog": { "$ref": "#/$defs/catalog" },
+        "label": { "type": "string" },
+        "props": { "$ref": "#/$defs/schemaPosition" }
+      }
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "description", "label", "context", "blocks"],
+      "properties": {
+        "kind": { "const": "region" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "catalog": { "$ref": "#/$defs/catalog" },
+        "label": { "type": "string" },
+        "context": { "$ref": "#/$defs/schemaPosition" },
+        "blocks": { "$ref": "#/$defs/names" },
+        "permissions": { "$ref": "#/$defs/names" },
+        "resources": { "$ref": "#/$defs/names" },
+        "modes": { "type": "array", "items": { "const": "replace" } },
+        "accessClasses": { "$ref": "#/$defs/accessClasses" },
+        "timeoutMs": { "type": "integer" }
+      }
+    },
+    "navigation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "description", "label", "entries"],
+      "properties": {
+        "kind": { "const": "navigation" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "description": { "type": "string" },
+        "catalog": { "$ref": "#/$defs/catalog" },
+        "label": { "type": "string" },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "href"],
+            "properties": {
+              "id": { "type": "string" },
+              "label": { "type": "string" },
+              "href": { "type": "string" },
+              "reserved": { "type": "boolean" },
+              "roles": { "$ref": "#/$defs/names" }
+            }
+          }
+        },
+        "pages": {
+          "description": "Feature pages in this menu: `href` with `{slug}` standing for the page's slug.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["surface", "href"],
+          "properties": { "surface": { "type": "string" }, "href": { "type": "string" } }
+        },
+        "timeoutMs": { "type": "integer" }
+      }
+    }
+  }
+}

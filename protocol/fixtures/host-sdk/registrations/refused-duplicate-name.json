@@ -1,0 +1,23 @@
+{
+  "description": "The same hook registered twice: the SDK refuses the second.",
+  "appId": "refused",
+  "environment": "development",
+  "register": [
+    {
+      "kind": "hook",
+      "name": "job.beforeComplete",
+      "version": "1.0.0",
+      "description": "Runs before a job is completed.",
+      "input": { "type": "object", "additionalProperties": false, "properties": {} },
+      "deadlineMs": 100
+    },
+    {
+      "kind": "hook",
+      "name": "job.beforeComplete",
+      "version": "1.0.1",
+      "description": "Runs before a job is completed.",
+      "input": { "type": "object", "additionalProperties": false, "properties": {} },
+      "deadlineMs": 100
+    }
+  ]
+}

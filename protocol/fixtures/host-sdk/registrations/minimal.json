@@ -1,0 +1,14 @@
+{
+  "description": "The smallest contract: one slot without permissions, resources or catalog metadata. Every optional contract section is empty and there are no page surfaces.",
+  "appId": "minimal",
+  "environment": "development",
+  "register": [
+    {
+      "kind": "slot",
+      "name": "home.banner",
+      "version": "1.0.0",
+      "description": "A banner on the home page.",
+      "context": { "type": "object", "additionalProperties": false, "properties": {} }
+    }
+  ]
+}

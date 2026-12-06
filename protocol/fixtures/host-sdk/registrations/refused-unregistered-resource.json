@@ -1,0 +1,15 @@
+{
+  "description": "A slot that allows a resource nobody registered: the SDK refuses it.",
+  "appId": "refused",
+  "environment": "development",
+  "register": [
+    {
+      "kind": "slot",
+      "name": "job.details.sidebar",
+      "version": "1.0.0",
+      "description": "Sidebar of the job details page.",
+      "context": { "type": "object", "additionalProperties": false, "properties": {} },
+      "resources": ["jobs.get"]
+    }
+  ]
+}
