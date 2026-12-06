@@ -25,8 +25,10 @@ import type {
 import { DefaultReveal } from '@eachform/react';
 import NextLink from 'next/link';
 
+import { customPageHref } from './custom-page-href.ts';
 import { FieldOpsBoard } from './eachform-board.tsx';
 import { Label, fieldOpsKindComponents } from './eachform-kind-components.tsx';
+import { fieldOpsPageComponents } from './eachform-page-components.tsx';
 import { FieldOpsSummary } from './eachform-summary.tsx';
 
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
@@ -67,6 +69,7 @@ const FieldError = ({ error, errorId }: FieldProps) =>
 
 export const fieldOpsComponents: Partial<HostComponents> = {
   ...fieldOpsKindComponents,
+  ...fieldOpsPageComponents,
   // Each feature panel is a card, like the page's own sidebar cards.
   Panel: ({ children }: PanelProps) => (
     <div className="rounded-lg border border-slate-200 bg-white p-5">{children}</div>
@@ -238,15 +241,12 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       <FieldError {...props} />
     </div>
   ),
-  // Links between a feature's pages: our own /custom/<slug> URLs, the context as query
-  // parameters. The target page is authorized again when it opens.
-  Link: ({ slug, context, children }: LinkProps) => {
-    const query = new URLSearchParams(
-      Object.entries(context).map(([key, value]) => [key, String(value)]),
-    ).toString();
+  // Links between a feature's pages: our own /custom/<path> URLs (FieldOpsPageRoutes, ADR-0039),
+  // the context as query parameters. The target page is authorized again when it opens.
+  Link: ({ slug, path, href, context, children }: LinkProps) => {
     return (
       <NextLink
-        href={`/custom/${slug}${query === '' ? '' : `?${query}`}`}
+        href={href ?? customPageHref(path.length > 0 ? path : [slug], context)}
         className="text-sm font-medium text-blue-700 underline-offset-2 hover:underline"
         dir="auto"
       >

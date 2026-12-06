@@ -498,7 +498,8 @@ eachform.slot('job.details.sidebar', {
   },
 });
 
-// Feature pages under /custom/<slug>, listed in the main navigation. Registered once: pages and
+// Feature pages under /custom/<path> (a child page under its parent's, ADR-0039), listed in the
+// main navigation. Registered once: pages and
 // their navigation entries come from installations, with no app code per feature. The route
 // context is a hint (an optional job id and record id), re-authorized by the resources that read
 // it and, for feature records, by the access class below.
@@ -533,6 +534,14 @@ eachform.pageSurface('custom.page', {
       // A transition moves one state field of a record (e.g. resolving an issue), also once the
       // job is completed: that is a supervisor's call (ADR-0018).
       roles: { transition: ['supervisor', 'admin'] },
+      // What authorizeJobAnchored refuses for create and update (ADR-0039): feature lists then
+      // offer their "add a record about this job" links only on jobs that are not completed.
+      // Presentation only: the rule above still decides every write.
+      writable: {
+        field: 'status',
+        not: ['completed'],
+        description: 'Records about a job can be added and changed while the job is not completed.',
+      },
       authorize: authorizeJobAnchored,
     },
   },

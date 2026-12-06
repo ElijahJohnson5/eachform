@@ -854,6 +854,11 @@
             "operations": ["create", "list", "read", "transition", "update"],
             "roles": {
               "transition": ["supervisor", "admin"]
+            },
+            "writable": {
+              "description": "Records about a job can be added and changed while the job is not completed.",
+              "field": "status",
+              "not": ["completed"]
             }
           }
         },

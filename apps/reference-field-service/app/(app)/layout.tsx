@@ -10,6 +10,7 @@ import { eachform, trustedContextFor } from '../../src/server/eachform.ts';
 import { getTenant } from '../../src/server/jobs/queries.ts';
 import { studioOptionsFor } from '../../src/server/studio-options.ts';
 import { fieldOpsComponents } from '../../src/ui/eachform-components.tsx';
+import { FieldOpsPageRoutes } from '../../src/ui/eachform-page-routes.tsx';
 import { roleLabel } from '../../src/ui/format.ts';
 import { MainNav } from '../../src/ui/main-nav.tsx';
 import { ServerRefresh } from '../../src/ui/server-refresh.tsx';
@@ -84,7 +85,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-8">
+          {/* Feature pages' URLs and our router: links, breadcrumbs, return after save. */}
+          <FieldOpsPageRoutes>{children}</FieldOpsPageRoutes>
+        </main>
         {/* Studio for admins, opened by a Customize button (StudioLauncher) on any page. Keyed
           to the organization and user, so a switch starts it over. */}
         {actor.role === 'admin' ? (
