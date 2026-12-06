@@ -20,6 +20,7 @@ import { checkPlan } from './plan/check.ts';
 import type { PlanDiagnostic } from './plan/check.ts';
 import { lowerPlan } from './plan/lower.ts';
 import type { LoweredBundle } from './plan/lower.ts';
+import { sampleFixtures } from './sample-fixtures.ts';
 import type { Evaluation } from './turn.ts';
 
 export type Evaluator = (
@@ -113,7 +114,10 @@ export function createEnginePlans(options: {
       };
     };
 
-  /** The supplied fixtures of the conversation's feature, else the host's committed ones. */
+  /**
+   * The supplied fixtures of the conversation's feature, else the host's committed ones; a new
+   * feature with neither takes the committed fixtures' sample people and page context.
+   */
   function fixturesFor(conversation: AuthoringConversation): PreviewFixtures | undefined {
     const supplied = conversation.fixtures;
     if (isRecord(supplied)) {
@@ -126,7 +130,9 @@ export function createEnginePlans(options: {
         // Supplied fixtures that do not parse: the committed ones decide (fail closed).
       }
     }
-    return committed.get(conversation.feature);
+    const own = committed.get(conversation.feature);
+    if (own || conversation.start !== 'blank') return own;
+    return sampleFixtures(conversation.feature, committed.values());
   }
 
   function savedDraft(conversation: AuthoringConversation): FeaturePlan | undefined {

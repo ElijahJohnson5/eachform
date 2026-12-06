@@ -184,6 +184,22 @@ describe('a new feature from blank', () => {
     );
   });
 
+  it('builds with the committed sample people when the control plane supplies no fixtures', async () => {
+    // No template offered yet: nothing to take sample people from but the host's own fixtures.
+    const authoring = engine();
+    const { next } = await say(
+      authoring,
+      { ...blank, fixtures: null },
+      'We need a way to track loaner tools',
+    );
+    const prepared = authoring.prepareCandidate({ conversation: next, draftVersion: 1 });
+    if (prepared.kind !== 'build') throw new Error(`refused: ${prepared.refusal.code}`);
+    expect(prepared.build.fixtures).toMatchObject({ feature, records: {} });
+    expect(Reflect.get(Object(prepared.build.fixtures), 'samples')).toEqual(
+      Reflect.get(Object(equipmentFixtures), 'samples'),
+    );
+  });
+
   it('admits a turn only on the version the browser saw, and builds nothing without a draft', async () => {
     const authoring = engine();
     const answer = await authoring.respond({
