@@ -298,7 +298,7 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     expect(await page.getByText('Scratched skylight frame', { exact: true }).count()).toBe(0);
     await page.goto(`/custom/job-issues?jobId=${JOB.id}`);
     await page.getByText('Scratched skylight frame', { exact: true }).waitFor();
-    await page.getByText('resolved', { exact: true }).waitFor();
+    await page.getByText('Resolved', { exact: true }).waitFor();
     expectAppOnly(requests);
     await page.context().close();
 
