@@ -91,6 +91,13 @@ export function describeMenu(fact: MenuArrangeFact): string {
 const linkKey = (link: MenuFactLink): string =>
   'entry' in link ? `entry:${link.entry}` : `page:${link.page}`;
 
+/** Whether a sketch places any of the organization's own pages. */
+function placesPages(items: MenuSketch): boolean {
+  return items.some((item) =>
+    'group' in item ? item.items.some((link) => 'page' in link) : 'page' in item,
+  );
+}
+
 function Pill({ link, renamedFrom }: { link: MenuFactLink; renamedFrom?: string | undefined }) {
   const reserved = 'entry' in link && link.reserved === true;
   const own = 'page' in link;
@@ -182,6 +189,12 @@ export function MenuArrangements({ facts }: { facts: readonly unknown[] }) {
               <Sketch title="Before" items={fact.before} renamed={new Map()} />
               <Sketch title="After" items={fact.after} renamed={renamed} />
             </div>
+            {placesPages(fact.after) ? (
+              <p className="text-sm text-graphite" data-testid="menu-pages-note">
+                Dashed links are their own pages. The sketch shows them only where this arrangement
+                places them; their other pages keep their usual place after the app’s links.
+              </p>
+            ) : null}
             {hostHidden.length > 0 ? (
               <p className="text-sm text-graphite" data-testid="menu-hidden-note">
                 {and(hostHidden)} {hostHidden.length === 1 ? 'is' : 'are'} part of the app. Hiding a

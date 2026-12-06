@@ -57,9 +57,18 @@ describe('a menu arrangement in the review', () => {
     expect(within(sketch).getByText('After')).toBeDefined();
     expect(within(sketch).getByText('was Customers')).toBeDefined();
     expect(within(sketch).getAllByText('Team')).toHaveLength(1);
+    expect(screen.getByTestId('menu-pages-note').textContent).toMatch(
+      /^Dashed links are their own pages\. The sketch shows them only where this arrangement/,
+    );
     expect(screen.getByTestId('menu-hidden-note').textContent).toMatch(
       /^Team is part of the app\. Hiding a link only changes the menu: the app still decides who may open that page/,
     );
+  });
+
+  it('says nothing of pages when the arrangement places none', () => {
+    const after = ARRANGED.after.filter((item) => !('page' in item));
+    render(<MenuArrangements facts={[{ ...ARRANGED, after }]} />);
+    expect(screen.queryByTestId('menu-pages-note')).toBeNull();
   });
 
   it('keeps ids for the technical details', () => {
