@@ -105,6 +105,10 @@ export function changeNoun(op: PlanOp, plan: FeaturePlan): string {
       return `new value ${quote(op.label)}`;
     case 'removeComputedField':
       return `removal of ${quote(op.label)}`;
+    case 'replaceRegion':
+      return op.definition === null
+        ? 'return of a screen to its usual layout'
+        : 'change to a screen’s layout';
     case 'replacePlan':
       return 'rewrite of the draft';
     default:
@@ -128,6 +132,7 @@ const MISSING: Readonly<Record<Element, string>> = {
   link: 'the link was removed',
   step: 'the step was removed',
   input: 'the step no longer sends that value',
+  region: 'the layout was removed',
 };
 
 /** Why an operation no longer applies, for a `missing`/`exists` failure code. */

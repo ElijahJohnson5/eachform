@@ -58,6 +58,8 @@ const KIND_SCHEMAS: Readonly<Record<MemberKind, Json>> = {
   conditionRule: { enum: ['visibleWhen', 'requiredWhen'] },
   condition: ref('recordCondition'),
   computation: ref('computation'),
+  regionName: ref('common.primitiveName'),
+  region: ref('region'),
 };
 
 function memberSchema(spec: MemberSpec): Json {

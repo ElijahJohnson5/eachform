@@ -242,6 +242,10 @@ function candidate(op: PlanOp, before: FeaturePlan, after: FeaturePlan): PlanOp[
     case 'addComputedField':
     case 'removeComputedField':
       return expressionInverse(op, before);
+    case 'replaceRegion':
+      return [
+        { op: 'replaceRegion', region: op.region, definition: before.regions?.[op.region] ?? null },
+      ];
     case 'replacePlan':
       return [{ op: 'replacePlan', plan: before }];
     default:

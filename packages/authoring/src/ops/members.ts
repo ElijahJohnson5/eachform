@@ -52,7 +52,9 @@ export type MemberKind =
   | 'columnLimit'
   | 'conditionRule'
   | 'condition'
-  | 'computation';
+  | 'computation'
+  | 'regionName'
+  | 'region';
 
 export interface MemberSpec {
   readonly kind: MemberKind;
@@ -155,6 +157,7 @@ export const OP_MEMBERS: Readonly<Record<PlanOpKind, Readonly<Record<string, Mem
     before: m('label', OPTIONAL),
   },
   removeComputedField: { page, view, label: m('label') },
+  replaceRegion: { region: m('regionName'), definition: m('region', NULLABLE) },
   replacePlan: { plan: m('plan') },
 };
 
@@ -201,6 +204,8 @@ export const OP_SUMMARIES: Readonly<Record<PlanOpKind, string>> = {
   addComputedField:
     'Show a value computed from the record’s fields (add, subtract, multiply, daysBetween; money × number rounds to whole cents), labelled `label`, before the entry for field or label `before`, or last.',
   removeComputedField: 'Remove the computed value labelled `label` from a view.',
+  replaceRegion:
+    'Rearrange a replaceable region of an app screen (the catalog’s plannable slots): `definition` is its whole layout, { layout: [{ cells: [{ block } | { view }] }], views? }, rows in order, 1-3 cells side by side per row; a block no cell places is hidden. null gives the region its usual layout back.',
   replacePlan: 'Replace the whole plan (fallback only).',
 };
 
@@ -356,6 +361,18 @@ function placed(kind: MemberKind, value: unknown): { doc: Doc; at: string } | un
       return { doc: inPage({ navigation: value }), at: '/pages/wrapper/navigation' };
     case 'plan':
       return { doc: isDoc(value) ? value : { value }, at: '' };
+    case 'regionName':
+      return typeof value === 'string'
+        ? {
+            doc: planDoc({ regions: { [value]: { layout: [{ cells: [{ block: 'wrapper' }] }] } } }),
+            at: `/regions/${escape(value)}`,
+          }
+        : undefined;
+    case 'region':
+      return {
+        doc: planDoc({ regions: { 'wrapper.region': value } }),
+        at: '/regions/wrapper.region',
+      };
     case 'summaryTiles':
     case 'summaryGroups': {
       const member = kind === 'summaryTiles' ? 'tiles' : 'groups';

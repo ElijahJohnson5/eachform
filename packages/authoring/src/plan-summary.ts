@@ -107,6 +107,19 @@ export function planSummary(plan: FeaturePlan): string {
       );
     }
   }
+  // Regions (ADR-0031): each rearranged region's rows, a cell a block or a view.
+  for (const [name, region] of Object.entries(plan.regions ?? {})) {
+    if (!region) continue;
+    const rows = region.layout.map((row) =>
+      row.cells.map((cell) => ('block' in cell ? cell.block : `view ${cell.view}`)).join(' | '),
+    );
+    lines.push(`Region ${name} rearranged: ${rows.map((row) => `[${row}]`).join(' then ')}`);
+    for (const view of region.views ?? []) {
+      lines.push(
+        `  - view ${view.id ?? '?'}: ${view.kind} of ${sourceOf(view)}${view.title ? ` “${view.title}”` : ''}`,
+      );
+    }
+  }
   const text = lines.join('\n');
   return text.length > MAX_SUMMARY
     ? `${text.slice(0, MAX_SUMMARY)}\n… (cut: call plan_read for the rest)`

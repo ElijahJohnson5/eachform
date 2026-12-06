@@ -35,6 +35,7 @@
  * - Collections become `storage.json`: each collection with `access: { class, anchor }` and
  *   version 1 unless given, in name order. The collection name and record field names are the
  *   stable identifiers: labels never change storage, data keys or form ids.
+ * - Regions (ADR-0031): one UI tree per reshaped region under `ui` (`lower-regions.ts`).
  * - Ranges are `^<catalog version>` of each capability used; permissions are the plan's.
  *
  * Same plan and catalog, same bytes: JSON is written in RFC 8785 member order, pretty-printed,
@@ -64,6 +65,7 @@ import { kindControlNode } from './kind-lower.ts';
 import { boardView } from './lower-board.ts';
 import { fieldsNode, inputExpression, withLinks } from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
+import { placedRegionBlocks, regionPath, regionTree } from './lower-regions.ts';
 import { summaryView } from './lower-summary.ts';
 import { pageParents, parentLink } from './page-parents.ts';
 import { referenceSource } from './references.ts';
@@ -78,7 +80,10 @@ export interface LoweredFile {
 /** Result of {@link lowerPlan}. */
 export interface LoweredBundle {
   readonly manifest: FeatureManifest;
-  /** `manifest.json` first, then `pages/<id>.json` in page-id order, then `storage.json`. */
+  /**
+   * `manifest.json` first, then `pages/<id>.json` in page-id order, `regions/<region>.json` in
+   * region order, then `storage.json`.
+   */
   readonly files: readonly LoweredFile[];
   /** Canonical digest of the manifest (what `eachform dev pin` records). */
   readonly manifestDigest: string;
@@ -419,22 +424,53 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
       ui: { path, digest: digestJson(tree) },
     };
   }
+  const slots: Record<string, string> = {};
+  const components: Record<string, string> = {};
+  const ui: FeatureManifest['ui'] = {};
+  const regions = Object.entries(plan.regions ?? {}).toSorted(([a], [b]) => (a < b ? -1 : 1));
+  for (const [name, region] of regions) {
+    if (region === undefined) continue;
+    slots[name] = range(`slot:${name}`);
+    for (const block of placedRegionBlocks(region)) components[block] = range(`component:${block}`);
+    const tree = regionTree(name, region, plan, catalog, pageTree);
+    for (const source of Object.values(tree.data)) {
+      if (source !== undefined && 'resource' in source) {
+        resources[source.resource] = range(`resource:${source.resource}`);
+      }
+    }
+    const path = regionPath(name);
+    files.push({ path, text: stableJson(tree) });
+    ui[name] = { path, digest: digestJson(tree) };
+  }
   const storage = lowerStorage(plan);
   if (storage) {
     validateValue('feature-storage', storage);
     files.push({ path: STORAGE_PATH, text: stableJson(storage) });
   }
   const titles = Object.values(plan.pages).flatMap((page) => (page ? [page.title] : []));
+  const regionLabels = regions.map(([name]) => catalog.capabilities[`slot:${name}`]?.label ?? name);
+  // Plans without regions keep their bytes: `Pages: <titles>.` as before.
+  const described = [
+    ...(titles.length > 0 || regionLabels.length === 0 ? [`Pages: ${titles.join(', ')}.`] : []),
+    ...(regionLabels.length > 0 ? [`Rearranges: ${regionLabels.join(', ')}.`] : []),
+  ];
   const manifest: FeatureManifest = {
     protocol: 1,
     id: plan.feature.id,
     version: plan.feature.version,
-    description: plan.feature.description ?? `Pages: ${titles.join(', ')}.`,
-    requires: { slots: {}, resources, actions, hooks: {}, components: {}, pageSurfaces },
+    description: plan.feature.description ?? described.join(' '),
+    requires: {
+      slots,
+      resources,
+      actions,
+      hooks: {},
+      components,
+      ...(Object.keys(pageSurfaces).length > 0 ? { pageSurfaces } : {}),
+    },
     permissions: [...plan.permissions].toSorted(),
-    ui: {},
+    ui,
     logic: {},
-    pages,
+    ...(Object.keys(pages).length > 0 ? { pages } : {}),
     ...(storage ? { storage: { path: STORAGE_PATH, digest: digestJson(storage) } } : {}),
   };
   validateValue('feature-manifest', manifest);
