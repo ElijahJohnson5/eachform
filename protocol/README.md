@@ -396,6 +396,32 @@ the same thing everywhere:
   its position in the property's `enum`), anything else last in either direction, ties by
   (`createdAt`, `id`). The host SDK orders on the server from its own tree and declaration.
 
+### Values in Rust
+
+`eachform_protocol::values` is the Rust port of `@eachform/protocol/values` for a Rust host SDK:
+`evaluate`/`test`, `walk_form_rules`, `kind_value_problem`, `stored_kind_problem`,
+`reference_choices`, `compare_field_values`/`compare_records`/`sort_records`, `request_day` and
+`is_calendar_date`/`is_utc_instant`. It passes every case of `fixtures/host-sdk/values/` and
+`fixtures/expressions/` (`crates/protocol/tests/host_sdk_values.rs`, `values_expressions.rs`),
+with and without `serde_json`'s `arbitrary_precision`: every JSON number is read as the double
+`JSON.parse` makes of it. Where it has to stand in for ECMAScript:
+
+- **Exact decimals** take a number's shortest round-trip digits (`{:e}`, the digits
+  `Number::toString` picks), compute on decimal digits as `BigInt` does, and parse the exact
+  result back with correct rounding. Operands and results beyond ±(2^53 − 1) give `null`; a
+  negative zero result is `0`.
+- **Text** orders by UTF-16 code unit (`compare_code_units`); length limits count code points.
+  Date and instant digits are ASCII only.
+- **Money limits** are written in en-US (`Enter $1.00 or more.`) from tables of CLDR currency
+  digits and en-US symbols generated from Node 26.14 (ICU 78.3), with no locale data. The TS SDK
+  writes them in the host process's default locale.
+- **Time zones** come from the IANA database bundled in `jiff-tzdb` (never the machine's
+  zoneinfo), looked up case-insensitively, plus what `Intl` accepts beyond IANA names: ICU's
+  three-letter ids (`PST`, `JST`) and offsets (`+05:30`). ICU's `SystemV/*` ids are not known
+  (UTC fallback). A rule change newer than one of the two databases can move a day near a
+  transition until both have it. `request_day` takes the instant as an argument (no clock) and is
+  `None` only beyond what an ECMAScript `Date` holds (±8.64e15 ms), where TS throws.
+
 ## Feature storage
 
 A feature's manifest may point at a `feature-storage` document (`storage`, a digest-pinned file).

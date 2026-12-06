@@ -35,6 +35,11 @@ slh-dsa = { version = "=0.2.0-rc.5", features = ["zeroize"] }
 rand_core = { version = "=0.10.1", default-features = false }
 getrandom = { version = "=0.4.3", default-features = false }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+# Time zones for the values port (`now.today`, an instant's day in a zone; DF-5a). Already in the
+# tree via laravel-rust at this version, with the IANA database it bundles (jiff-tzdb, tzdata
+# 2026f): the protocol crate reads only that bundled copy, never the host's zoneinfo, so every
+# machine computes the same day.
+jiff = { version = "=1.1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
 
 # apps/management (Laravel Rust control plane). laravel-rust is beta: pinned exactly and bumped
 # by hand only after re-running the Phase 0 smoke tests (spec §3: no untested beta upgrades).

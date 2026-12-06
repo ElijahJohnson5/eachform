@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 getrandom = { workspace = true }
 hmac = { workspace = true }
+jiff = { workspace = true }
 jsonschema = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip: correctly rounded number parsing, so a decimal parses to the same double as
