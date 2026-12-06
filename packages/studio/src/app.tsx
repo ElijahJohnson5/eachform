@@ -15,6 +15,7 @@ import { Home } from './home.tsx';
 import { liveChanges, liveVersions } from './live-changes.ts';
 import { OfferView } from './offer.tsx';
 import { readBootstrap, readFeatures, reportsAuthoring } from './read.ts';
+import { RearrangeScreen } from './region-screen.tsx';
 import { CONTEXT_CHANGED, StudioRequestError, problemText, studioRequest } from './request.ts';
 import type { StudioClient } from './request.ts';
 import { StudioSessionContext } from './session.tsx';
@@ -70,6 +71,14 @@ function screen(route: Route): ReactNode {
       );
     case 'offer':
       return <OfferView key={route.offer} feature={route.feature} offer={route.offer} />;
+    case 'rearrange':
+      return (
+        <RearrangeScreen
+          key={`${route.region}:${route.feature === undefined ? 'ask' : (route.feature ?? 'new')}`}
+          region={route.region}
+          {...(route.feature === undefined ? {} : { feature: route.feature })}
+        />
+      );
     default:
       return <History key={route.feature} feature={route.feature} />;
   }
@@ -90,7 +99,15 @@ export function StudioApp({
   const [attempt, setAttempt] = useState(0);
   const [features, setFeatures] = useState<readonly FeatureState[] | null>(null);
   const [featuresProblem, setFeaturesProblem] = useState<string | null>(null);
-  const [route, setRoute] = useState<Route>({ name: 'home' });
+  const [route, setRoute] = useState<Route>(
+    entry.rearrange === undefined
+      ? { name: 'home' }
+      : { name: 'rearrange', region: entry.rearrange },
+  );
+  // Opened again to rearrange a region: go there.
+  useEffect(() => {
+    if (entry.rearrange !== undefined) setRoute({ name: 'rearrange', region: entry.rearrange });
+  }, [entry]);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const bound = connection.kind === 'ready' ? (connection.bootstrap.instance ?? null) : null;

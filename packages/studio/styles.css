@@ -3046,3 +3046,299 @@
   overflow-wrap: anywhere;
   color: var(--ef-color-ink);
 }
+
+/* Region editor (ADR-0031) */
+
+/*
+ * The map: a miniature of the page's column on the same squared paper drafts are shown on. Each
+ * row is a track; the app's own cards are solid tiles, the organization's own lists dashed in the
+ * draft marker, so it's plain which content they added.
+ */
+.ef-region__map {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 12px;
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--ef-radius);
+  background:
+    linear-gradient(var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--ef-color-sunken);
+}
+
+.ef-region__row {
+  display: grid;
+  grid-template-columns: repeat(var(--ef-region-cells, 1), minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ef-region__row[data-cells='2'] {
+  --ef-region-cells: 2;
+}
+
+.ef-region__row[data-cells='3'] {
+  --ef-region-cells: 3;
+}
+
+.ef-region__card {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px;
+  border: 1px solid var(--ef-color-line-strong);
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-surface);
+}
+
+.ef-region__card--own {
+  border: 1.5px dashed var(--ef-color-marker);
+  background: var(--ef-color-marker-soft);
+}
+
+.ef-region__card--selected {
+  border-color: var(--ef-color-accent);
+}
+
+.ef-region__card--lifted {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--ef-color-accent);
+  outline-offset: -1px;
+  box-shadow: var(--ef-shadow-raised);
+}
+
+.ef-region__card--target {
+  outline: 2px dashed var(--ef-color-accent);
+  outline-offset: 2px;
+}
+
+.ef-region__card--dragging {
+  opacity: 0.45;
+}
+
+.ef-region__handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 40px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ef-color-muted);
+  cursor: grab;
+}
+
+.ef-region__handle .ef-icon {
+  stroke-width: 3;
+}
+
+.ef-region__handle[aria-pressed='true'] {
+  background: var(--ef-color-accent-soft);
+  color: var(--ef-color-accent);
+}
+
+.ef-region__label {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ef-region__name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ef-region__kind {
+  color: var(--ef-color-muted);
+  font-size: 0.75rem;
+}
+
+.ef-region__hide {
+  width: 32px;
+  height: 32px;
+}
+
+.ef-region__handle:focus-visible,
+.ef-region__label:focus-visible,
+.ef-region__hide:focus-visible {
+  outline: none;
+  box-shadow: var(--ef-focus);
+}
+
+/* Where a dragged card can go between rows: invisible until something is dragged. */
+.ef-region__drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 10px;
+  transition: height 120ms ease;
+}
+
+.ef-region__drop--visible {
+  height: 28px;
+  border-radius: 4px;
+}
+
+.ef-region__drop--active {
+  border: 1.5px dashed var(--ef-color-accent);
+  background: var(--ef-color-accent-soft);
+}
+
+.ef-region__drop-label {
+  color: var(--ef-color-muted);
+  font-size: 0.75rem;
+}
+
+.ef-region__drop--active .ef-region__drop-label {
+  color: var(--ef-color-accent);
+}
+
+.ef-region__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.ef-region__actions-name {
+  margin-right: auto;
+  font-weight: 600;
+}
+
+.ef-region__tray {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ef-region__tray-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ef-region__tray-note {
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+.ef-region__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ef-region__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px 2px 10px;
+  border: 1px dashed var(--ef-color-line-strong);
+  border-radius: 999px;
+  background: var(--ef-color-surface);
+  color: var(--ef-color-muted);
+  cursor: grab;
+}
+
+.ef-region__chip--own {
+  border-color: var(--ef-color-marker);
+  background: var(--ef-color-marker-soft);
+  color: var(--ef-color-ink);
+}
+
+.ef-region__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ef-region__state {
+  margin-left: auto;
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+/* "Rearrange this page": which customization keeps the layout. */
+.ef-region-start {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ef-region-start__title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.ef-region-start__form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 0 16px 16px;
+}
+
+.ef-region-start__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ef-region-start__legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.ef-region-start__note {
+  max-width: 60ch;
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
+}
+
+.ef-region-start__choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-surface);
+  cursor: pointer;
+}
+
+.ef-region-start__choice:has(input:checked) {
+  border-color: var(--ef-color-accent);
+  background: var(--ef-color-accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-region__drop {
+    transition: none;
+  }
+}

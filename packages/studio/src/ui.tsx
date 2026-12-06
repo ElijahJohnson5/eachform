@@ -9,7 +9,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { useStudioConfig } from './config.tsx';
 import type { StudioStatus } from './status.ts';
 
-type IconName =
+export type IconName =
   | 'close'
   | 'back'
   | 'send'

@@ -10,6 +10,8 @@ export interface StudioEntry {
   readonly surface?: string;
   /** The surface's context, e.g. `{ jobId }`. Previews may use it; the relay never trusts it. */
   readonly context?: Readonly<Record<string, string | number | boolean>>;
+  /** A region of the host screen to rearrange (ADR-0031): Studio opens its region editor. */
+  readonly rearrange?: string;
 }
 
 export interface DrawerState {

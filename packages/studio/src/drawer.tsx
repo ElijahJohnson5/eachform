@@ -213,6 +213,8 @@ export interface StudioLauncherProps {
   /** The host surface the launcher sits on, passed to Studio as a hint. */
   readonly surface?: string;
   readonly context?: StudioEntry['context'];
+  /** A region of this screen to rearrange (ADR-0031): opens Studio's region editor on it. */
+  readonly rearrange?: string;
   /** The host's own class for the button, so it matches the host's buttons. */
   readonly className?: string;
 }
@@ -222,6 +224,7 @@ export function StudioLauncher({
   children = 'Customize',
   surface,
   context,
+  rearrange,
   className,
 }: StudioLauncherProps): ReactNode {
   const { mounted, open } = useDrawerState();
@@ -232,11 +235,12 @@ export function StudioLauncher({
       className={className ?? 'ef-launcher'}
       aria-haspopup="dialog"
       aria-expanded={open}
-      data-testid="studio-launcher"
+      data-testid={rearrange === undefined ? 'studio-launcher' : 'studio-rearrange'}
       onClick={() =>
         drawerStore.open({
           ...(surface === undefined ? {} : { surface }),
           ...(context === undefined ? {} : { context }),
+          ...(rearrange === undefined ? {} : { rearrange }),
         })
       }
     >
