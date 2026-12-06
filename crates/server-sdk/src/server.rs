@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::builder::EachformServerBuilder;
 use crate::catalog::{ExportedCatalog, export_catalog};
-use crate::context::{ResolveContext, TrustedContext};
+use crate::context::{ResolveContext, Resolved, TrustedContext};
 use crate::contract::{ExportedContract, export_bundle};
 use crate::decision::GuardDecision;
 use crate::effects::{Clock, Ids};
@@ -18,8 +18,11 @@ use crate::guard_error::GuardBlocked;
 use crate::handler::{handle, handle_slot_request};
 use crate::health::{RuntimeHealth, runtime_health};
 use crate::index::{IndexCache, IndexRefresh, InstallationIndexStatus};
+use crate::pages::{NavigationItem, PageLookup, PageResult, list_navigation, resolve_page};
 use crate::registry::Registry;
 use crate::runtime::ResolvedRuntime;
+use crate::storage::StorageService;
+use crate::submit_audit::AuditSink;
 
 /// The default base path of the browser routes.
 pub const DEFAULT_BASE_PATH: &str = "/api/eachform";
@@ -35,6 +38,8 @@ pub(crate) struct Inner<H> {
     pub(crate) ids: Arc<dyn Ids>,
     pub(crate) allowed_origins: Option<Vec<String>>,
     pub(crate) base_path: String,
+    pub(crate) storage: Option<StorageService>,
+    pub(crate) audit: Option<AuditSink>,
 }
 
 /// The Eachform host SDK for one app and environment. `H` is the host's own session or actor
@@ -117,6 +122,37 @@ impl<H: Send + Sync + 'static> EachformServer<H> {
         resolver: &impl ResolveContext<H>,
     ) -> http::Response<Bytes> {
         handle_slot_request(&self.inner, &request, resolver).await
+    }
+
+    /// One page by path or slug for the signed-in actor (`None`: signed out), for a
+    /// server-rendered route. `NotFound` covers no such page, a page this actor may not open and
+    /// a page whose data could not be served: render the host's ordinary 404 for it.
+    ///
+    /// # Errors
+    ///
+    /// The surface is not registered (a host programming error, not tenant state).
+    pub async fn resolve_page(
+        &self,
+        resolved: Option<&Resolved<H>>,
+        lookup: &PageLookup,
+    ) -> Result<PageResult, ConfigError>
+    where
+        H: Sync,
+    {
+        resolve_page(&self.inner, resolved, lookup).await
+    }
+
+    /// The navigation entries the signed-in actor may see (each authorized with `navigate`), on
+    /// one surface or every surface with navigation. An outage lists nothing.
+    pub async fn list_navigation(
+        &self,
+        resolved: Option<&Resolved<H>>,
+        surface: Option<&str>,
+    ) -> Vec<NavigationItem>
+    where
+        H: Sync,
+    {
+        list_navigation(&self.inner, resolved, surface).await
     }
 
     /// Evaluates the guards installed for `hook` against a host-built input snapshot. Call it

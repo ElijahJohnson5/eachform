@@ -20,6 +20,8 @@ use crate::register_surfaces::{
 use crate::registry::Registry;
 use crate::runtime::{RuntimeConfig, Transport, resolve_runtime};
 use crate::server::{DEFAULT_BASE_PATH, EachformServer, Inner};
+use crate::storage::{StorageAdapter, StorageService};
+use crate::submit_audit::{AuditSink, SubmitAuditSink};
 
 enum Registration<H> {
     Resource(String, ResourceOptions<H>),
@@ -50,6 +52,8 @@ pub struct EachformServerBuilder<H> {
     ids: Option<Arc<dyn Ids>>,
     allowed_origins: Option<Vec<String>>,
     base_path: String,
+    storage: Option<Arc<dyn StorageAdapter>>,
+    audit: Option<AuditSink>,
 }
 
 impl<H> std::fmt::Debug for EachformServerBuilder<H> {
@@ -77,6 +81,8 @@ impl<H> EachformServerBuilder<H> {
             ids: None,
             allowed_origins: None,
             base_path: DEFAULT_BASE_PATH.to_owned(),
+            storage: None,
+            audit: None,
         }
     }
 }
@@ -164,7 +170,8 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
         self
     }
 
-    /// Registers a page surface (contract and catalog; pages are served by later work).
+    /// Registers a page surface: its pages are served by the pages route, `resolve_page` and
+    /// `list_navigation`.
     #[must_use]
     pub fn page_surface(mut self, name: impl Into<String>, options: PageSurfaceOptions<H>) -> Self {
         self.registrations
@@ -246,6 +253,21 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
         self
     }
 
+    /// Feature storage (ADR-0011): records for panels, pages and forms. Without it, panels that
+    /// use records are left out and their forms answer `unavailable`.
+    #[must_use]
+    pub fn storage(mut self, adapter: Arc<dyn StorageAdapter>) -> Self {
+        self.storage = Some(adapter);
+        self
+    }
+
+    /// Where submit outcomes (written, replayed, refused) are recorded.
+    #[must_use]
+    pub fn on_submit_audit(mut self, sink: impl SubmitAuditSink + 'static) -> Self {
+        self.audit = Some(Arc::new(sink));
+        self
+    }
+
     /// Checks every setting and registration and builds the server.
     ///
     /// # Errors
@@ -323,6 +345,9 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 }
             }
         }
+        let storage = self.storage.map(|adapter| {
+            StorageService::new(adapter, &self.app_id, &self.environment, Arc::clone(&clock))
+        });
         Ok(EachformServer {
             inner: Arc::new(Inner {
                 app_id: self.app_id,
@@ -334,6 +359,8 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 ids,
                 allowed_origins: self.allowed_origins,
                 base_path: self.base_path,
+                storage,
+                audit: self.audit,
             }),
         })
     }
