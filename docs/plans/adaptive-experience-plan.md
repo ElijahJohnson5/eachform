@@ -788,7 +788,10 @@ rearranges the job page from Studio (Customize, then "Rearrange this job page": 
 in place, and publishes it after review. Follow-ups on `wp/e6-region-followups`: one plan can
 rearrange a region and add guards (one artifact, the layout pinned beside the compiled guard), and
 the one-layout refusals name the feature in the way as people see it, never by its id.
-Navigation customization (§11.2) is not started.
+Navigation customization (§11.2) done on `wp/e6-nav` (ADR-0041, tentative: floors proposed): a
+tenant admin arranges FieldOps's main menu from Studio ("Customize the menu" on Home, or "Arrange
+this menu" under More), previews it in place, and publishes it; hiding one of FieldOps's entries
+is reviewed under Recommended.
 
 | §13 layer       | Replaceable regions (E6-p)                                                                                                                                                                                            |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -801,6 +804,18 @@ Navigation customization (§11.2) is not started.
 | Studio          | Region editor (drag and keyboard, hide and show, beside, 1–3 columns) next to the chat, in-place preview through `draftOverride`, plain review text                                                                   |
 | Policy          | `region.replace`, review in every preset; management refuses a second layout at install, rollback, publish and restore; Console "How the page changes"                                                                |
 | Tests           | Unit across layers; `regions.e2e.ts`, `studio-regions.e2e.ts` and `studio-region-guards.e2e.ts`; keyboard and screen reader (announcer) in the editor                                                                 |
+
+| §13 layer       | Navigation customization (E6-n)                                                                                                                                                                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Protocol        | Contract slot `menu: { entries, pages }`; catalog menu entries with labels, `reserved` and roles; plan `navigation`; `menu` ui-tree root; `navigation.arrange` and `navigation.hide` facts; Rust and TS fixtures                                    |
+| Checker         | `plan.navigation.*` codes: a known menu, entries it declares and never reserved ones, pages only where it lists them, each link once, distinct group names, 24 items / 16 per group / 6 groups / 64 names, never empty                              |
+| Lowering        | `navigation/<kebab>.json` per menu, deterministic; plans without one keep their digests; with guards, the template's `ui` names the profile and the build worker pins it                                                                            |
+| Runtime and SDK | Runtime refuses a second profile; `eachform.navigation()`, `navEntry()`, `resolveNavigation()` (visibility before profile, index skip, 450 ms, default on any failure); `useNavigationMenu` with the draft in place                                 |
+| Catalog         | Menu with entries, labels, roles and reserved marks; `doctor` EF0159 when no layout resolves a menu or a navigable page surface is in no menu                                                                                                       |
+| Authoring       | `arrangeMenu` (its own inverse), changelog lines, tool docs, six evals                                                                                                                                                                              |
+| Studio          | Menu editor (drag and keyboard reorder with announcements, rename in place, groups, hide and show, reserved entries locked with why) beside the chat, in-place preview, "Customize the menu" on Home and "Arrange this menu" in More                |
+| Policy          | `navigation.arrange` presentation (permit under Recommended), `navigation.hide` of a host entry reviewed under Recommended, no floor; management refuses a second profile at install, publish, rollback and restore; Console "How the menu changes" |
+| Tests           | Unit across layers; `studio-navigation.e2e.ts`; keyboard, focus and announcer checks in the editor                                                                                                                                                  |
 
 ### 11.1 Regions and host blocks
 
@@ -835,6 +850,8 @@ eachform.block('job.summary', { props: JobRef, component: 'JobSummary' });
   class `region.replace` (floor: review in this plan).
 
 ### 11.2 Navigation customization
+
+Built as ADR-0041 records (a host menu is a slot, entries are customizable unless `reserved`).
 
 - The provider marks navigation entries `customizable` and keeps reserved ones fixed.
 - A tenant's navigation profile reorders, renames, groups and hides customizable entries and places
