@@ -15,7 +15,7 @@
  * const region = await experimentalResolveRegion(eachform, trustedContext, {
  *   region: 'job.details.main', context: { jobId },
  * });
- * const blocks = regionBlocks(region, { jobChecklist: () => <JobChecklist jobId={jobId} /> });
+ * const blocks = regionBlocks(region, { jobChecklist: <JobChecklist jobId={jobId} /> });
  * // <EachformRegion name="job.details.main" context={{ jobId }} resolution={region} blocks={blocks}>
  * //   {default children}
  * // </EachformRegion>   (from @eachform/react/regions-experimental)

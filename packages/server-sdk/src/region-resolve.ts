@@ -175,19 +175,20 @@ export async function resolveRegion(
 }
 
 /**
- * The host's block elements for a resolution, built only for the blocks it places (so a hidden
- * block is never rendered, and its data never read). Empty for the default: the page's own
- * children are the default.
+ * The host's block elements for a resolution: only the blocks it places. Pass React elements
+ * (creating one renders nothing): a server-rendered page then renders, and reads the data of,
+ * only the placed blocks, never a hidden one. Empty for the default, whose blocks are the page's
+ * own children.
  */
 export function regionBlocks<T>(
   resolution: RegionResolution,
-  factories: Readonly<Record<string, () => T>>,
+  elements: Readonly<Record<string, T>>,
 ): Record<string, T> {
   if (resolution.status !== 'replaced') return {};
   const blocks: Record<string, T> = {};
   for (const name of resolution.blocks) {
-    const factory = Object.hasOwn(factories, name) ? factories[name] : undefined;
-    if (factory !== undefined) blocks[name] = factory();
+    const element = Object.hasOwn(elements, name) ? elements[name] : undefined;
+    if (element !== undefined) blocks[name] = element;
   }
   return blocks;
 }

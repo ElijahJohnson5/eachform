@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import type { TrustedContext } from './context.ts';
@@ -268,20 +268,14 @@ describe('resolution', () => {
 });
 
 describe('regionBlocks', () => {
-  it('builds only the placed blocks; nothing for the default', async () => {
+  it('keeps only the placed blocks; nothing for the default', async () => {
     served = [panel('job-workbench')];
-    const summary = vi.fn<() => string>(() => 'summary');
-    const factories = {
-      jobSummary: summary,
-      jobChecklist: () => 'checklist',
-      jobPhotos: () => 'photos',
-    };
-    expect(regionBlocks(await resolve(), factories)).toEqual({
+    const elements = { jobSummary: 'summary', jobChecklist: 'checklist', jobPhotos: 'photos' };
+    expect(regionBlocks(await resolve(), elements)).toEqual({
       jobChecklist: 'checklist',
       jobPhotos: 'photos',
     });
-    expect(summary).not.toHaveBeenCalled();
     served = [];
-    expect(regionBlocks(await resolve(), factories)).toEqual({});
+    expect(regionBlocks(await resolve(), elements)).toEqual({});
   });
 });
