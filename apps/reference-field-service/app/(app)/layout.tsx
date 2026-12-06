@@ -12,6 +12,7 @@ import { studioOptionsFor } from '../../src/server/studio-options.ts';
 import { fieldOpsComponents } from '../../src/ui/eachform-components.tsx';
 import { roleLabel } from '../../src/ui/format.ts';
 import { MainNav } from '../../src/ui/main-nav.tsx';
+import { ServerRefresh } from '../../src/ui/server-refresh.tsx';
 import { logoutAction, switchOrganizationAction } from './actions.ts';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
@@ -23,78 +24,81 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     eachform.listNavigation(trustedContextFor(actor)),
   ]);
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-          <div className="flex items-center gap-5">
-            <Link href="/jobs" className="text-lg font-semibold text-blue-800">
-              FieldOps
-            </Link>
-            <MainNav
-              features={featurePages.map((page) => ({
-                href: `/custom/${page.slug}`,
-                label: page.label,
-              }))}
-              admin={actor.role === 'admin'}
-            />
-          </div>
-          <div className="flex min-w-0 items-center gap-4 text-sm">
-            {organizations.length > 1 ? (
-              // Keyed so the select shows the active organization again after a switch.
-              <form
-                key={actor.tenantId}
-                action={switchOrganizationAction}
-                className="flex items-center gap-2"
-              >
-                <label htmlFor="organization" className="sr-only">
-                  Organization
-                </label>
-                <select
-                  id="organization"
-                  name="tenantId"
-                  defaultValue={actor.tenantId}
-                  className="rounded-md border border-slate-300 px-2 py-1.5"
+    // A saved feature form or a version going live refreshes the header and cached pages.
+    <ServerRefresh>
+      <div className="min-h-screen">
+        <header className="border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+            <div className="flex items-center gap-5">
+              <Link href="/jobs" className="text-lg font-semibold text-blue-800">
+                FieldOps
+              </Link>
+              <MainNav
+                features={featurePages.map((page) => ({
+                  href: `/custom/${page.slug}`,
+                  label: page.label,
+                }))}
+                admin={actor.role === 'admin'}
+              />
+            </div>
+            <div className="flex min-w-0 items-center gap-4 text-sm">
+              {organizations.length > 1 ? (
+                // Keyed so the select shows the active organization again after a switch.
+                <form
+                  key={actor.tenantId}
+                  action={switchOrganizationAction}
+                  className="flex items-center gap-2"
                 >
-                  {organizations.map((organization) => (
-                    <option key={organization.tenantId} value={organization.tenantId}>
-                      {organization.name}
-                    </option>
-                  ))}
-                </select>
+                  <label htmlFor="organization" className="sr-only">
+                    Organization
+                  </label>
+                  <select
+                    id="organization"
+                    name="tenantId"
+                    defaultValue={actor.tenantId}
+                    className="rounded-md border border-slate-300 px-2 py-1.5"
+                  >
+                    {organizations.map((organization) => (
+                      <option key={organization.tenantId} value={organization.tenantId}>
+                        {organization.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="submit"
+                    className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    Switch organization
+                  </button>
+                </form>
+              ) : null}
+              <span className="min-w-0 text-slate-600">
+                <span className="font-medium text-slate-900">{tenant?.name}</span>
+                {' · '}
+                {actor.name} ({roleLabel(actor.role)})
+              </span>
+              <form action={logoutAction}>
                 <button
                   type="submit"
                   className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
                 >
-                  Switch organization
+                  Sign out
                 </button>
               </form>
-            ) : null}
-            <span className="min-w-0 text-slate-600">
-              <span className="font-medium text-slate-900">{tenant?.name}</span>
-              {' · '}
-              {actor.name} ({roleLabel(actor.role)})
-            </span>
-            <form action={logoutAction}>
-              <button
-                type="submit"
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
-              >
-                Sign out
-              </button>
-            </form>
+            </div>
           </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
-      {/* Studio for admins, opened by a Customize button (StudioLauncher) on any page. Keyed
+        </header>
+        <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+        {/* Studio for admins, opened by a Customize button (StudioLauncher) on any page. Keyed
           to the organization and user, so a switch starts it over. */}
-      {actor.role === 'admin' ? (
-        <EachformStudioDrawer
-          key={`${actor.tenantId}:${actor.userId}`}
-          {...studioOptionsFor(actor)}
-          components={fieldOpsComponents}
-        />
-      ) : null}
-    </div>
+        {actor.role === 'admin' ? (
+          <EachformStudioDrawer
+            key={`${actor.tenantId}:${actor.userId}`}
+            {...studioOptionsFor(actor)}
+            components={fieldOpsComponents}
+          />
+        ) : null}
+      </div>
+    </ServerRefresh>
   );
 }
