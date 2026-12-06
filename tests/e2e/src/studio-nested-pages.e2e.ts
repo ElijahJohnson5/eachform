@@ -140,6 +140,14 @@ describe('ADR-0039: child pages, return after save and writable anchors', () => 
         .getByRole('link', { name: 'Check out equipment' })
         .count(),
     ).toBe(0);
+    // FieldOps's job status reads in its own words, as the job page's badge does.
+    expect(
+      await jobRow(admin, OPEN_JOB.title).getByText('In progress', { exact: true }).count(),
+    ).toBe(1);
+    expect(
+      await jobRow(admin, DONE_JOB.title).getByText('Completed', { exact: true }).count(),
+    ).toBe(1);
+    expect(await main.getByText(/\b(in_progress|completed|scheduled)\b/).count()).toBe(0);
     // The fields keep their columns whether or not the row offers the link.
     expect(await statusLeft(admin, DONE_JOB.title)).toBe(await statusLeft(admin, OPEN_JOB.title));
     await shots(admin, 'after/app-equipment');
