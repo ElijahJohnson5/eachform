@@ -1,15 +1,18 @@
 use laravel::config::Section;
 
-/// The Console as an Eachform host (DF-1 spike, `docs/dogfood/spike.md`). Off unless
-/// `EACHFORM_CONSOLE_FEATURES` is set: then the Console behaves exactly as without the spike, and
-/// its Eachform routes answer the same 404 as any unknown path.
+/// The Console as an Eachform host (DF-7, `docs/dogfood/console-host.md`). Off unless
+/// `EACHFORM_CONSOLE_FEATURES` is set (D7): unset, no SDK is built, the host route answers the
+/// same 404 as any unknown path and no runtime setting is read, so a self-hosted Console is
+/// exactly the product without features.
 #[derive(Debug, Clone, Section)]
 pub struct ConsoleFeatures {
-    /// Break-glass: features in the Console are on only when this is `true`. Read at startup.
-    #[env("EACHFORM_CONSOLE_FEATURES", default = false)]
-    pub enabled: bool,
+    /// `on` or `off` (also `true`/`false`, `1`/`0`); read at startup. Unset is off without a
+    /// word; an explicit `off` is the break-glass and is logged and audited at startup.
+    #[env("EACHFORM_CONSOLE_FEATURES")]
+    pub features: Option<String>,
 
-    /// The Console's runtime, origin only. Plain `http:` only to a loopback host (ADR-0010).
+    /// The Console's runtime, origin only. Plain `http:` only to a loopback host; `https` is
+    /// TLS 1.3 with X25519MLKEM768 (ADR-0010).
     #[env("EACHFORM_CONSOLE_RUNTIME_URL")]
     pub runtime_url: Option<String>,
 
@@ -21,20 +24,138 @@ pub struct ConsoleFeatures {
     #[env("EACHFORM_CONSOLE_RUNTIME_SECRET")]
     pub runtime_secret: Option<String>,
 
+    /// PEM file of the CA that signs an `https` runtime's certificate (the OS roots otherwise).
+    #[env("EACHFORM_CONSOLE_RUNTIME_CA_FILE")]
+    pub runtime_ca_file: Option<String>,
+
     /// The Console's app id in its own control plane.
     #[env("EACHFORM_CONSOLE_APP_ID", default = "console")]
     pub app_id: String,
 
-    /// The environment the Console's runtime serves.
+    /// The environment of the `console` app this deployment serves.
     #[env("EACHFORM_CONSOLE_ENVIRONMENT", default = "development")]
     pub environment: String,
+
+    /// The organization that provides the Console's features (owns the `console` app).
+    #[env("EACHFORM_CONSOLE_PROVIDER", default = "eachform")]
+    pub provider: String,
 
     /// The Console's public origins, comma-separated, exactly as browsers send `Origin`. A
     /// browser request with any other `Origin` is refused. Default: `APP_URL`'s origin.
     #[env("EACHFORM_CONSOLE_ALLOWED_ORIGINS")]
     pub allowed_origins: Option<String>,
+}
 
-    /// Deadline of one runtime call, in milliseconds.
-    #[env("EACHFORM_CONSOLE_RUNTIME_TIMEOUT_MS", default = 1000)]
-    pub runtime_timeout_ms: u64,
+/// What `EACHFORM_CONSOLE_FEATURES` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    /// Never turned on: today's Console, nothing logged or audited.
+    Unset,
+    /// Features on: the SDK is built and checked at startup.
+    On,
+    /// Turned off on purpose (the break-glass): defaults everywhere, logged and audited.
+    Off,
+}
+
+impl Switch {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unset => "unset",
+            Self::On => "on",
+            Self::Off => "off",
+        }
+    }
+}
+
+impl ConsoleFeatures {
+    /// The switch; an error for a value that is neither on nor off, so a typo never half-works.
+    pub fn switch(&self) -> Result<Switch, String> {
+        let value = self.features.as_deref().map(str::trim).unwrap_or_default();
+        match value.to_ascii_lowercase().as_str() {
+            "" => Ok(Switch::Unset),
+            "on" | "true" | "1" => Ok(Switch::On),
+            "off" | "false" | "0" => Ok(Switch::Off),
+            _ => Err(format!(
+                "EACHFORM_CONSOLE_FEATURES must be `on` or `off`, not `{value}`."
+            )),
+        }
+    }
+
+    /// Whether the Console's features are on. An invalid value is off (startup refuses it).
+    pub fn is_on(&self) -> bool {
+        self.switch() == Ok(Switch::On)
+    }
+
+    /// The allowed origins: the configured list, else `app_url`'s origin; empty when neither
+    /// gives one.
+    pub fn origins(&self, app_url: &str) -> Vec<String> {
+        match self.allowed_origins.as_deref().filter(|list| !list.trim().is_empty()) {
+            Some(list) => list
+                .split(',')
+                .map(str::trim)
+                .filter(|origin| !origin.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            None => origin_of(app_url).into_iter().collect(),
+        }
+    }
+
+    /// The runtime settings that are missing, by variable name.
+    pub fn missing_runtime_settings(&self) -> Vec<&'static str> {
+        let blank = |value: &Option<String>| value.as_deref().is_none_or(|v| v.trim().is_empty());
+        [
+            ("EACHFORM_CONSOLE_RUNTIME_URL", &self.runtime_url),
+            ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", &self.runtime_key_id),
+            ("EACHFORM_CONSOLE_RUNTIME_SECRET", &self.runtime_secret),
+        ]
+        .into_iter()
+        .filter(|(_, value)| blank(value))
+        .map(|(name, _)| name)
+        .collect()
+    }
+}
+
+/// `scheme://host[:port]` of an absolute `http(s)` URL.
+fn origin_of(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    (!authority.is_empty()).then(|| format!("{scheme}://{}", authority.to_ascii_lowercase()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with(features: Option<&str>) -> ConsoleFeatures {
+        ConsoleFeatures {
+            features: features.map(str::to_owned),
+            ..ConsoleFeatures::default()
+        }
+    }
+
+    #[test]
+    fn the_switch_is_on_off_or_unset() {
+        assert_eq!(with(None).switch(), Ok(Switch::Unset));
+        assert_eq!(with(Some(" ")).switch(), Ok(Switch::Unset));
+        assert_eq!(with(Some("on")).switch(), Ok(Switch::On));
+        assert_eq!(with(Some("TRUE")).switch(), Ok(Switch::On));
+        assert_eq!(with(Some("off")).switch(), Ok(Switch::Off));
+        assert!(with(Some("yes")).switch().is_err());
+        assert!(!with(Some("yes")).is_on());
+    }
+
+    #[test]
+    fn origins_default_to_app_url() {
+        let config = with(None);
+        assert_eq!(config.origins("http://127.0.0.1:8000/x"), ["http://127.0.0.1:8000"]);
+        assert!(config.origins("not a url").is_empty());
+        let listed = ConsoleFeatures {
+            allowed_origins: Some("https://a.test, https://b.test".to_owned()),
+            ..ConsoleFeatures::default()
+        };
+        assert_eq!(listed.origins("http://ignored"), ["https://a.test", "https://b.test"]);
+    }
 }

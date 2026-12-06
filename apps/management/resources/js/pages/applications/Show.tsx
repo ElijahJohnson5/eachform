@@ -4,6 +4,7 @@ import { ActivityFeed } from '@/components/activity-feed.tsx';
 import { AttentionList } from '@/components/attention-list.tsx';
 import type { AttentionItem } from '@/components/attention-list.tsx';
 import { EmptyState, PageHeader, Section } from '@/components/common.tsx';
+import { ConsoleSlot } from '@/components/eachform/console-slot.tsx';
 import { EnvironmentHealthList } from '@/components/environment-health.tsx';
 import type { EnvironmentHealth } from '@/components/environment-health.tsx';
 import { SetupChecklist } from '@/components/setup-checklist.tsx';
@@ -83,6 +84,7 @@ export default function Show({
               setup={environment}
             />
           ))}
+          <ConsoleSlot name="overview.attention" context={{ app: app.slug }} />
           <Section title="Needs your attention">
             <AttentionList org={org.slug} app={app.slug} items={attention} />
           </Section>

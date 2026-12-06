@@ -1,6 +1,6 @@
-//! The Console as an Eachform host (DF-1 spike): the catch-all route `POST
-//! /api/eachform/orgs/{org}/{*rest}` against a real loopback fake runtime that checks every
-//! request signature and MACs its answers (`support/fake_runtime.rs`).
+//! The Console as an Eachform host (DF-7a): the Laravel adapter of `eachform-server` on
+//! `/api/eachform/{*rest}`, against a real loopback fake runtime that checks every request
+//! signature and MACs its answers (`support/fake_runtime.rs`).
 #![allow(clippy::unwrap_used)]
 
 mod support;
@@ -18,11 +18,10 @@ fn with_features() -> Application {
     let url = fake_runtime::bind();
     app::testing::configure()
         .with_envs([
-            ("EACHFORM_CONSOLE_FEATURES", "true".to_owned()),
+            ("EACHFORM_CONSOLE_FEATURES", "on".to_owned()),
             ("EACHFORM_CONSOLE_RUNTIME_URL", url),
             ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", fake_runtime::KEY_ID.to_owned()),
             ("EACHFORM_CONSOLE_RUNTIME_SECRET", fake_runtime::secret_hex()),
-            ("EACHFORM_CONSOLE_RUNTIME_TIMEOUT_MS", "500".to_owned()),
         ])
         .create()
 }
@@ -36,7 +35,7 @@ fn slots_url(organization: &Organization) -> String {
 }
 
 fn slot_body(feature: &str) -> Value {
-    json!({ "slot": "feature.details.sidebar", "slotContext": { "feature": feature } })
+    json!({ "slot": "feature.details.sidebar", "slotContext": { "app": "fieldservice", "feature": feature } })
 }
 
 /// A same-origin browser post, as `@eachform/react` sends it.
@@ -102,11 +101,9 @@ async fn identity_comes_only_from_the_session(app: Application) {
     let guest = post(&app, &slots_url(&acme), None, &slot_body("billing")).await;
     guest.assert_status(401);
     assert_eq!(error_of(&guest), "unauthenticated");
-    // Another organization's member: the uniform 404, for an organization that exists...
+    // Another organization's member, an organization that does not exist and no organization
+    // at all: the same 404, byte for byte.
     let other = post(&app, &slots_url(&acme), Some(&outsider), &slot_body("billing")).await;
-    other.assert_status(404);
-    assert_eq!(error_of(&other), "not_found");
-    // ...and one that does not.
     let missing = post(
         &app,
         "/api/eachform/orgs/nowhere/slots",
@@ -114,11 +111,27 @@ async fn identity_comes_only_from_the_session(app: Application) {
         &slot_body("billing"),
     )
     .await;
-    missing.assert_status(404);
+    let none = post(&app, "/api/eachform/slots", Some(&member), &slot_body("billing")).await;
+    for response in [&other, &missing, &none] {
+        response.assert_status(404);
+        assert_eq!(response.text(), other.text());
+        assert_eq!(response.header("content-type"), other.header("content-type"));
+    }
+    assert_eq!(error_of(&other), "not_found");
     // A tenant or actor in the body is refused, not used.
-    let forged =
-        json!({ "slot": "feature.details.sidebar", "slotContext": { "feature": "billing" }, "tenantId": globex.id });
+    let forged = json!({
+        "slot": "feature.details.sidebar",
+        "slotContext": { "app": "fieldservice", "feature": "billing" },
+        "tenantId": globex.id,
+    });
     post(&app, &slots_url(&acme), Some(&member), &forged)
+        .await
+        .assert_status(400);
+    let in_context = json!({
+        "slot": "feature.details.sidebar",
+        "slotContext": { "app": "fieldservice", "feature": "billing", "tenantId": globex.id },
+    });
+    post(&app, &slots_url(&acme), Some(&member), &in_context)
         .await
         .assert_status(400);
     assert!(fake_runtime::received().is_empty());
@@ -132,7 +145,8 @@ async fn browser_checks_come_before_anything_else(app: Application) {
     let url = slots_url(&acme);
     let body = serde_json::to_vec(&slot_body("billing")).unwrap();
 
-    // No CSRF header (a cross-site form cannot send one).
+    // No CSRF header (a cross-site form cannot send one), a foreign origin, cross-site fetch
+    // metadata: refused before anything else, for a member and an outsider alike.
     let response = app
         .post(&url)
         .acting_as(&owner)
@@ -140,7 +154,6 @@ async fn browser_checks_come_before_anything_else(app: Application) {
         .body(body.clone())
         .await;
     response.assert_status(403);
-    // A foreign origin.
     let response = app
         .post(&url)
         .acting_as(&owner)
@@ -150,7 +163,6 @@ async fn browser_checks_come_before_anything_else(app: Application) {
         .body(body.clone())
         .await;
     response.assert_status(403);
-    // Cross-site fetch metadata.
     let response = app
         .post(&url)
         .acting_as(&owner)
@@ -169,18 +181,24 @@ async fn browser_checks_come_before_anything_else(app: Application) {
         .body(body)
         .await;
     response.assert_status(415);
-    // Too large.
-    let huge = json!({ "slot": "feature.details.sidebar", "slotContext": { "feature": "x".repeat(20_000) } });
+    // Over 16 KiB.
+    let huge =
+        json!({ "slot": "feature.details.sidebar", "slotContext": { "app": "x".repeat(20_000), "feature": "f" } });
     post(&app, &url, Some(&owner), &huge).await.assert_status(413);
-    // Unknown slot, bad context, unknown host route.
+    // Unknown slot, a context that does not fit the slot, a route the SDK does not serve, a malformed submit.
     let unknown = json!({ "slot": "nowhere.sidebar", "slotContext": {} });
     post(&app, &url, Some(&owner), &unknown).await.assert_status(404);
     let bad = json!({ "slot": "feature.details.sidebar", "slotContext": { "job": "1" } });
     post(&app, &url, Some(&owner), &bad).await.assert_status(400);
-    let other = format!("/api/eachform/orgs/{}/submit", acme.slug);
+    let other = format!("/api/eachform/orgs/{}/nowhere", acme.slug);
     post(&app, &other, Some(&owner), &slot_body("billing"))
         .await
         .assert_status(404);
+    // The SDK serves submit since DF-5: a slot's body there is malformed, and nothing reaches the runtime.
+    let submit = format!("/api/eachform/orgs/{}/submit", acme.slug);
+    post(&app, &submit, Some(&owner), &slot_body("billing"))
+        .await
+        .assert_status(400);
     assert!(fake_runtime::received().is_empty());
 }
 
@@ -204,26 +222,89 @@ async fn every_runtime_failure_renders_the_default(app: Application) {
     }
     // Each of them reached the runtime with a valid signature: the refusals are the Console's.
     assert_eq!(fake_runtime::received().len(), 4);
-    // A panel that needs host data the Console does not serve yet is dropped, not half-rendered.
-    let response = post(&app, &slots_url(&acme), Some(&owner), &slot_body("needs-data")).await;
-    response.assert_ok();
-    let body = response.json();
-    assert_eq!(body, json!({ "panels": [] }));
 }
 
-#[laravel::test]
-async fn without_the_flag_the_route_does_not_exist(app: Application) {
-    let acme = organization("acme").await;
-    let owner = user(&acme, Role::Owner).await;
-    post(&app, &slots_url(&acme), Some(&owner), &slot_body("billing"))
-        .await
-        .assert_status(404);
+#[laravel::test(app = with_features)]
+async fn panels_read_the_tenants_own_data_and_nothing_else(app: Application) {
+    fake_runtime::serve();
+    let fx = support::fixture().await;
+    let globex = support::fixture_named("globex", "billing").await;
+
+    // A panel reading the organization's applications gets acme's, not globex's.
+    let reads = |feature: &str, app: &str| json!({ "slot": "feature.details.sidebar", "slotContext": { "app": app, "feature": feature } });
+    let url = slots_url(&fx.organization);
+    let response = post(&app, &url, Some(&fx.viewer), &reads("reads-apps-list", "fieldservice")).await;
+    response.assert_ok();
+    let body = response.json();
+    assert_eq!(
+        body["panels"][0]["data"]["rows"],
+        json!({ "items": [{ "slug": "fieldservice", "name": fx.application.name }] })
+    );
+    // The environments of acme's own app...
+    let response = post(
+        &app,
+        &url,
+        Some(&fx.viewer),
+        &reads("reads-environments-list", "fieldservice"),
+    )
+    .await;
+    assert_eq!(
+        response.json()["panels"][0]["data"]["rows"]["items"][0]["name"],
+        "development"
+    );
+    // ...but globex's app is not found from acme: the panel is dropped, the page keeps its default.
+    let response = post(
+        &app,
+        &url,
+        Some(&fx.viewer),
+        &reads("reads-environments-list", "billing"),
+    )
+    .await;
+    response.assert_ok();
+    assert_eq!(response.json(), json!({ "panels": [] }));
+    // Members by name and role, never their emails.
+    let response = post(
+        &app,
+        &url,
+        Some(&fx.viewer),
+        &reads("reads-members-list", "fieldservice"),
+    )
+    .await;
+    let members = response.json()["panels"][0]["data"]["rows"]["items"].clone();
+    assert_eq!(members.as_array().map(Vec::len), Some(4));
+    assert!(!members.to_string().contains('@'));
+    for user in [&globex.owner, &globex.viewer] {
+        assert!(
+            !members.to_string().contains(&user.name),
+            "no other organization's members"
+        );
+    }
+    // A resource the contract does not offer is dropped too.
+    let response = post(
+        &app,
+        &url,
+        Some(&fx.viewer),
+        &reads("reads-features-get", "fieldservice"),
+    )
+    .await;
+    assert_eq!(response.json(), json!({ "panels": [] }));
+}
+
+#[laravel::test(app = with_features)]
+async fn doctor_finds_the_route_at_the_base_path(app: Application) {
+    // `eachform doctor` sends a plain GET to {basePath}/slots and expects the SDK's 405.
+    let response = app
+        .get("/api/eachform/slots")
+        .header("accept", "application/json")
+        .await;
+    response.assert_status(405);
+    assert_eq!(response.header("allow"), Some("POST"));
 }
 
 const FEATURE_PAGE: &str = "/orgs/acme/apps/fieldservice/features/installation-compliance";
 
 #[laravel::test(app = with_features)]
-async fn the_feature_page_names_the_slot_route_when_features_are_on(app: Application) {
+async fn organization_pages_name_the_slot_route_when_features_are_on(app: Application) {
     let fx = support::fixture().await;
     support::push_draft(&app, &fx, "1.0.0").await;
     app.get(FEATURE_PAGE)
@@ -232,16 +313,9 @@ async fn the_feature_page_names_the_slot_route_when_features_are_on(app: Applica
         .assert_inertia()
         .component("features/Show")
         .equals("eachform.slotEndpoint", "/api/eachform/orgs/acme/slots");
-}
-
-#[laravel::test]
-async fn the_feature_page_has_no_slot_route_when_features_are_off(app: Application) {
-    let fx = support::fixture().await;
-    support::push_draft(&app, &fx, "1.0.0").await;
-    app.get(FEATURE_PAGE)
+    app.get("/dashboard")
         .acting_as(&fx.viewer)
         .await
         .assert_inertia()
-        .component("features/Show")
         .equals("eachform", Value::Null);
 }

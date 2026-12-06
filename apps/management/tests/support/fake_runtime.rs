@@ -1,4 +1,4 @@
-//! A tiny real runtime for the Console's host route tests (DF-1 spike): an HTTP/1.1 server on
+//! A tiny real runtime for the Console's host route tests: an HTTP/1.1 server on
 //! loopback that refuses any request whose `x-eachform-*` signature does not verify, and MACs its
 //! answers with the response key, as `eachform-runtime` does. What it answers depends on the slot
 //! context's `feature` hint, so one server covers every case:
@@ -7,10 +7,12 @@
 //! - `server-error`: a signed 500;
 //! - `hang`: no answer for 3 s;
 //! - `wrong-trace`: a resolution for another trace id;
-//! - `needs-data`: a panel that reads a resource (the spike Console serves none);
+//! - `reads-<resource>` (`reads-apps-list` for `apps.list`): a panel that reads that resource, with the input it
+//!   takes built from the slot context (`app`, and `environment` = `development`);
 //! - anything else: one static panel.
 
 use std::net::TcpListener as StdListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -28,6 +30,8 @@ pub const SECRET: [u8; 32] = [0x5a; 32];
 static LISTENER: OnceLock<Mutex<Option<StdListener>>> = OnceLock::new();
 /// Every slot-request the fake accepted (verified), in order.
 static RECEIVED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+/// Every connection made to the fake, verified or not.
+static CONNECTIONS: AtomicUsize = AtomicUsize::new(0);
 
 pub fn secret_hex() -> String {
     SECRET.iter().map(|b| format!("{b:02x}")).collect()
@@ -48,6 +52,7 @@ pub fn serve() {
     let listener = TcpListener::from_std(listener).unwrap();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
+            CONNECTIONS.fetch_add(1, Ordering::SeqCst);
             tokio::spawn(answer(stream));
         }
     });
@@ -55,6 +60,11 @@ pub fn serve() {
 
 pub fn received() -> Vec<Value> {
     RECEIVED.lock().unwrap().clone()
+}
+
+/// How many connections reached the fake at all.
+pub fn connections() -> usize {
+    CONNECTIONS.load(Ordering::SeqCst)
 }
 
 struct Incoming {
@@ -168,7 +178,11 @@ async fn answer(mut stream: TcpStream) {
         "server-error" => (500, json!({ "error": "internal" }), SECRET),
         "bad-mac" => (200, resolution(&trace, &static_panel()), [0x11; 32]),
         "wrong-trace" => (200, resolution(&"f".repeat(32), &static_panel()), SECRET),
-        "needs-data" => (200, resolution(&trace, &data_panel()), SECRET),
+        hint if hint.starts_with("reads-") => {
+            let resource = hint["reads-".len()..].replacen('-', ".", 1);
+            let panel = data_panel(&resource, &slot_request["slotContext"]);
+            (200, resolution(&trace, &panel), SECRET)
+        }
         "hang" => {
             tokio::time::sleep(Duration::from_secs(3)).await;
             (200, resolution(&trace, &static_panel()), SECRET)
@@ -197,7 +211,10 @@ async fn write(stream: &mut TcpStream, status: u16, body: &[u8], mac: Option<&st
         body.len()
     );
     if let Some(mac) = mac {
-        head.push_str(&format!("x-eachform-response-signature: {mac}\r\n"));
+        // Like the runtime: the MAC and the key id it was made with.
+        head.push_str(&format!(
+            "x-eachform-response-signature: {mac}\r\n{HEADER_KEY_ID}: {KEY_ID}\r\n"
+        ));
     }
     head.push_str("\r\n");
     let _ = stream.write_all(head.as_bytes()).await;
@@ -218,15 +235,21 @@ pub fn static_panel() -> Value {
     })
 }
 
-fn data_panel() -> Value {
+/// A panel that reads `resource` (its tree only names the data key).
+fn data_panel(resource: &str, slot_context: &Value) -> Value {
+    let input = match resource {
+        "apps.list" | "members.list" => json!({}),
+        "installations.list" => json!({ "app": slot_context["app"], "environment": "development" }),
+        _ => json!({ "app": slot_context["app"] }),
+    };
     json!({
         "feature": "console-insights",
         "panelId": "sidebar",
         "tree": {
             "protocol": 1,
-            "data": { "feature": { "resource": "features.get", "input": {} } },
-            "root": { "type": "text", "value": { "bind": "data.feature.name" } }
+            "data": { "rows": { "resource": resource, "input": {} } },
+            "root": { "type": "text", "value": "Insights" }
         },
-        "data": { "feature": { "resource": "features.get", "input": {} } }
+        "data": { "rows": { "resource": resource, "input": input } }
     })
 }

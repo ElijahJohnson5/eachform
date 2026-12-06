@@ -61,6 +61,8 @@ export interface SharedProps {
   auth: { id: number; name: string; email: string } | null;
   organizations: { slug: string; name: string; role: Role }[];
   nav?: OrgNav;
+  /** The Console's own feature slot route, on an organization's pages while features are on. */
+  eachform?: { slotEndpoint: string } | null;
   [key: string]: unknown;
 }
 

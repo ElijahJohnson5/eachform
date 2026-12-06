@@ -7,6 +7,7 @@ pub mod actions;
 mod app;
 pub mod config;
 mod console;
+pub mod eachform;
 pub mod events;
 pub mod http;
 pub mod jobs;

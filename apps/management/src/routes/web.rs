@@ -24,11 +24,13 @@ pub fn routes(route: &mut Router) {
     // An invitation's link works signed in or not (security review P3X-1).
     route.get("/invitations/{token}", invitations::show);
 
-    // The Console as an Eachform host (DF-1 spike, off unless EACHFORM_CONSOLE_FEATURES): one
-    // catch-all for the browser client's endpoints. It authenticates and checks CSRF itself, in
-    // the SDK's order (handlers/eachform_host.rs), so a guest gets a JSON 401, not a redirect.
+    // The Console as an Eachform host (DF-7, off unless EACHFORM_CONSOLE_FEATURES is on): one
+    // catch-all for the SDK's browser routes, `/api/eachform/orgs/{org}/slots` and the rest. The
+    // SDK checks CSRF and identity itself, in its own order (handlers/eachform_host.rs), so a
+    // guest gets a JSON 401, not a redirect, and `GET /api/eachform/slots` answers 405.
     route
-        .post("/api/eachform/orgs/{org}/{*rest}", eachform_host::store)
+        .any("/api/eachform/{*rest}", eachform_host::handle)
+        .middleware(LimitBody::bytes(eachform_host::MAX_BODY_BYTES))
         .without_middleware::<PreventRequestForgery>();
 
     route.middleware(Authenticate).group(|route| {

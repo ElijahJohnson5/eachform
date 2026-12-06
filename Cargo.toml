@@ -12,6 +12,8 @@ publish = false
 eachform-protocol = { path = "crates/protocol" }
 # The build worker verifies artifacts with the runtime's own bundle checks and guard sandbox.
 eachform-runtime = { path = "crates/runtime" }
+# The Rust host SDK (ADR-0044); the Console is its first host.
+eachform-server = { path = "crates/server-sdk" }
 # Shared: serde/serde_json are used by protocol and management alike.
 # Protocol (WP-C): schema validation, RFC 8785 canonical JSON, sha256 digests.
 # jsonschema: default features off = no HTTP/file `$ref` retrieval (schemas are embedded).

@@ -3,6 +3,10 @@
 **Date:** 2026-12-06 · **Branch:** `wp/df-1-spike` (from `wp/df-0-decisions`) · **Plan:**
 `docs/plans/console-dogfood-plan.md` §6 DF-1 · **ADR:** 0044 (tentative)
 
+> **Superseded by DF-7a** (`console-host.md`): the hand-written runtime client and handler below
+> are replaced by the Rust host SDK, and `eachform:console-spike-setup` by `console:setup`. This
+> record stays as the evidence of what Laravel Rust could do.
+
 **Result: every item held.** Laravel Rust 0.1.4 can do everything the Rust host SDK needs for a
 slot: a catch-all route, a raw JSON body, a session-derived trusted context, an outgoing signed
 call with a verified response MAC, a runtime that pulls from the same management that calls it,

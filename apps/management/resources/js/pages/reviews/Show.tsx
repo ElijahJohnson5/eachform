@@ -13,6 +13,7 @@ import {
   Section,
 } from '@/components/common.tsx';
 import { PolicyReadingView } from '@/components/decision/policy-reading.tsx';
+import { ConsoleSlot } from '@/components/eachform/console-slot.tsx';
 import { NameThisTenant } from '@/components/installations/tenant-name.tsx';
 import { PagePreview, isPreviewFixtures } from '@/components/preview/page-preview.tsx';
 import { ChangeList } from '@/components/review/change-list.tsx';
@@ -228,6 +229,10 @@ export default function Show({ org, app, environment, detail }: Props) {
 
         <aside id="decision" className="grid scroll-mt-16 gap-4 lg:sticky lg:top-20">
           <DecisionPanel org={org} app={app.slug} detail={detail} />
+          <ConsoleSlot
+            name="review.request.sidebar"
+            context={{ app: app.slug, environment: environment.name, review: request.id }}
+          />
           <Link
             href={routes.feature(org.slug, app.slug, request.feature)}
             className="text-sm text-graphite underline decoration-rule-strong underline-offset-4 hover:text-ink"
