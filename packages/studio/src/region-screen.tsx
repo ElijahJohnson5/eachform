@@ -47,9 +47,11 @@ function rememberChoice(instance: string | null, region: string, feature: string
   }
 }
 
-/** The customizations a layout can live in: installed ones Studio can change. */
+/** The customizations a layout can live in: ones the team has on, that Studio can change. */
 function candidates(features: readonly FeatureState[], authorable: (id: string) => boolean) {
-  return features.filter((feature) => feature.active !== null && authorable(feature.feature));
+  return features.filter(
+    (feature) => feature.active?.state === 'enabled' && authorable(feature.feature),
+  );
 }
 
 export function RearrangeScreen({

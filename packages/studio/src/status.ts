@@ -4,6 +4,7 @@
 // with the words the Console uses for the same state and at most one thing to do next. Pure, so
 // the wording is tested on its own.
 
+import { formatWhen } from './format.ts';
 import type { DraftBuild, FeatureState, Publication } from './types.ts';
 
 export type StatusKind =
@@ -270,18 +271,77 @@ export function featureStatus(feature: FeatureState, words: StatusWords): Studio
   if (!feature.active) {
     return status('none', 'Not installed', 'Not part of your app yet.', 'neutral');
   }
-  if (feature.active.state === 'disabled') {
+  if (feature.active.state === 'disabled') return offStatus(feature, words);
+  if (feature.active.settled === false && feature.switches?.[0]?.state === 'enabled') {
     return status(
-      'off',
-      'Turned off',
-      `${words.provider} turned this off for your organization.`,
-      'neutral',
+      'publishing',
+      'Turning on',
+      'Turning on… your team sees it again in a moment.',
+      'progress',
     );
   }
   return status('live', 'Live', 'Live for your team.', 'success');
 }
 
+/**
+ * A turned-off feature (ADR-0042): who turned it off and when, and that its records are kept.
+ * Until the app has caught up, it says it is turning off.
+ */
+function offStatus(feature: FeatureState, words: StatusWords): StudioStatus {
+  const off = feature.active?.turnedOff ?? null;
+  const when = formatWhen(off?.at);
+  const on = when === null ? '' : ` on ${when}`;
+  if (off?.by !== 'tenant') {
+    return status(
+      'off',
+      'Off',
+      `${words.provider} turned this off for your organization${on}. Only they can turn it on again.`,
+      'neutral',
+    );
+  }
+  if (feature.active?.settled === false) {
+    return status(
+      'publishing',
+      'Turning off',
+      'Turning off… your team stops seeing it in a moment.',
+      'progress',
+    );
+  }
+  const who = off.you === true ? 'You' : 'An admin of your organization';
+  return status(
+    'off',
+    'Off',
+    `${who} turned this off for your team${on}. Its records are kept.`,
+    'neutral',
+  );
+}
+
+/** Whether the organization may turn the feature off or on again itself (ADR-0042). */
+export type SwitchAction = 'turn-off' | 'turn-on';
+
+/**
+ * What an admin can do with one of the organization's own live features: turn it off, or turn it
+ * on again after their organization turned it off. `null` for provider features, a feature the
+ * provider turned off, anything still publishing, and people who can't publish.
+ */
+export function switchAction(feature: FeatureState, words: StatusWords): SwitchAction | null {
+  const { active } = feature;
+  if (!words.canPublish || feature.owner !== 'tenant' || active === null) return null;
+  if (feature.requests.some((request) => PENDING_STATES.has(request.state))) return null;
+  if (active.state === 'enabled') return 'turn-off';
+  return active.turnedOff?.by === 'tenant' ? 'turn-on' : null;
+}
+
+/** Whether the feature is turned off for the organization (by anyone). */
+export function isOff(feature: FeatureState): boolean {
+  return feature.active?.state === 'disabled';
+}
+
 /** Whether Studio should keep following a feature (something is under way). */
 export function isPending(feature: FeatureState): boolean {
-  return feature.requests.some((request) => PENDING_STATES.has(request.state));
+  return (
+    feature.requests.some((request) => PENDING_STATES.has(request.state)) ||
+    // A turn-off or turn-on the app hasn't caught up with yet.
+    (feature.active?.settled === false && (feature.switches?.length ?? 0) > 0)
+  );
 }

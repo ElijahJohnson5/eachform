@@ -138,8 +138,14 @@ export interface FeatureState {
   readonly active: {
     readonly version: string;
     readonly artifactDigest: string;
-    /** `enabled`, or `disabled` when the provider turned it off. */
+    /** `enabled`, or `disabled` when it is turned off (by the organization or the provider). */
     readonly state: string;
+    /** Who turned it off and when (ADR-0042), `null` while on; absent from an older control plane. */
+    readonly turnedOff?: TurnedOff | null;
+    /** Whether the app runs the current state yet (a turn-off or turn-on reached the runtime). */
+    readonly settled?: boolean;
+    /** Where it shows: regions, menus and panels by their names, and its pages. */
+    readonly places?: readonly FeaturePlace[];
     readonly origin?: Origin | null;
     readonly observedGeneration?: number | null;
     readonly observedAt?: string | null;
@@ -151,6 +157,27 @@ export interface FeatureState {
   readonly requests: readonly Publication[];
   /** Revisions this organization ran, newest first. */
   readonly history: readonly FeatureRevision[];
+  /** When it was turned off and on again, newest first (absent: an older control plane). */
+  readonly switches?: readonly FeatureSwitch[];
+}
+
+/** Who turned a feature off (ADR-0042). `you`: the person looking did. */
+export interface TurnedOff {
+  readonly by: 'tenant' | 'provider';
+  readonly at: string | null;
+  readonly you?: boolean;
+}
+
+/** One place a feature shows in the app. `label` is `null` when the app names no such place. */
+export type FeaturePlace =
+  | { readonly kind: 'region' | 'menu' | 'panel'; readonly label: string | null }
+  | { readonly kind: 'pages'; readonly titles: readonly string[] };
+
+/** A feature turned off or on again, in History. */
+export interface FeatureSwitch {
+  readonly state: 'enabled' | 'disabled';
+  readonly by: 'tenant' | 'provider';
+  readonly at: string;
 }
 
 /** The synthetic data a preview renders (a provider's preview fixtures). */

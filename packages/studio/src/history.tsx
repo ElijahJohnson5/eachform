@@ -11,7 +11,9 @@ import { featureName, formatWhen } from './format.ts';
 import { readPublication } from './read.ts';
 import { problemText, studioRequest } from './request.ts';
 import { useStudioSession } from './session.tsx';
-import { featureStatus, isPending, publicationStatus } from './status.ts';
+import { featureStatus, isOff, isPending, publicationStatus } from './status.ts';
+import { Switches } from './switches.tsx';
+import { SwitchButton } from './turn-off.tsx';
 import type { FeatureRevision, FeatureState } from './types.ts';
 import { Busy, Dialog, Icon, StatusPill, TechnicalDetails } from './ui.tsx';
 
@@ -138,6 +140,7 @@ export function History({ feature }: { readonly feature: string }): ReactNode {
           {state ? (
             <StatusPill status={featureStatus(state, words)} state={state.requests[0]?.state} />
           ) : null}
+          {state ? <SwitchButton feature={state} /> : null}
         </div>
       </div>
       {state === undefined ? (
@@ -146,6 +149,11 @@ export function History({ feature }: { readonly feature: string }): ReactNode {
         </div>
       ) : (
         <div className="ef-history__body">
+          {isOff(state) ? (
+            <p className="ef-offline" data-testid="studio-off">
+              {featureStatus(state, words).sentence}
+            </p>
+          ) : null}
           {underWay.length > 0 ? (
             <section className="ef-section" aria-label="Requests">
               <h3 className="ef-section__title">Requests</h3>
@@ -227,7 +235,9 @@ export function History({ feature }: { readonly feature: string }): ReactNode {
                         <p className="ef-timeline__title">
                           Version {revision.version}
                           {revision.current ? (
-                            <span className="ef-timeline__now">Live now</span>
+                            <span className="ef-timeline__now">
+                              {isOff(state) ? 'Off now' : 'Live now'}
+                            </span>
                           ) : null}
                         </p>
                         <p className="ef-row__meta">
@@ -244,7 +254,9 @@ export function History({ feature }: { readonly feature: string }): ReactNode {
                           ]}
                         />
                       </div>
-                      {!revision.current && words.canPublish && state.active ? (
+                      {!revision.current &&
+                      words.canPublish &&
+                      state.active?.state === 'enabled' ? (
                         <button
                           type="button"
                           className="ef-button"
@@ -265,7 +277,11 @@ export function History({ feature }: { readonly feature: string }): ReactNode {
             {!words.canPublish && state.history.length > 1 ? (
               <p className="ef-hint">Ask an admin to restore an earlier version.</p>
             ) : null}
+            {isOff(state) && words.canPublish && state.history.length > 1 ? (
+              <p className="ef-hint">Turn it on again to restore an earlier version.</p>
+            ) : null}
           </section>
+          <Switches feature={state} />
         </div>
       )}
       {restoring && state ? (

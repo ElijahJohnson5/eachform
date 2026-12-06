@@ -1,6 +1,6 @@
 // Which features changed what is live between two looks at the organization's features: a
-// version went live, was restored or turned off. Studio tells the host (useServerStateChange)
-// so it can refresh what it renders itself, such as its navigation.
+// version went live, was restored, turned off or on (and the app caught up). Studio tells the
+// host (useServerStateChange) so it can refresh what it renders itself, such as its navigation.
 
 import type { FeatureState } from './types.ts';
 
@@ -14,7 +14,11 @@ export function liveVersions(features: readonly FeatureState[]): ReadonlyMap<str
     features.map((feature) => {
       const { active } = feature;
       const [newest] = feature.requests;
-      const live = active === null ? '' : `${active.artifactDigest} ${active.state}`;
+      // Turned off or on (ADR-0042): changed once now, and again once the app runs it.
+      const live =
+        active === null
+          ? ''
+          : `${active.artifactDigest} ${active.state}${active.settled === false ? ' unsettled' : ''}`;
       return [
         feature.feature,
         newest === undefined ? live : `${live} ${newest.id} ${newest.state}`,
