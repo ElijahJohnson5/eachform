@@ -1,6 +1,7 @@
 /**
  * `eachform ship [dir] [--to <tenant>…]`: push a feature's source, build it in the environment,
- * wait, show what was built (feature, version, permissions, artifact digest, tenants), ask, then
+ * wait, show what was built (feature, version, permissions, artifact digest, tenants, and as
+ * warnings any panel or page the install would never show for want of a permission), ask, then
  * approve that digest and install it for the `--to` tenants. One command for what was `feature
  * push`, `build start --wait`, `release approve` and `install` with ids and digests copied between
  * them.
@@ -39,6 +40,8 @@ import { CliError } from './errors.ts';
 import { evidenceFlag } from './evidence-commands.ts';
 import { collectionOperations, listFlag, requiredFlag, seconds, stringFlag } from './flags.ts';
 import { buildSourceBundle } from './source-bundle.ts';
+import { checkInstall, warningLines } from './unreachable-ui.ts';
+import type { UnreachableUi } from './unreachable-ui.ts';
 
 /** What the manifest says, for the summary (the build checks it; this only shows it). */
 interface ManifestSummary {
@@ -89,6 +92,38 @@ async function approve(
     });
   }
   return digestJson(envelope);
+}
+
+/**
+ * The UI the install would never show (DF-1), from the control plane. Approving without tenants
+ * installs nothing, so only what the feature itself does not request is said then.
+ */
+async function unreachable(
+  context: CommandContext,
+  target: {
+    readonly app: string;
+    readonly environment: string;
+    readonly feature: string;
+    readonly digest: string;
+    readonly grants: readonly string[];
+    readonly tenants: readonly string[];
+  },
+): Promise<readonly UnreachableUi[] | undefined> {
+  const { app, environment, feature, digest, grants, tenants } = target;
+  const found = await checkInstall(context.client, app, environment, feature, digest, grants);
+  if (found === undefined || tenants.length > 0) return found;
+  return found.filter((warning) => warning.missing.some((m) => m.cause === 'not_requested'));
+}
+
+function warningSummary(warnings: readonly UnreachableUi[] | undefined): string[] {
+  if (warnings === undefined) {
+    return ['  warnings:    not checked (this control plane cannot check what never shows)'];
+  }
+  if (warnings.length === 0) return [];
+  return [
+    `  warnings:    ${warnings.length} part(s) will never show (a warning: it still installs)`,
+    ...warningLines(warnings, '    ', true),
+  ];
 }
 
 /** `eachform ship`. */
@@ -145,6 +180,14 @@ export async function shipCommand(invocation: Invocation): Promise<void> {
       code: 'EF0602',
     });
   }
+  const warnings = await unreachable(context, {
+    app,
+    environment,
+    feature,
+    digest,
+    grants,
+    tenants,
+  });
   const summary = [
     `${feature} ${manifest.version} for ${app}/${environment}`,
     `  build:       ${status.id}`,
@@ -152,6 +195,7 @@ export async function shipCommand(invocation: Invocation): Promise<void> {
     `  permissions: ${manifest.permissions.join(', ') || 'none'}`,
     `  tenants:     ${tenants.join(', ') || 'none (approve only)'}`,
     ...(grants.length > 0 ? [`  grants:      ${grants.join(', ')}`] : []),
+    ...warningSummary(warnings),
   ];
   if (!context.json) for (const line of summary) context.stdout(line);
   await confirmed(
@@ -188,6 +232,8 @@ export async function shipCommand(invocation: Invocation): Promise<void> {
       artifactDigest: digest,
       envelopeDigest: envelope,
       installations: installed,
+      // null: this control plane cannot check (no installation-checks route).
+      warnings: warnings ?? null,
     });
   }
   context.stdout(`approved ${digest} (signed envelope ${envelope})`);

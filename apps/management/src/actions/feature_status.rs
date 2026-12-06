@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use crate::actions::console_reviews::TenantRef;
 use crate::actions::guard_rollouts::{self, Rollout};
+use crate::actions::unreachable_ui::{Context, UnreachableUi};
 use crate::actions::{environments, installation_history, snapshots};
 use crate::models::{
     Artifact, DeploymentSnapshot, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
@@ -78,6 +79,8 @@ pub struct TenantStatus {
     pub observed_artifact: Option<String>,
     pub changed_at: Option<Timestamp>,
     pub history: Vec<HistoryEntry>,
+    /// UI of the installed revision the runtime always withholds for a permission (`unreachable_ui`).
+    pub unreachable: Vec<UnreachableUi>,
 }
 
 /// Every tenant with an installation of `feature` or a request for it, per environment.
@@ -106,6 +109,7 @@ async fn in_environment(environment: &Environment, feature: &Feature) -> laravel
         return Ok(Vec::new());
     }
     let generations = snapshots::recent(environment, GENERATIONS_SEARCHED).await?;
+    let context = Context::of(environment).await?;
     let mut tenant_ids: Vec<Uuid> = installations
         .iter()
         .map(|installation| installation.tenant_id)
@@ -127,7 +131,17 @@ async fn in_environment(environment: &Environment, feature: &Feature) -> laravel
             .find(|installation| installation.tenant_id == tenant.id);
         let request = waiting.iter().find(|request| request.tenant_id == tenant.id);
         let mut status = match installation {
-            Some(installation) => installed(environment, feature, tenant, installation, &generations).await?,
+            Some(installation) => {
+                installed(
+                    environment,
+                    feature,
+                    tenant,
+                    installation,
+                    &generations,
+                    context.as_ref(),
+                )
+                .await?
+            }
             None => TenantStatus {
                 environment: environment.name.clone(),
                 tenant: TenantRef::from(tenant),
@@ -141,6 +155,7 @@ async fn in_environment(environment: &Environment, feature: &Feature) -> laravel
                 observed_artifact: None,
                 changed_at: None,
                 history: Vec::new(),
+                unreachable: Vec::new(),
             },
         };
         status.waiting = request.map(|request| WaitingRequest {
@@ -159,8 +174,13 @@ async fn installed(
     tenant: &ExternalTenant,
     installation: &Installation,
     generations: &[DeploymentSnapshot],
+    context: Option<&Context>,
 ) -> laravel::Result<TenantStatus> {
     let artifact = Artifact::find(installation.artifact_id).await?.or_not_found()?;
+    let unreachable = match context {
+        Some(context) => context.findings(&feature.slug, &artifact, &installation.grants)?,
+        None => Vec::new(),
+    };
     let carried_by = snapshots::carried_by(generations, installation.updated_at);
     let observed = installation.observed_artifact_digest.as_deref() == Some(artifact.digest.as_str())
         && matches!((carried_by, installation.observed_generation), (Some(carried), Some(seen)) if seen >= carried);
@@ -195,6 +215,7 @@ async fn installed(
         observed_artifact: installation.observed_artifact_digest.clone(),
         changed_at: Some(installation.updated_at),
         history: history(installation).await?,
+        unreachable,
     })
 }
 

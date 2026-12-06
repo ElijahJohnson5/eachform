@@ -54,6 +54,7 @@ export type Code =
   | 'EF0162'
   | 'EF0163'
   | 'EF0164'
+  | 'EF0165'
   | 'EF0170'
   | 'EF0171'
   | 'EF0172'
@@ -220,6 +221,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0164: {
     title: 'dev tenant not mapped',
     fix: 'Run `eachform dev` (it maps "dev.tenant" in a test environment), or map the tenant in the Console, Tenants.',
+  },
+  EF0165: {
+    title: 'installed UI that never shows',
+    fix: 'Grant the permission the warning names (`eachform ship <dir> --to <tenant> --grant <permission>`), or request it in the feature and ship again.',
   },
   EF0170: {
     title: 'runtime not configured',

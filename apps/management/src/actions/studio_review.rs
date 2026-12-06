@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::actions::page_returns;
 use crate::actions::revision_contents::{RevisionContents, RevisionPage};
+use crate::actions::unreachable_ui::{self, Labels, UnreachableUi};
 use crate::support::names::{CollectionOperations, Names};
 
 #[derive(Debug, Serialize)]
@@ -72,6 +73,10 @@ pub struct Review {
     /// Who finally sees and edits what is not in the artifact's metadata: the host decides it
     /// on every request (its feature-page rule, roles and record access classes).
     pub host_decides: bool,
+    /// UI the runtime would always withhold once published (`unreachable_ui`): a publication
+    /// grants exactly what the revision requests, so only a permission the revision does not
+    /// request, against the active contract, can leave one unseen.
+    pub unreachable: Vec<UnreachableUi>,
     /// Choice fields as the revision's forms show them, by field name (to phrase new choices).
     #[serde(skip)]
     pub choice_labels: BTreeMap<String, ChoiceLabels>,
@@ -108,6 +113,13 @@ pub fn review(contents: &RevisionContents, operations: &CollectionOperations, co
         resources: manifest.requires.resources.keys().cloned().collect(),
         actions: manifest.requires.actions.keys().cloned().collect(),
         host_decides: true,
+        unreachable: contract
+            .and_then(|bundle| serde_json::from_value(bundle.clone()).ok())
+            .map(|bundle| {
+                let granted = Names::new(manifest.permissions.iter().cloned());
+                unreachable_ui::findings(&manifest.id, manifest, &bundle, &granted, &Labels::new())
+            })
+            .unwrap_or_default(),
         choice_labels: contents.pages.iter().fold(BTreeMap::new(), |mut labels, page| {
             collect_choice_labels(&page.tree["root"], &mut labels);
             labels
@@ -443,6 +455,44 @@ mod tests {
         let mut plain = facts(&[]);
         plain.choices.clear();
         assert!(added_choices(&plain, &facts(&["low"]), &labels).is_empty());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_revision_that_does_not_request_its_slot_permission_is_reviewed_as_unreachable() {
+        let contract: Value = serde_json::from_str(include_str!(
+            "../../../../protocol/fixtures/valid/contract-bundle/reference-field-service.json"
+        ))
+        .unwrap();
+        let contents = |permissions: &[&str]| RevisionContents {
+            manifest: serde_json::from_value(json!({
+                "protocol": 1, "id": "notes", "version": "1.0.0",
+                "requires": { "slots": { "job.details.sidebar": "^1.0.0" }, "resources": {}, "actions": {},
+                    "hooks": {}, "components": {} },
+                "permissions": permissions,
+                "ui": { "job.details.sidebar": { "path": "ui/panel.json",
+                    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000" } },
+                "logic": {}
+            }))
+            .unwrap(),
+            pages: Vec::new(),
+            panels: Vec::new(),
+            storage: None,
+            storage_document: None,
+        };
+        let operations = CollectionOperations::default();
+        let review = review(&contents(&[]), &operations, Some(&contract));
+        assert_eq!(review.unreachable.len(), 1);
+        assert_eq!(review.unreachable[0].id, "job.details.sidebar");
+        assert_eq!(
+            review.unreachable[0].remedy,
+            "Request jobs.read in the feature, then grant it."
+        );
+        // A publication grants what the revision requests, so requesting it is enough.
+        let requested = super::review(&contents(&["jobs.read"]), &operations, Some(&contract));
+        assert!(requested.unreachable.is_empty());
+        // Without an active contract there is nothing to check against.
+        assert!(super::review(&contents(&[]), &operations, None).unreachable.is_empty());
     }
 
     #[test]

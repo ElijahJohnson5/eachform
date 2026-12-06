@@ -22,6 +22,7 @@ import { UsageError } from './errors.ts';
 import { evidenceFlag } from './evidence-commands.ts';
 import { collectionOperations, listFlag, requiredFlag, seconds, stringFlag } from './flags.ts';
 import type { Values } from './flags.ts';
+import { checkInstall, warningLines } from './unreachable-ui.ts';
 
 export function wait(values: Values): WaitOptions {
   const waiting = values['wait'] === true;
@@ -92,15 +93,34 @@ export async function legacyDispatch(
         stringFlag(values, 'trust-root'),
         evidenceFlag(values),
       );
-    case 'install':
-      return install(
+    case 'install': {
+      const where = target();
+      const artifact = check.digest(requiredFlag(values, 'artifact'), '--artifact');
+      const grants = listFlag(values, 'grant').map((grant) =>
+        check.name(grant, '--grant (a permission name)'),
+      );
+      await install(
         context,
-        target(),
-        check.digest(requiredFlag(values, 'artifact'), '--artifact'),
-        listFlag(values, 'grant').map((grant) => check.name(grant, '--grant (a permission name)')),
+        where,
+        artifact,
+        grants,
         listFlag(values, 'collection').map((collection) => check.name(collection, '--collection')),
         collectionOperations(listFlag(values, 'operations')),
       );
+      // The JSON answer stays the installation-state document; the summary says what never shows.
+      if (context.json) return;
+      const { app, environment, feature } = where;
+      const warnings = await checkInstall(
+        context.client,
+        app,
+        environment,
+        feature,
+        artifact,
+        grants,
+      );
+      for (const line of warningLines(warnings ?? [], '', true)) context.stdout(line);
+      return;
+    }
     case 'disable':
     case 'rollback': {
       const reason = requiredFlag(values, 'reason').trim();

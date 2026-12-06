@@ -156,6 +156,25 @@ export type StudioState =
 /** A tenant's installation of a feature (src/actions/feature_status.rs). */
 export type InstallState = 'live' | 'deploying' | 'blocked' | 'turned_off' | 'not_installed';
 
+/**
+ * UI of an installed revision the runtime always withholds for a permission: a warning, never a
+ * refusal (src/actions/unreachable_ui.rs).
+ */
+export interface UnreachableUi {
+  code: 'unreachable_ui';
+  feature: string;
+  kind: 'slot' | 'region' | 'menu' | 'page';
+  /** The slot name, or the page id. */
+  id: string;
+  /** The catalog's label of the slot, or the page's title; else the id. */
+  label: string;
+  surface?: string;
+  navigation: boolean;
+  missing: { permission: string; cause: 'not_requested' | 'not_granted' }[];
+  message: string;
+  remedy: string;
+}
+
 /** The host's descriptions of permissions and capabilities (src/actions/console_vocabulary.rs). */
 export interface Vocabulary {
   permissions: Record<string, string>;
