@@ -4,6 +4,8 @@ import { Component, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
 import type { HostComponents } from './components.tsx';
+import { useDraftSlot } from './draft-override.ts';
+import { DraftPage } from './draft-page.tsx';
 import { PanelRuntimeContext } from './forms.tsx';
 import type { PanelRuntime } from './forms.tsx';
 import type { JsonObject, ValidPanel } from './protocol.ts';
@@ -31,6 +33,9 @@ export interface FeatureSlotProps {
 }
 
 class NotJson extends Error {}
+
+/** A draft panel previews only: nothing to replace or reload. */
+const noop = (): void => undefined;
 
 /**
  * Canonical JSON of the slot context (object keys sorted), used both as the request body and as
@@ -111,6 +116,7 @@ export function FeatureSlot({
 
   const report = useEffectEvent((event: EachformErrorEvent) => config?.onError(event));
   const client = config?.client;
+  const draft = useDraftSlot(name);
 
   useEffect(() => {
     if (!client) {
@@ -160,15 +166,86 @@ export function FeatureSlot({
   }, [client, name, key, requestKey, generation]);
 
   if (!config || requestKey === null) return null;
+  // Preview in place (Studio "Add something here"): the draft's panel for this slot, in place of
+  // the feature's installed one; the other features' panels stay.
+  if (draft !== null && key !== null) {
+    const slotContext: unknown = JSON.parse(key);
+    if (!isJsonObject(slotContext)) return null;
+    const others =
+      state?.key === requestKey && state.status === 'ready'
+        ? state.panels.filter((panel) => identify(panel).feature !== draft.override.feature)
+        : [];
+    return (
+      <>
+        {others.length > 0 ? (
+          <FeatureSlotPanels
+            name={name}
+            panels={others}
+            slotContext={slotContext}
+            config={config}
+            display={panelErrors ?? config.panelErrors}
+            reload={() => setGeneration((current) => current + 1)}
+            resetKey={state}
+          />
+        ) : null}
+        <DraftPage
+          override={draft.override}
+          slug={draft.slug}
+          surface={name}
+          pageContext={slotContext}
+          onError={config.onError}
+          render={(panel) => (
+            <PanelTree
+              panel={panel}
+              slot={name}
+              slotContext={slotContext}
+              config={config}
+              replacePanel={noop}
+              reload={noop}
+            />
+          )}
+        />
+      </>
+    );
+  }
   // State from a previous name/context is stale: show the loading state until the new one lands.
   if (state?.key !== requestKey) return loading;
   if (state.status === 'error' || state.panels.length === 0) return null;
 
-  const display = panelErrors ?? config.panelErrors;
-  const reload = (): void => setGeneration((current) => current + 1);
+  return (
+    <FeatureSlotPanels
+      name={name}
+      panels={state.panels}
+      slotContext={state.slotContext}
+      config={config}
+      display={panelErrors ?? config.panelErrors}
+      reload={() => setGeneration((current) => current + 1)}
+      resetKey={state}
+    />
+  );
+}
+
+/** The slot's panels, each in its own boundary, and the whole list in one. */
+function FeatureSlotPanels({
+  name,
+  panels,
+  slotContext,
+  config,
+  display,
+  reload,
+  resetKey,
+}: {
+  readonly name: string;
+  readonly panels: readonly unknown[];
+  readonly slotContext: JsonObject;
+  readonly config: EachformConfig;
+  readonly display: PanelErrorDisplay;
+  readonly reload: () => void;
+  readonly resetKey: unknown;
+}): ReactNode {
   return (
     <Boundary
-      resetKey={state}
+      resetKey={resetKey}
       fallback={null}
       onError={(error) => {
         config.onError({
@@ -179,14 +256,14 @@ export function FeatureSlot({
         });
       }}
     >
-      {state.panels.map((panel, index) => (
+      {panels.map((panel, index) => (
         <Panel
           // Panels have no stable identity beyond their position in one response.
           // oxlint-disable-next-line react/no-array-index-key
           key={index}
           panel={panel}
           slot={name}
-          slotContext={state.slotContext}
+          slotContext={slotContext}
           config={config}
           display={display}
           reload={reload}

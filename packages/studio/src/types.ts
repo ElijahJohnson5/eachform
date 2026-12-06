@@ -349,6 +349,8 @@ export interface AuthoringPreview {
   readonly feature: string;
   readonly pages: readonly (PreviewPageSpec & {
     readonly navigation: { readonly label: string } | null;
+    /** The host slot a panel goes in ("Add something here"); absent or `null` for a page. */
+    readonly slot?: string | null;
   })[];
   readonly fixtures: PreviewFixtureData | null;
 }

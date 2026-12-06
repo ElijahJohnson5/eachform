@@ -14,6 +14,10 @@
  *   collection only the draft has holds no records yet: its lists are empty. The store handed
  *   to the page pipeline can only read: a create, update or save throws.
  * - Forms and actions are left out of the resolution: a preview never submits.
+ * - A panel the draft puts in a host slot (Studio "Add something here") previews like that
+ *   slot's panels: the context must pass the slot's schema, the slot must declare access
+ *   classes (its records are read through them), and its resource allowlist applies. Slots
+ *   have no `open` check; the access classes and resources still decide every read.
  *
  * Nothing here logs a value: drops are logged by reason only (`eachform.studio.preview_*`),
  * never with the pipeline's `detail`. The data goes back to the relay, which answers the
@@ -29,7 +33,7 @@ import type {
   UiTree,
 } from '@eachform/protocol';
 
-import { splitResolvedContext } from './browser-route.ts';
+import { DEFAULT_RESOURCE_TIMEOUT_MS, splitResolvedContext } from './browser-route.ts';
 import { newTraceId } from './context.ts';
 import type { TrustedContext } from './context.ts';
 import type { JsonObject } from './json-data.ts';
@@ -37,6 +41,7 @@ import type { EachformLogger, LogFields } from './logger.ts';
 import { pageAuthorized, pageScope } from './page-route.ts';
 import type { PageDependencies } from './page-route.ts';
 import { resolvePanels } from './panels.ts';
+import type { PanelScope } from './panels.ts';
 import type { CollectionStore, FeatureStore, StorageService } from './storage/feature-store.ts';
 
 /** One page of a draft, as the authoring engine lowered it. */
@@ -47,8 +52,9 @@ export interface StudioPreviewPage {
   readonly slug: string;
   readonly title: string;
   /**
-   * The page surface the draft puts it on (e.g. `custom.page`); `null` when no saved plan says
-   * (a page a running turn just added): the host's only page surface, if it has one.
+   * The page surface the draft puts it on (e.g. `custom.page`), or the slot of a panel
+   * (`job.details.sidebar`); `null` when no saved plan says (a page a running turn just added):
+   * the host's only page surface, if it has one.
    */
   readonly surface: string | null;
   readonly audience: readonly string[] | null;
@@ -308,7 +314,12 @@ export async function resolveStudioPreview(
         ? surfaces[0]
         : undefined
       : deps.pages.pageSurfaces.get(page.surface);
-  if (!surface || surface.context.check(pageContext)) {
+  // A panel in a host slot: only a slot whose records go through access classes.
+  const slot =
+    surface === undefined && page.surface !== null ? deps.pages.slots.get(page.surface) : undefined;
+  const panelSlot = slot && (slot.accessClasses?.size ?? 0) > 0 ? slot : undefined;
+  const schema = surface?.context ?? panelSlot?.context;
+  if (!schema || schema.check(pageContext)) {
     return withheld('surface', { kind: 'not_found' });
   }
   let tree: UiTree;
@@ -333,16 +344,18 @@ export async function resolveStudioPreview(
   const reads = previewReads(page, tree, pageContext, input.installed);
   if (reads === 'not_found') return withheld('record', { kind: 'not_found' });
 
-  const allowed = await pageAuthorized(deps.pages, surface, {
-    context: trusted,
-    host,
-    feature: page.feature,
-    page: page.id,
-    slug: page.slug,
-    operation: 'open',
-    traceId,
-  });
-  if (!allowed) return withheld('unauthorized', { kind: 'not_found' });
+  if (surface) {
+    const allowed = await pageAuthorized(deps.pages, surface, {
+      context: trusted,
+      host,
+      feature: page.feature,
+      page: page.id,
+      slug: page.slug,
+      operation: 'open',
+      traceId,
+    });
+    if (!allowed) return withheld('unauthorized', { kind: 'not_found' });
+  }
 
   const drops = captureDrops();
   const pipeline: PageDependencies = {
@@ -350,7 +363,22 @@ export async function resolveStudioPreview(
     storage: readOnlyStores(deps.pages.storage),
     logger: drops.logger,
   };
-  const scope = pageScope(pipeline, surface, pageContext, trusted, host, traceId);
+  let scope: PanelScope;
+  if (surface) {
+    scope = pageScope(pipeline, surface, pageContext, trusted, host, traceId);
+  } else if (panelSlot) {
+    scope = {
+      deps: pipeline,
+      slot: panelSlot,
+      slotContext: pageContext,
+      context: trusted,
+      host,
+      traceId,
+      resourceTimeoutMs: deps.pages.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
+    };
+  } else {
+    return withheld('surface', { kind: 'not_found' });
+  }
   const [served] = await resolvePanels(scope, [reads.panel]);
   if (!served) {
     const reason = drops.reason() ?? 'internal_error';
