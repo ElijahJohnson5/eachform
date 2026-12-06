@@ -82,7 +82,12 @@ export function useConversation(
       viewRef.current = kept;
       setView(kept);
       // Remembered under the feature it is on (a new feature's id comes with its first view).
-      rememberConversation(client.instance, next.conversation.feature, next.conversation.id);
+      rememberConversation(
+        client.instance,
+        next.conversation.feature,
+        next.conversation.id,
+        next.conversation.base?.artifactDigest ?? null,
+      );
     },
     [client.instance],
   );

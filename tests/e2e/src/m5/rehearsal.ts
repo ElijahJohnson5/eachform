@@ -15,17 +15,12 @@ export async function changeFeature(page: Page, name: string): Promise<void> {
     .getByRole('button', { name: new RegExp(`^(Change|Continue changing) ${name}$`) })
     .click();
   await editor(page).getByRole('heading', { name, exact: true }).first().waitFor(LONG);
-  // Home reopens the conversation a version was published from; it is closed, and the Editor
-  // offers a new one from the published version (one more click; see the report's rough edges).
+  // A conversation a published version closed is not resumed: the Editor opens a new one from
+  // what the organization runs, ready for the next request.
   const composer = page.getByTestId('authoring-panel').getByLabel('Describe a change');
   await composer.waitFor(LONG);
-  if (await composer.isDisabled()) {
-    await page.getByRole('button', { name: 'Start a new conversation' }).first().click();
-    const deadline = Date.now() + LONG.timeout;
-    // oxlint-disable-next-line no-await-in-loop -- polling until the new conversation opens
-    while ((await composer.isDisabled()) && Date.now() < deadline) await page.waitForTimeout(250);
-    if (await composer.isDisabled()) throw new Error(`no new conversation on ${name}`);
-  }
+  if (await composer.isDisabled())
+    throw new Error(`Home reopened a closed conversation on ${name}`);
 }
 
 /** The id of the request from tenant A waiting for review, per the provider's queue. */

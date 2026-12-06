@@ -12,7 +12,7 @@ import { StartCard, Templates } from './home-start.tsx';
 import { canAuthor, useStudioSession } from './session.tsx';
 import type { StudioSession } from './session.tsx';
 import { featureStatus } from './status.ts';
-import { rememberedConversation } from './storage.ts';
+import { rememberedConversation, stillOpen } from './storage.ts';
 import type { FeatureOffer, FeatureState } from './types.ts';
 import { Busy, Icon, StatusPill } from './ui.tsx';
 
@@ -182,7 +182,10 @@ function CustomizationRow({ feature }: { readonly feature: FeatureState }): Reac
   const status = featureStatus(feature, words);
   const update = feature.active ? newerOffer(feature) : undefined;
   const authorable = refinable(session, feature);
-  const resume = authorable ? rememberedConversation(client.instance, feature.feature) : null;
+  // A conversation a later version closed (published from it, or restored past it) is not a
+  // draft in progress: Change opens a new one from what the organization runs now.
+  const remembered = authorable ? rememberedConversation(client.instance, feature.feature) : null;
+  const resume = remembered && stillOpen(remembered, feature.active) ? remembered.id : null;
   // Where it came from, when that is not simply the provider (whose name the version line has).
   const origin =
     feature.origin === 'tenant' || feature.origin === 'template'

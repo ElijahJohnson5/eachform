@@ -133,7 +133,7 @@ describe('starting something new', () => {
     expect(screen.getByTestId('studio-status').textContent).toBe('Draft');
     // Remembered under the new feature's id, so Home offers to continue it.
     expect(JSON.parse(localStorage.getItem('eachform.studio.conversations') ?? '{}')).toEqual({
-      [`${BOOTSTRAP.instance}:${OWN}`]: CONVERSATION,
+      [`${BOOTSTRAP.instance}:${OWN}`]: { id: CONVERSATION, base: null },
     });
   });
 
@@ -280,6 +280,53 @@ describe('renaming the organization’s own feature', () => {
     );
     await screen.findByText('Draft 1 adds a page.');
     expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull();
+  });
+});
+
+describe('a conversation on Home', () => {
+  const EARLIER = '0b9a4f8e-7c1d-4e2f-9a3b-5c6d7e8f9a0b';
+  const remember = (base: string | null) =>
+    localStorage.setItem(
+      'eachform.studio.conversations',
+      JSON.stringify({ [`${BOOTSTRAP.instance}:equipment-management`]: { id: EARLIER, base } }),
+    );
+
+  it('is a draft in progress while it starts from the version the organization runs', async () => {
+    remember('sha256:aaaa');
+    stubRelay(connectedRoutes({}));
+    render(<EachformStudio provider="FieldOps" />);
+    const row = await screen.findByTestId('customization-equipment-management');
+    await within(row).findByRole('button', { name: 'Continue changing Equipment management' });
+    expect(within(row).getByText('You have a draft in progress.')).toBeDefined();
+  });
+
+  it('is closed once a later version is live: Change opens a new conversation', async () => {
+    // Published from it (or restored past it): the organization runs another artifact now.
+    remember('sha256:0ld0');
+    const calls = stubRelay(
+      connectedRoutes({ 'POST authoring/conversations': { body: conversationView() } }),
+    );
+    render(<EachformStudio provider="FieldOps" />);
+    const row = await screen.findByTestId('customization-equipment-management');
+    const change = await within(row).findByRole('button', {
+      name: 'Change Equipment management',
+    });
+    expect(within(row).queryByText('You have a draft in progress.')).toBeNull();
+    await userEvent.click(change);
+    await screen.findByText('Draft 1 adds a page.');
+    expect(calls.some((call) => call.path === `authoring/conversations/${EARLIER}`)).toBe(false);
+    expect(
+      calls.find((call) => call.method === 'POST' && call.path === 'authoring/conversations')?.body,
+    ).toEqual({ feature: 'equipment-management' });
+  });
+
+  it('of a new feature is closed once the feature is published', async () => {
+    remember(null);
+    stubRelay(connectedRoutes({}));
+    render(<EachformStudio provider="FieldOps" />);
+    const row = await screen.findByTestId('customization-equipment-management');
+    await within(row).findByRole('button', { name: 'Change Equipment management' });
+    expect(within(row).queryByText('You have a draft in progress.')).toBeNull();
   });
 });
 

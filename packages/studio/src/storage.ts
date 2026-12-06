@@ -1,8 +1,9 @@
 // What Studio remembers in this browser: the drawer's width, and which conversation was open per
 // feature, keyed by the relay instance (one tenant and actor), so another organization or user in
-// the same browser never resumes it. Conversations themselves stay on the server, read through
-// the relay with its usual checks; a remembered id is only a pointer. Storage failures (private
-// mode, quota) are ignored: Studio then just forgets.
+// the same browser never resumes it, with the revision it started from (so Home can tell a
+// conversation that is still open from one a later version closed). Conversations themselves stay
+// on the server, read through the relay with its usual checks; a remembered id is only a pointer.
+// Storage failures (private mode, quota) are ignored: Studio then just forgets.
 
 const WIDTH_KEY = 'eachform.studio.drawerWidth';
 const CONVERSATIONS_KEY = 'eachform.studio.conversations';
@@ -29,14 +30,31 @@ export function rememberWidth(width: number): void {
   }
 }
 
-function conversations(): Record<string, string> {
+/** A remembered conversation: its id and the artifact it started from (`null`: a new feature). */
+export interface RememberedConversation {
+  readonly id: string;
+  /** Absent for a pointer remembered by an older Studio (its start is unknown). */
+  readonly base?: string | null;
+}
+
+function entryOf(value: unknown): RememberedConversation | null {
+  if (typeof value === 'string') return UUID.test(value) ? { id: value } : null;
+  if (typeof value !== 'object' || value === null) return null;
+  const id: unknown = Reflect.get(value, 'id');
+  const base: unknown = Reflect.get(value, 'base');
+  if (typeof id !== 'string' || !UUID.test(id)) return null;
+  return { id, base: typeof base === 'string' ? base : null };
+}
+
+function conversations(): Record<string, RememberedConversation> {
   try {
     const parsed: unknown = JSON.parse(storage()?.getItem(CONVERSATIONS_KEY) ?? '{}');
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
     return Object.fromEntries(
-      Object.entries(parsed).filter(
-        (entry): entry is [string, string] => typeof entry[1] === 'string' && UUID.test(entry[1]),
-      ),
+      Object.entries(parsed).flatMap(([name, value]) => {
+        const entry = entryOf(value);
+        return entry ? [[name, entry]] : [];
+      }),
     );
   } catch {
     return {};
@@ -46,20 +64,37 @@ function conversations(): Record<string, string> {
 const key = (instance: string, feature: string) => `${instance}:${feature}`;
 
 /** The conversation last open for `feature` by this tenant and actor, if any. */
-export function rememberedConversation(instance: string | null, feature: string): string | null {
+export function rememberedConversation(
+  instance: string | null,
+  feature: string,
+): RememberedConversation | null {
   if (instance === null) return null;
   return conversations()[key(instance, feature)] ?? null;
+}
+
+/**
+ * Whether a remembered conversation can still go on: it started from what the organization runs
+ * now (nothing, for a new feature). Publishing it, or any later change of the installed version,
+ * closes it. An older pointer without its start counts as open (the Editor then says otherwise).
+ */
+export function stillOpen(
+  remembered: RememberedConversation,
+  active: { readonly artifactDigest: string } | null,
+): boolean {
+  if (remembered.base === undefined) return true;
+  return remembered.base === null ? active === null : active?.artifactDigest === remembered.base;
 }
 
 export function rememberConversation(
   instance: string | null,
   feature: string,
   id: string | null,
+  base: string | null = null,
 ): void {
   if (instance === null) return;
-  const all = conversations();
+  const all: Record<string, RememberedConversation | string> = conversations();
   if (id === null) delete all[key(instance, feature)];
-  else all[key(instance, feature)] = id;
+  else all[key(instance, feature)] = { id, base };
   try {
     storage()?.setItem(CONVERSATIONS_KEY, JSON.stringify(all));
   } catch {

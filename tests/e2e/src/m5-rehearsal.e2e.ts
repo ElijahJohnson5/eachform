@@ -172,6 +172,12 @@ describe('M5′ rehearsal', () => {
 
   it('issue tracking gains a board in a second turn: dragging is new, so FieldOps reviews it', async () => {
     // Recommended has no rule for a new record operation (the board's drag is a transition).
+    // Home: the published conversation is closed, so it is not a draft in progress.
+    await goHome(admin);
+    const row = admin.getByTestId(`customization-${created['issues']}`);
+    await row.getByRole('button', { name: `Change ${NAMES.issues}`, exact: true }).waitFor(LONG);
+    expect(await row.getByText('You have a draft in progress.').count()).toBe(0);
+    await shoot(admin, 'home-after-publish');
     await changeFeature(admin, NAMES.issues);
     await send(admin, ASK.board, 'draft');
     await publishFromEditor(admin, '1.1.0', 'review');
