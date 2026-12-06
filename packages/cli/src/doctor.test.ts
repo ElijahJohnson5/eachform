@@ -249,6 +249,26 @@ describe('doctor', () => {
     const catalogUsesIt = await doctor(async () => loaded({}, { components: ['Board'] }));
     expect(codes(catalogUsesIt.checks)).not.toContain('EF0152');
   });
+
+  it('leaves region blocks to the host, and fails on the removed experimental regions entry (EF0158)', async () => {
+    // A block is a registered component the host renders through a region's `blocks`.
+    const blocks = await doctor(async () =>
+      loaded({}, { components: ['jobChecklist'], blocks: ['jobChecklist'] }),
+    );
+    expect(codes(blocks.checks)).not.toContain('EF0152');
+    const page = join(dir, 'src', 'app', 'job.tsx');
+    mkdirSync(dirname(page), { recursive: true });
+    writeFileSync(
+      page,
+      "import { EachformRegion } from '@eachform/react/regions-experimental';\nexport { EachformRegion };\n",
+    );
+    const experimental = await doctor(async () => loaded());
+    expect(codes(experimental.checks)).toContain('EF0158');
+    expect(experimental.code).toBe(1);
+    expect(experimental.checks.find((check) => check.id === 'regions')?.detail).toContain(
+      'src/app/job.tsx',
+    );
+  });
 });
 
 async function runCheck(

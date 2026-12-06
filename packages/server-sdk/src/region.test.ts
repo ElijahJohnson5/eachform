@@ -134,6 +134,10 @@ describe('registration', () => {
     expect(JSON.stringify(bundle)).not.toContain('job-anchored');
   });
 
+  it('describes its blocks apart from the components a host maps (doctor)', () => {
+    expect(eachform.describe().registrations.blocks).toEqual(BLOCKS.toSorted());
+  });
+
   it('describes the region, its blocks and access classes in the catalog', () => {
     const { catalog } = eachform.exportCatalog();
     const region = catalog.capabilities[`slot:${REGION}`];

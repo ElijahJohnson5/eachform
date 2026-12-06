@@ -45,6 +45,7 @@ export type Code =
   | 'EF0155'
   | 'EF0156'
   | 'EF0157'
+  | 'EF0158'
   | 'EF0160'
   | 'EF0161'
   | 'EF0162'
@@ -180,6 +181,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0157: {
     title: 'boards without your components',
     fix: 'Add a Board to the components map (props: BoardProps from @eachform/react; DefaultBoard is a starting point, keep its Move to… menu and keyboard moves), or load @eachform/react/styles so the default matches.',
+  },
+  EF0158: {
+    title: 'removed experimental regions entry',
+    fix: 'Replace the regions-experimental imports: register regions and blocks with eachform.region() and eachform.block(), resolve with eachform.resolveRegion(), and render EachformRegion from @eachform/react (ADR-0031).',
   },
   EF0160: {
     title: 'not logged in',
