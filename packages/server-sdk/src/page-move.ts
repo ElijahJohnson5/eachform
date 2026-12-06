@@ -171,7 +171,9 @@ export async function runMove(context: MoveContext): Promise<Response> {
   } catch (error) {
     if (!(error instanceof PanelDrop)) throw error;
     if (error.reason === 'record_unauthorized') {
-      throw await refused(context, 'forbidden', 'access class refused transition');
+      throw (await refused(context, 'forbidden', 'access class refused transition')).saying(
+        error.said,
+      );
     }
     throw new RouteError('unavailable', `access class: ${error.reason}`, 'error');
   }

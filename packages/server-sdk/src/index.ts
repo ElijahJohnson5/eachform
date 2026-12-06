@@ -36,6 +36,7 @@ export type { ActionOutcome, AuditSink } from './actions.ts';
 export type { SubmitAuditSink } from './submit-audit.ts';
 export type { ResolvedContext, TrustedContext } from './context.ts';
 export { Authorized, authorized } from './authorized.ts';
+export { Denied, denied, MAX_DENIED_REASON } from './denied.ts';
 export type { GuardCallOptions } from './guard.ts';
 export { GUARD_FLEET_ENV, guardFleetFromEnv } from './guard-fleet.ts';
 export {

@@ -84,13 +84,15 @@ export function problem(
   traceId: string,
   diagnosticId: string | undefined,
   extra: Readonly<Record<string, unknown>> = {},
+  said?: string,
 ): Response {
   return problemResponse(
     {
       type: 'about:blank',
       title: TITLES[code],
       status: ROUTE_STATUS[code],
-      detail: DETAILS[code],
+      // A refusal the host explained (denied()) says why in its words.
+      detail: code === 'forbidden' && said !== undefined ? said : DETAILS[code],
       code,
       traceId,
       ...(diagnosticId === undefined ? {} : { diagnosticId }),

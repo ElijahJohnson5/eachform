@@ -151,7 +151,7 @@ export async function authorizeTransition(
     if (!(error instanceof PanelDrop)) throw error;
     throw failure(
       error.reason === 'record_unauthorized'
-        ? new RouteError('forbidden', 'access class refused transition')
+        ? new RouteError('forbidden', 'access class refused transition').saying(error.said)
         : new RouteError('unavailable', `access class: ${error.reason}`, 'error'),
     );
   }

@@ -2,6 +2,7 @@
 
 import type { Authorized } from './authorized.ts';
 import type { TrustedContext } from './context.ts';
+import type { Denied } from './denied.ts';
 import type { GuardErrorCodes } from './errors.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
 
@@ -399,8 +400,12 @@ export interface AccessClassOptions<THost = undefined> {
    * The host's rule for one operation by this actor on records anchored to `anchor`. Runs for
    * every record read, every listed record, every list, create and update (each request: a
    * role or access change takes effect on the next request). Allows only by exactly `true`.
+   * Refuse with {@link denied}`(reason)` to tell the person why (shown next to the form), e.g.
+   * a job that is completed; `false` refuses with the generic "This request is not allowed.".
    */
-  readonly authorize: (args: AccessAuthorizeArgs<THost>) => boolean | Promise<boolean>;
+  readonly authorize: (
+    args: AccessAuthorizeArgs<THost>,
+  ) => boolean | Denied | Promise<boolean | Denied>;
 }
 
 /** Where a page surface's pages appear in the host's navigation (catalog metadata). */

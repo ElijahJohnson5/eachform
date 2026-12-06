@@ -2,6 +2,7 @@ import 'server-only';
 import {
   authorized,
   createEachformServer,
+  denied,
   guardFleetFromEnv,
   installationIndexFromEnv,
   jsonSchema,
@@ -17,7 +18,12 @@ import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
 import { registerJobRegion } from './eachform-regions.ts';
-import { canAccessJobEvidence, canRecordEvidence, recordInspection } from './jobs/evidence.ts';
+import {
+  canAccessJobEvidence,
+  canRecordEvidence,
+  jobEvidenceAccess,
+  recordInspection,
+} from './jobs/evidence.ts';
 import { addInternalNote, canAddInternalNote } from './jobs/notes.ts';
 import { canApproveJobs, canOpenFeaturePages } from './jobs/permissions.ts';
 import { getJobForActor, listJobsForActor } from './jobs/queries.ts';
@@ -30,6 +36,12 @@ import { PEOPLE_LIMIT, listPeopleForActor } from './people.ts';
 // served by eachform.handler).
 
 const ID = { type: 'string', minLength: 1, maxLength: 128 } as const;
+
+/** Why a feature record about a completed job is refused, by operation (shown by the form). */
+const COMPLETED_JOB: Partial<Record<string, string>> = {
+  create: 'This job is completed, so nothing new can be added to it.',
+  update: 'This job is completed, so what’s kept about it can’t be changed.',
+};
 const COUNT = { type: 'integer', minimum: 0, maximum: 9_007_199_254_740_991 } as const;
 /** A feature record id (protocol `recordId`). */
 const RECORD_ID = {
@@ -470,14 +482,19 @@ eachform.pageSurface('custom.page', {
       // A transition moves one state field of a record (e.g. resolving an issue), also once the
       // job is completed: that is a supervisor's call (ADR-0018).
       roles: { transition: ['supervisor', 'admin'] },
-      authorize: ({ host, tenantId, operation, anchor }) => {
+      authorize: async ({ host, tenantId, operation, anchor }) => {
         if (host.tenantExternalId !== tenantId) return false;
         if (anchor === null) return operation === 'list';
         if (operation === 'transition') {
-          return canApproveJobs(host.role) && canAccessJobEvidence(host, anchor, 'read');
+          return canApproveJobs(host.role) && (await canAccessJobEvidence(host, anchor, 'read'));
         }
         const access = operation === 'read' || operation === 'list' ? 'read' : 'write';
-        return canAccessJobEvidence(host, anchor, access);
+        const decision = await jobEvidenceAccess(host, anchor, access);
+        // A completed job is visible, so say why the form is refused (shown next to it).
+        if (decision === 'completed') {
+          return denied(COMPLETED_JOB[operation] ?? 'This job is completed.');
+        }
+        return decision === 'allowed';
       },
     },
   },

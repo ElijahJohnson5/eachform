@@ -441,6 +441,6 @@ export async function handleSubmitRequest(
     else if (routeError instanceof InvalidValues && routeError.errors.length > 0) {
       extra = { errors: routeError.errors.slice(0, 32) };
     }
-    return problem(routeError.code, traceId, diagnosticId, extra);
+    return problem(routeError.code, traceId, diagnosticId, extra, routeError.said);
   }
 }
