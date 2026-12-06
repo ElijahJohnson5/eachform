@@ -6,7 +6,7 @@
 //!
 //! | Member    | Template value                                | Built manifest value                         |
 //! | --------- | --------------------------------------------- | -------------------------------------------- |
-//! | `ui`      | slot → `ui/<name>.json` or `regions/<name>.json` | slot → `{ path, digest }`                 |
+//! | `ui`      | slot → `ui/`, `regions/` or `navigation/<name>.json` | slot → `{ path, digest }`             |
 //! | `logic`   | hook → `hooks/<name>.ts` (directly in hooks/) | hook → `{ path: "hooks/<name>.wasm", digest }` |
 //! | `storage` | `"storage.json"` (optional)                   | `{ path: "storage.json", digest }`           |
 //! | `tests`   | `"tests/acceptance.json"` (optional)          | `{ path: "tests/acceptance.json", digest }`  |
@@ -18,7 +18,8 @@
 //!
 //! A `ui` tree in `regions/` is a region layout (ADR-0031), as a plan with a layout and guards
 //! lowers it; whether its slot is a replaceable region is the runtime verification's to check,
-//! like everything else about the tree.
+//! like everything else about the tree. A `ui` tree in `navigation/` is a menu profile
+//! (ADR-0041), likewise checked by the runtime's verification.
 //!
 //! `tests` is filled in whenever the bundle has `tests/acceptance.json`, whether or not the
 //! template names it. Everything else is checked by the protocol's `feature-manifest` schema and
@@ -33,8 +34,8 @@ use serde_json::{Map, Value, json};
 
 use crate::diag::Diagnostic;
 use crate::source::{
-    ACCEPTANCE_FILE, FEATURE_FILE, HOOKS_DIR, PAGES_DIR, REGIONS_DIR, STORAGE_FILE, SourceBundle,
-    UI_DIR,
+    ACCEPTANCE_FILE, FEATURE_FILE, HOOKS_DIR, NAVIGATION_DIR, PAGES_DIR, REGIONS_DIR, STORAGE_FILE,
+    SourceBundle, UI_DIR,
 };
 
 /// A digest that pins nothing, for checking a manifest before its files exist.
@@ -102,13 +103,13 @@ impl Template {
 
         let ui = string_map(base.remove("ui"), "ui", &mut problem);
         for (slot, path) in &ui {
-            let in_ui_dir = [UI_DIR, REGIONS_DIR].iter().any(|dir| {
+            let in_ui_dir = [UI_DIR, REGIONS_DIR, NAVIGATION_DIR].iter().any(|dir| {
                 path.strip_prefix(&format!("{dir}/"))
                     .is_some_and(|name| !name.contains('/') && name.ends_with(".json"))
             });
             if !in_ui_dir {
                 problem(format!(
-                    "ui `{slot}`: the tree must be a ui/<name>.json or regions/<name>.json file"
+                    "ui `{slot}`: the tree must be a ui/<name>.json, regions/<name>.json or navigation/<name>.json file"
                 ));
             } else if source.file(path).is_none() {
                 problem(format!("ui `{slot}`: `{path}` is not in the bundle"));
@@ -421,6 +422,31 @@ mod tests {
         value["pages"]["outstanding"]["ui"]["path"] = json!("ui/panel.json");
         let elsewhere = Template::parse(&source(&value, &files)).unwrap_err();
         assert!(elsewhere[0].message.contains("pages/<name>.json"));
+    }
+
+    #[test]
+    fn menu_profiles_are_pinned_beside_the_guard() {
+        let mut value = template();
+        value["requires"]["slots"] = json!({ "app.navigation": "^1.0.0" });
+        value["ui"] = json!({ "app.navigation": "navigation/app-navigation.json" });
+        let files = [
+            "navigation/app-navigation.json",
+            "hooks/guard.ts",
+            "storage.json",
+        ];
+        let parsed = Template::parse(&source(&value, &files)).unwrap();
+        assert_eq!(
+            parsed.json_files(),
+            ["navigation/app-navigation.json", "storage.json"]
+        );
+        let digests = FileDigests::from([(
+            "navigation/app-navigation.json".to_owned(),
+            "sha256:2222222222222222222222222222222222222222222222222222222222222222".to_owned(),
+        )]);
+        assert_eq!(
+            parsed.manifest(&digests)["ui"]["app.navigation"],
+            json!({ "path": "navigation/app-navigation.json", "digest": digests["navigation/app-navigation.json"] })
+        );
     }
 
     #[test]

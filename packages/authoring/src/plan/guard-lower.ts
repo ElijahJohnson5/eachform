@@ -137,12 +137,16 @@ export function lowerGuards(
   return { files, planDigest, rules, sourceDigest, ...(declared ? { pages: declared } : {}) };
 }
 
-/** Whether the plan has a declarative part (pages, collections or layouts) besides its guards. */
+/**
+ * Whether the plan has a declarative part (pages, collections, layouts or menu profiles) besides
+ * its guards.
+ */
 function hasDeclaredPart(plan: FeaturePlan): boolean {
   return (
     Object.keys(plan.pages).length > 0 ||
     plan.collections !== undefined ||
-    plan.regions !== undefined
+    plan.regions !== undefined ||
+    plan.navigation !== undefined
   );
 }
 

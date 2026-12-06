@@ -19,8 +19,6 @@
  * - `plan.navigation.limits`: more than {@link MAX_MENU_GROUPS} groups or
  *   {@link MAX_MENU_NAMES} named links
  * - `plan.navigation.empty`: the profile names nothing (it would be the usual menu)
- * - `plan.navigation.with_guards`: menus and guards in one plan (a guard's compiled build does
- *   not carry UI trees; put them in two features)
  */
 
 import type { FeaturePlan, MenuDefinition, MenuLink, MenuProfile } from '@eachform/protocol';
@@ -61,14 +59,6 @@ export function menuLinkKey(link: { entry: string } | { page: string }): string 
 /** Every menu the plan arranges, in name order. */
 export function checkNavigation(ctx: CheckContext): void {
   const menus: NonNullable<FeaturePlan['navigation']> = ctx.plan.navigation ?? {};
-  if (ctx.plan.navigation !== undefined && ctx.plan.guards !== undefined) {
-    ctx.report(
-      'plan.navigation.with_guards',
-      '/navigation',
-      'a plan cannot arrange a menu and add guards yet',
-      'Put the menu and the guards in two features.',
-    );
-  }
   for (const [name, profile] of Object.entries(menus).toSorted(([a], [b]) => (a < b ? -1 : 1))) {
     if (profile !== undefined) checkMenu(ctx, name, profile);
   }

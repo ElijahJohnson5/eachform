@@ -74,7 +74,7 @@
  * Menus (ADR-0041), `check-navigation.ts`: `plan.navigation.unavailable`,
  * `plan.navigation.entry_unknown`, `plan.navigation.entry_reserved`, `plan.navigation.pages`,
  * `plan.navigation.twice`, `plan.navigation.group_twice`, `plan.navigation.label_taken`
- * (warning), `plan.navigation.limits`, `plan.navigation.empty`, `plan.navigation.with_guards`.
+ * (warning), `plan.navigation.limits`, `plan.navigation.empty`.
  *
  * Guards (ADR-0022, ADR-0026: with or without pages), `check-guards.ts`: `plan.empty`,
  * `plan.guard.unavailable`, `plan.guard.not_a_guard`, `plan.guard.rule_id`,
