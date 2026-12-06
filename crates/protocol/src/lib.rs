@@ -38,6 +38,7 @@ pub mod signing;
 mod types;
 pub mod utc;
 mod validate;
+pub mod values;
 
 pub use api::{
     ApproveRequest, BuildCompleteRequest, BuildCreated, BuildHeartbeatRequest,
