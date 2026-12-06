@@ -26,7 +26,7 @@ fn fail<T>(message: String) -> Result<T, ConfigError> {
 pub(crate) fn register_page_surface<H>(
     registry: &mut Registry<H>,
     name: &str,
-    options: &PageSurfaceOptions,
+    options: &PageSurfaceOptions<H>,
 ) -> Result<(), ConfigError> {
     let label = format!("page surface {name}");
     if registry.page_surface(name).is_some() {
@@ -78,6 +78,7 @@ pub(crate) fn register_page_surface<H>(
         access_classes: classes,
         navigation: options.navigation.clone(),
         catalog: check_catalog(&label, options.catalog.as_ref())?,
+        authorize: options.authorize.clone(),
     };
     commit(registry, &label, record, |r| &mut r.page_surfaces)
 }
@@ -101,7 +102,7 @@ pub(crate) fn register_block<H>(
 pub(crate) fn register_region<H>(
     registry: &mut Registry<H>,
     name: &str,
-    options: &RegionOptions,
+    options: &RegionOptions<H>,
 ) -> Result<(), ConfigError> {
     let label = format!("region {name}");
     let region_label = component_label(&label, Some(&options.label))?.unwrap_or_default();

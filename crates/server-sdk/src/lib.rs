@@ -16,6 +16,7 @@
 //! derives tenant and actor from its own session ([`ResolveContext`]); nothing in a browser
 //! request names them. The SDK's effects (clock, ids, transport) are injectable.
 
+mod authorize;
 mod builder;
 mod catalog;
 mod catalog_checks;
@@ -46,6 +47,10 @@ mod schema;
 mod server;
 pub mod storage;
 
+pub use authorize::{
+    AccessAuthorizer, AccessCall, PageAuthorizer, PageCall, PageOperation, RecordAccess,
+    RecordAuthorizer, RecordCall,
+};
 pub use builder::EachformServerBuilder;
 pub use catalog::{CATALOG_VERSION, ExportedCatalog};
 pub use context::{Actor, ResolveContext, Resolved, TrustedContext, is_trace_id};

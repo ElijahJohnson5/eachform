@@ -25,10 +25,10 @@ enum Registration<H> {
     Resource(String, ResourceOptions<H>),
     Action(String, ActionOptions),
     Hook(String, HookOptions),
-    Slot(String, SlotOptions),
-    PageSurface(String, PageSurfaceOptions),
+    Slot(String, SlotOptions<H>),
+    PageSurface(String, PageSurfaceOptions<H>),
     Block(String, ComponentOptions),
-    Region(String, RegionOptions),
+    Region(String, RegionOptions<H>),
     Navigation(String, NavigationOptions),
 }
 
@@ -158,7 +158,7 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
 
     /// Registers a slot.
     #[must_use]
-    pub fn slot(mut self, name: impl Into<String>, options: SlotOptions) -> Self {
+    pub fn slot(mut self, name: impl Into<String>, options: SlotOptions<H>) -> Self {
         self.registrations
             .push(Registration::Slot(name.into(), options));
         self
@@ -166,7 +166,7 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
 
     /// Registers a page surface (contract and catalog; pages are served by later work).
     #[must_use]
-    pub fn page_surface(mut self, name: impl Into<String>, options: PageSurfaceOptions) -> Self {
+    pub fn page_surface(mut self, name: impl Into<String>, options: PageSurfaceOptions<H>) -> Self {
         self.registrations
             .push(Registration::PageSurface(name.into(), options));
         self
@@ -182,7 +182,7 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
 
     /// Registers a replaceable region (a slot with blocks).
     #[must_use]
-    pub fn region(mut self, name: impl Into<String>, options: RegionOptions) -> Self {
+    pub fn region(mut self, name: impl Into<String>, options: RegionOptions<H>) -> Self {
         self.registrations
             .push(Registration::Region(name.into(), options));
         self

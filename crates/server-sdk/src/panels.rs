@@ -25,7 +25,7 @@ const MAX_CONCURRENT_RESOURCE_CALLS: usize = 8;
 /// One request's view for its panels.
 pub(crate) struct Scope<'a, H> {
     pub(crate) inner: &'a Inner<H>,
-    pub(crate) slot: &'a RegisteredSlot,
+    pub(crate) slot: &'a RegisteredSlot<H>,
     pub(crate) context: &'a TrustedContext,
     pub(crate) host: &'a H,
     pub(crate) trace_id: &'a str,

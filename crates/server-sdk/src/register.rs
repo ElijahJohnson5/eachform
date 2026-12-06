@@ -262,17 +262,25 @@ pub(crate) fn allowlist(
 }
 
 /// What a region or menu adds to the slot it registers.
-#[derive(Debug, Default)]
-pub(crate) struct SlotExtras {
-    pub(crate) region: Option<RegisteredRegion>,
+pub(crate) struct SlotExtras<H> {
+    pub(crate) region: Option<RegisteredRegion<H>>,
     pub(crate) menu: Option<RegisteredMenu>,
+}
+
+impl<H> Default for SlotExtras<H> {
+    fn default() -> Self {
+        Self {
+            region: None,
+            menu: None,
+        }
+    }
 }
 
 pub(crate) fn register_slot<H>(
     registry: &mut Registry<H>,
     name: &str,
-    options: &SlotOptions,
-    extras: SlotExtras,
+    options: &SlotOptions<H>,
+    extras: SlotExtras<H>,
 ) -> Result<(), ConfigError> {
     let label = format!("slot {name}");
     assert_new(registry.slot(name).is_some(), &label)?;
