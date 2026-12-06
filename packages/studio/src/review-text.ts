@@ -102,6 +102,14 @@ function pageTitle(review: Review, id: string): string {
   return review.pages.find((page) => page.id === id)?.title ?? id;
 }
 
+/** A permission's contract description as a verb phrase ("add a note …"), if it has one. */
+function permissionDoes(review: Review, name: string): string | null {
+  const text = review.permissions.find((permission) => permission.name === name)?.description;
+  const trimmed = text?.trim().replace(/\.$/, '');
+  if (!trimmed) return null;
+  return `${trimmed.charAt(0).toLowerCase()}${trimmed.slice(1)}`;
+}
+
 /** Who a page is meant for, or the host's rule when it names nobody. */
 export function audienceText(audience: readonly string[] | null, words: ReviewWords): string {
   if (!audience || audience.length === 0)
@@ -185,8 +193,13 @@ export function changeText(change: ReviewChange, candidate: Review, words: Revie
     }
     case 'operations':
       return `Changes what people can do with ${change.subject} records: ${list(strings(change.after).map((op) => OPERATION_WORDS[op] ?? op))}.`;
-    case 'permission_added':
-      return `Asks for the ${words.provider} permission ${quoted(change.subject)}.`;
+    case 'permission_added': {
+      // What the permission lets people do, in the host's words, then its name for reference.
+      const does = permissionDoes(candidate, change.subject);
+      return does
+        ? `Lets it ${does} (${words.provider} permission ${quoted(change.subject)}).`
+        : `Asks for the ${words.provider} permission ${quoted(change.subject)}.`;
+    }
     case 'permission_removed':
       return `No longer uses the ${words.provider} permission ${quoted(change.subject)}.`;
     default:
