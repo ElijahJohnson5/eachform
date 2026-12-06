@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 
 import { LIVE_NOTE, SAMPLE_NOTE, draftClient } from './draft-client.ts';
 import type { DraftSource } from './draft-client.ts';
+import { placedPages } from './draft-places.tsx';
 import type { StudioClient } from './request.ts';
 import type { PreviewFixtureData, PreviewMode } from './types.ts';
 
@@ -53,6 +54,7 @@ export function useDraftInPlace(draft: DraftInPlace | null): void {
       label: draft.label,
       note: draft.mode === 'live-read-only' ? LIVE_NOTE : SAMPLE_NOTE,
       client,
+      pages: placedPages(draft.pages),
     });
     return () => draftOverride.clear(draft.conversation);
     // `key` names the draft, its revision and the data mode.

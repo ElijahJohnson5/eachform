@@ -1,19 +1,34 @@
 'use client';
 
 // A draft's page on the host's own page route, for the admin who is drafting it (E4): the host
-// renders this for `/custom/<slug>?eachform-preview=<conversation>` after checking the person
+// renders this for `/custom/<path>?eachform-preview=<conversation>` after checking the person
 // may use Studio (anyone else gets its ordinary 404). Everything is read through the Studio
 // relay, which answers only the organization's admins: the draft (its pages, its sample data)
 // and, when the organization previews with its own data, each page live and read only. Nothing
 // a form does is saved and actions are dry runs. Unpublished pages can be seen this way too.
 
-import { EachformDraftPage } from '@eachform/react';
-import type { DraftOverride, HostComponents, JsonObject, LinkProps } from '@eachform/react';
-import { useEffect, useMemo, useState } from 'react';
+import {
+  EachformBreadcrumbs,
+  EachformDraftPage,
+  EachformPageRoutes,
+  pagePlace,
+  usePageRoutes,
+} from '@eachform/react';
+import type {
+  DraftOverride,
+  HostComponents,
+  JsonObject,
+  LinkProps,
+  PageHref,
+  PageNavigate,
+  PlacedPage,
+} from '@eachform/react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { LIVE_NOTE, SAMPLE_NOTE, draftClient } from './draft-client.ts';
 import { DRAFT_PREVIEW_PARAM } from './draft-param.ts';
+import { placedPages } from './draft-places.tsx';
 import { readAuthoringView, readBootstrap } from './read.ts';
 import { studioRequest } from './request.ts';
 import type { StudioClient } from './request.ts';
@@ -37,7 +52,12 @@ export interface StudioDraftPageProps {
 type Loaded =
   | { readonly state: 'loading' }
   | { readonly state: 'missing' }
-  | { readonly state: 'ready'; readonly override: DraftOverride; readonly title: string };
+  | {
+      readonly state: 'ready';
+      readonly override: DraftOverride;
+      readonly title: string;
+      readonly pages: readonly PlacedPage[];
+    };
 
 const NO_CONTEXT: JsonObject = {};
 
@@ -83,9 +103,11 @@ async function load(
     fixtures: draft.preview.fixtures,
   });
   if (pageClient === null) return { state: 'missing' };
+  const pages = placedPages(draft.preview.pages);
   return {
     state: 'ready',
     title: page.title,
+    pages,
     override: {
       id: view.conversation.id,
       feature: draft.preview.feature,
@@ -93,6 +115,7 @@ async function load(
       label: `Draft ${draft.version}`,
       note: bootstrap.preview === 'live-read-only' ? LIVE_NOTE : SAMPLE_NOTE,
       client: pageClient,
+      pages,
     },
   };
 }
@@ -132,6 +155,25 @@ export function StudioDraftPage({
         : { ...components, Link: draftLink(components.Link, conversation) },
     [components, conversation],
   );
+  // The host's page routes, every URL keeping the draft (ADR-0039): links, breadcrumbs and the
+  // return after a (never saved) form.
+  const routes = usePageRoutes();
+  const hostHref = routes?.href;
+  const href = useCallback<PageHref>(
+    (path, context) =>
+      hostHref === undefined
+        ? ''
+        : hostHref(path, { ...context, [DRAFT_PREVIEW_PARAM]: conversation }),
+    [hostHref, conversation],
+  );
+  const hostNavigate = routes?.navigate;
+  const navigate = useCallback<PageNavigate>(
+    (url, route) => {
+      if (hostNavigate) hostNavigate(url, route);
+      else window.location.assign(url);
+    },
+    [hostNavigate],
+  );
   const value: Loaded = loaded?.key === key ? loaded.value : { state: 'loading' };
   if (value.state === 'loading') {
     return <p aria-busy="true">Loading the draft…</p>;
@@ -143,8 +185,13 @@ export function StudioDraftPage({
       </p>
     );
   }
-  return (
+  const page = (
     <>
+      <EachformBreadcrumbs
+        page={{ title: value.title, ...pagePlace(value.pages, slug) }}
+        pageContext={pageContext}
+        components={linked}
+      />
       <h1 className={titleClassName}>{value.title}</h1>
       <EachformDraftPage
         override={value.override}
@@ -154,5 +201,12 @@ export function StudioDraftPage({
         components={linked}
       />
     </>
+  );
+  return routes === null ? (
+    page
+  ) : (
+    <EachformPageRoutes href={href} navigate={navigate}>
+      {page}
+    </EachformPageRoutes>
   );
 }

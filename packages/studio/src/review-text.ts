@@ -2,9 +2,12 @@
 // the control plane's structured facts. Pure functions, so the wording is tested on its own.
 
 import { humanize } from './format.ts';
+import { parentText, returnsText } from './review-pages-text.ts';
 
 export interface ReviewPage {
   readonly id: string;
+  /** Its slug (older reviews may not say). */
+  readonly slug?: string;
   readonly title: string;
   readonly navigation: string | null;
   readonly audience: readonly string[] | null;
@@ -148,6 +151,10 @@ export function changeText(change: ReviewChange, candidate: Review, words: Revie
           : `Renames the menu entry ${quoted(change.before)} to ${quoted(change.after)}.`;
     case 'audience':
       return `Changes who ${quoted(pageTitle(candidate, change.subject))} is for: ${audienceText(strings(change.after), words)}`;
+    case 'page_parent':
+      return parentText(change, candidate);
+    case 'page_done':
+      return returnsText(change, candidate);
     case 'page_content': {
       const added = strings(change.after);
       const removed = strings(change.before);

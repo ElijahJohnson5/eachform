@@ -38,7 +38,8 @@ export interface StudioOptions {
    */
   readonly authoringFeatures?: readonly string[];
   /**
-   * Where the host's feature pages live, with `{slug}` for the page (e.g. `/custom/{slug}`): Studio
+   * Where the host's feature pages live, with `{path}` for the page's path (its parents' slugs,
+   * then its own, ADR-0039) or `{slug}` for its slug alone (e.g. `/custom/{path}`): Studio
    * then offers to open a draft's page there (`?eachform-preview=<conversation>`, rendered by the
    * host with `StudioDraftPage` for the admin drafting it). Without it, no such link.
    */
