@@ -63,10 +63,13 @@ tree: `page` a page slug, `context` expressions like a link's (route context, no
 values), `message` a sentence in which `{field}` is a field of the form (checked by the semantic
 stage). The runtime refuses a `done` that is not a feature page (page trees) or the feature's own
 page (slot trees), like a link target. The lowering adds it to edit and create views on a page
-with a parent: back to the parent, carrying the route context the parent reads, saying "Added
+made only of such forms with a parent: back to the parent, carrying the route context the parent reads, saying "Added
 {name}" / "Saved {name}" (its first text field) or "Added" / "Changes saved". A plan's
 `afterSave` (`false`, or `{ page?, message? }`; PlanOps `setAfterSave`) turns it off or names
-another page or message, checked as `plan.after_save.*`. After a successful submit the SDK
+another page or message, checked as `plan.after_save.*`. _Deviation: the default return
+is only for pages made only of forms; a child page that also lists records (Studio's "Tools on
+loan" for a job) keeps the person there, where the list shows what they added, unless the
+plan sets its `afterSave`._ After a successful submit the SDK
 leaves the message for the target page (memory, and `sessionStorage` for a full load, at most a
 minute old), and asks the host to navigate. The target page shows it once in a polite live
 region (`output aria-live="polite"`, which exists before its text) through a host-mappable
