@@ -63,8 +63,9 @@ export function ChangeList({ review, changes, warnings = [], testId }: ChangeLis
         )}
       </ul>
       {warnings.map((warning) => (
+        // Whole sentences in the administrator's words (the engine's notes).
         <p key={warning} className="ef-notice ef-notice--attention">
-          Note: {warning}.
+          {warning}
         </p>
       ))}
       <details className="ef-disclosure">

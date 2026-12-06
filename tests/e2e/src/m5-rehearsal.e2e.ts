@@ -188,7 +188,12 @@ describe('M5′ rehearsal', () => {
     await changeFeature(admin, NAMES.compliance);
     await send(admin, ASK.guard, 'invalid');
     const said = editor(admin).getByTestId('authoring-turn').last();
-    await said.getByText('Studio cannot build completion rules (guards) yet').first().waitFor();
+    await said
+      .getByText('Studio can’t add rules that block an action in the app yet.', { exact: false })
+      .waitFor();
+    await said.getByText('Ask FieldOps to add this rule for you', { exact: false }).waitFor();
+    // Said once, in plain words: no checker lines under it.
+    expect(await said.locator('.ef-turn__details li').count()).toBe(0);
     expect(await said.getAttribute('data-kind')).toBe('invalid');
     await shoot(admin, 'compliance-guard-refused');
     expect(await frozenChanges()).toEqual([]);

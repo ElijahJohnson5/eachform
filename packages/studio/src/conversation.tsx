@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import type { TurnOutcome, TurnsState, Working } from './editor-turns.ts';
 import { useStudioSession } from './session.tsx';
 import type { AuthoringTurn, AuthoringView } from './types.ts';
-import { Busy, Icon } from './ui.tsx';
+import { Busy, Icon, TechnicalDetails } from './ui.tsx';
 
 const MAX_MESSAGE = 2000;
 /** Show the remaining-turns notice from this many turns left. */
@@ -21,7 +21,7 @@ const KIND_TEXT: Readonly<Record<string, string>> = {
   clarification: 'Studio asks',
   draft: 'Studio drafted',
   unsupported: 'Studio can’t do this',
-  invalid: 'Studio couldn’t use its answer',
+  invalid: 'Studio couldn’t make this change',
 };
 
 /** A turn's changes, line by line (plain text). */
@@ -171,6 +171,15 @@ function Turn({
         </ul>
       ) : null}
       {studio ? <Changes lines={turn.changes ?? []} label="What changed" /> : null}
+      {turn.technical && turn.technical.length > 0 ? (
+        // The checker's own words, for provider staff (the host's `showTechnicalDetails`).
+        <TechnicalDetails
+          rows={turn.technical.map((line, index) => ({
+            label: index === 0 ? 'Explanation' : `Check ${index}`,
+            value: line,
+          }))}
+        />
+      ) : null}
       {turn.options.length > 0 ? (
         <div
           className="ef-turn__options"

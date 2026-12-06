@@ -41,6 +41,8 @@ export function studioAuthoring(): StudioAuthoring | undefined {
       plans: PLANS,
       fixtures: FIXTURES,
       adapter,
+      // What Studio tells an administrator names us ("Ask FieldOps to add this rule").
+      provider: 'FieldOps',
       ...(mode === 'single-shot' ? { mode } : {}),
     });
   } catch (error) {

@@ -396,3 +396,53 @@ describe('edit mode', () => {
     expect((await screen.findByTestId('turn-outcome')).textContent).toContain('the field is gone');
   });
 });
+
+/** Draft 1, then a turn Studio could not make (a completion rule), as the relay shows it. */
+function refused(): Record<string, unknown> {
+  const view = editable();
+  const turns = Array.isArray(view['turns']) ? view['turns'] : [];
+  return {
+    ...view,
+    turns: [
+      ...turns,
+      {
+        seq: 90,
+        from: 'studio',
+        kind: 'invalid',
+        text: 'Studio can’t add rules that block an action in the app yet. Your draft is unchanged. Ask FieldOps to add this rule for you, or ask Studio for a page or a list that tracks it instead.',
+        options: [],
+        details: [],
+        changes: [],
+        turnId: null,
+        technical: [
+          'Studio’s draft did not pass the final checks (Studio cannot build completion rules (guards) yet).',
+          'authoring.guards_unavailable: Studio cannot build completion rules (guards) yet',
+        ],
+      },
+    ],
+  };
+}
+
+describe('a change Studio could not make', () => {
+  it('reads in plain words, with the checker’s own words only for provider staff', async () => {
+    stubRelay(connectedRoutes({ [`GET ${BASE}`]: { body: refused() } }));
+    render(<EachformStudio provider="FieldOps" />);
+    await openDraft();
+    const turn = screen.getAllByTestId('authoring-turn').at(-1);
+    if (!turn) throw new Error('no turn');
+    expect(within(turn).getByText('Studio couldn’t make this change')).toBeTruthy();
+    expect(within(turn).getByText(/Ask FieldOps to add this rule/)).toBeTruthy();
+    expect(within(turn).queryByTestId('technical-details')).toBeNull();
+    expect(turn.textContent).not.toMatch(/guards|`/);
+  });
+
+  it('keeps the precise explanation under Technical details when the host shows them', async () => {
+    stubRelay(connectedRoutes({ [`GET ${BASE}`]: { body: refused() } }));
+    render(<EachformStudio provider="FieldOps" showTechnicalDetails />);
+    await openDraft();
+    const turn = screen.getAllByTestId('authoring-turn').at(-1);
+    if (!turn) throw new Error('no turn');
+    const technical = within(turn).getByTestId('technical-details');
+    expect(technical.textContent).toMatch(/authoring\.guards_unavailable/);
+  });
+});

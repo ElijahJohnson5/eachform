@@ -1,4 +1,6 @@
 // Reads an M5′ run's rows from its control database (read-only queries) into `RunData`.
+import { tenantRefusal } from '@eachform/authoring';
+import type { TenantProblem } from '@eachform/authoring';
 import { postgresTlsConfig } from '@eachform/server/tls';
 import { Client, types } from 'pg';
 
@@ -6,6 +8,21 @@ import type { FrozenPart } from './freeze.ts';
 import type { FrozenCheck, FreezeFacts, RunData } from './run-data.ts';
 
 type Row = Record<string, unknown>;
+
+/** The host's name, as the reference app gives it to Studio. */
+const FIELDOPS = { provider: 'FieldOps' } as const;
+
+/** A refusal's stored diagnostics (codes and severities only matter here). */
+function problemsOf(value: unknown): TenantProblem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown): TenantProblem[] => {
+    if (typeof item !== 'object' || item === null) return [];
+    const code: unknown = Reflect.get(item, 'code');
+    const severity: unknown = Reflect.get(item, 'severity');
+    if (typeof code !== 'string') return [];
+    return [typeof severity === 'string' ? { code, severity } : { code }];
+  });
+}
 
 /**
  * The control plane stores UTC in `timestamp without time zone` (oid 1114); pg would read it as
@@ -81,7 +98,8 @@ export async function loadRunData(input: QueryInput): Promise<RunData> {
     );
     const turns = await q(
       `SELECT t.conversation_id, t.author, t.kind, t.created_at,
-              COALESCE(t.body->>'explanation', t.body->>'text', t.body->>'message', '') AS text
+              COALESCE(t.body->>'explanation', t.body->>'text', t.body->>'message', '') AS text,
+              t.body->>'reason' AS reason, t.body->'diagnostics' AS diagnostics
          FROM studio_conversation_turns t
          JOIN studio_conversations c ON c.id = t.conversation_id
         WHERE c.environment_id = $1`,
@@ -158,7 +176,11 @@ export async function loadRunData(input: QueryInput): Promise<RunData> {
         conversationId: text(row['conversation_id']),
         author: row['author'] === 'admin' ? 'admin' : 'studio',
         kind: text(row['kind']),
-        text: text(row['text']),
+        // A refusal reads as the administrator read it in Studio, not the checker's words.
+        text:
+          row['kind'] === 'invalid'
+            ? tenantRefusal(text(row['reason']), problemsOf(row['diagnostics']), FIELDOPS).text
+            : text(row['text']),
         createdAt: date(row['created_at']),
       })),
       authoringTurns: authoringTurns.map((row) => ({

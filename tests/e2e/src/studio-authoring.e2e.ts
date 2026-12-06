@@ -198,15 +198,17 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
     // An answer that never uses a tool runs the turn out of its 12 steps (ADR-0029).
     expect(lastTurn(malformed.body)).toMatchObject({
       kind: 'invalid',
-      text: expect.stringContaining('more than the 12 steps a request may take'),
+      text: expect.stringContaining('needed more steps than Studio takes for one change'),
     });
     expect(prop(malformed.body, 'draft', 'version')).toBe(1);
 
     const unchecked = await turn('unchecked plan test', 3);
     expect(lastTurn(unchecked.body)).toMatchObject({
       kind: 'invalid',
-      text: expect.stringContaining('kept failing the checks'),
-      details: expect.arrayContaining([expect.stringContaining('`shop_lead` is not a role')]),
+      // In the administrator's words: no ids, the draft kept, what to do instead.
+      text: 'The change shows a page to a role FieldOps doesn’t have. Your draft is unchanged. Say who the page is for using one of the app’s roles.',
+      details: [],
+      technical: expect.arrayContaining([expect.stringContaining('`shop_lead` is not a role')]),
     });
     expect(prop(unchecked.body, 'draft', 'version')).toBe(1);
     expect(prop(unchecked.body, 'conversation', 'state')).toBe('previewing');

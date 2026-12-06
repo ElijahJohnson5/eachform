@@ -198,6 +198,8 @@ export interface AuthoringTurn {
   /** What the turn changed in the draft, line by line (E3-b). */
   readonly changes?: readonly string[];
   readonly turnId?: string | null;
+  /** A refusal's precise explanation and checks, shown only under Technical details. */
+  readonly technical?: readonly string[];
 }
 
 /** A condition as the plan has it (ADR-0037), sent back whole, and how it reads. */

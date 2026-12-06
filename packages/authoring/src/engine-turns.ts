@@ -18,13 +18,14 @@ import type {
 import type { EnginePlans, TurnStart } from './engine-plans.ts';
 import { jsonObject } from './json.ts';
 import { nextPhase } from './loop.ts';
-import { words } from './ops/describe.ts';
 import { invertOps } from './ops/invert.ts';
 import { parsePlanOps } from './ops/parse.ts';
 import { rebaseOps, REBASED_NOTE } from './ops/rebase.ts';
 import { MAX_BATCH_OPS, OPS_VERSION } from './ops/types.ts';
 import type { PlanOp, PlanOpBatch } from './ops/types.ts';
 import type { LoweredBundle } from './plan/lower.ts';
+import { DRAFT_KEPT, problemText } from './tenant-text.ts';
+import type { TenantWords } from './tenant-text.ts';
 import { MAX_STORED_CHANGES, outcomeBody } from './turn-records.ts';
 import type { TurnOutcome } from './turn.ts';
 import { withVersions } from './versions.ts';
@@ -35,6 +36,8 @@ export interface TurnContext {
   readonly catalog: CapabilityCatalog;
   readonly contract: unknown;
   readonly plans: EnginePlans;
+  /** The host's words for what the administrator reads. */
+  readonly words?: TenantWords;
 }
 
 /** The base a save names: none for a new feature (ADR-0033). */
@@ -177,11 +180,6 @@ function yours(line: string): string {
   return PAST.test(line) ? `You ${line.charAt(0).toLowerCase()}${line.slice(1)}` : line;
 }
 
-/** A checker or storage message for an administrator: ids in backticks read as words. */
-function plain(message: string): string {
-  return message.replaceAll(/`([^`]+)`/g, (_match, id: string) => `“${words(id)}”`);
-}
-
 const rewrites = (batches: readonly PlanOpBatch[]): boolean =>
   batches.some((batch) => batch.ops.some((op) => op.op === 'replacePlan'));
 
@@ -221,7 +219,10 @@ function reapply(
       const problem = result.problems.find((item) => item.severity === 'error');
       return {
         ok: false,
-        reason: conflict ?? plain(problem?.message ?? 'the draft would not pass its checks'),
+        // A conflict is already in product words; a checker problem reads as a plain sentence.
+        reason: conflict
+          ? `${conflict.charAt(0).toUpperCase()}${conflict.slice(1)}.`
+          : problemText(problem?.code ?? '', context.words),
       };
     }
     plan = result.plan;
@@ -259,8 +260,8 @@ export function editSave(
   const applied = reapply(context, start, batches);
   if (!applied.ok) {
     return undo
-      ? refuse('undo_refused', `That change can’t be undone any more: ${applied.reason}.`)
-      : refuse('edit_refused', `Studio couldn’t make that change: ${applied.reason}.`);
+      ? refuse('undo_refused', `That change can’t be undone any more. ${applied.reason}`)
+      : refuse('edit_refused', `Studio couldn’t make that change. ${applied.reason} ${DRAFT_KEPT}`);
   }
   if (applied.lines.length === 0) return refuse('no_change', 'Nothing changed.');
   const final = finalDraft(
