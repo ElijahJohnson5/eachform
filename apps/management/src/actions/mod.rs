@@ -68,3 +68,4 @@ pub mod studio_supply;
 pub mod studio_switches;
 pub mod studio_turns;
 pub mod tenant_mappings;
+pub mod unreachable_ui;
