@@ -116,7 +116,12 @@ fn unclassified(reason: &str, subject: &str) -> String {
         "page.transition" => {
             format!("lets people move {subject} records on a board in a way they could not before")
         }
-        "manifest.ui" => format!("changes the custom component {subject}"),
+        // A panel on a page of the app (Studio "Add something here", ADR-0040), or a handwritten one.
+        "manifest.ui" => format!("changes what the feature shows in {subject}"),
+        "manifest.requires" if subject.starts_with("slot:") => format!(
+            "shows something in {} on a page of the app",
+            subject.trim_start_matches("slot:")
+        ),
         "manifest.tests" => "changes the feature's tests".to_owned(),
         "manifest.protocol" => format!("moves the feature to protocol version {subject}"),
         _ => format!("changes something Eachform can't classify ({subject})"),
@@ -336,6 +341,17 @@ mod tests {
         assert_eq!(
             describe(&unclassified_fact("page.transition", "issues")),
             "lets people move issues records on a board in a way they could not before"
+        );
+        assert_eq!(
+            describe(&unclassified_fact(
+                "manifest.requires",
+                "slot:job.details.sidebar"
+            )),
+            "shows something in job.details.sidebar on a page of the app"
+        );
+        assert_eq!(
+            describe(&unclassified_fact("manifest.ui", "job.details.sidebar")),
+            "changes what the feature shows in job.details.sidebar"
         );
         assert_eq!(
             describe(&unclassified_fact("something.new", "x")),

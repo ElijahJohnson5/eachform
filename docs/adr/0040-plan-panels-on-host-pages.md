@@ -25,7 +25,9 @@ The runtime refused queries and links in slot trees for the same reason.
   change. It lowers to `ui/<page>.json` under the manifest's `ui[slot]`, with the slot in
   `requires.slots`. The checker refuses navigation, audience, and anything but lists, resource
   views and summaries on a panel; allows one panel per slot per feature; and refuses links to
-  a panel. The panel links to the feature's pages for forms.
+  a panel. The panel links to the feature's pages for forms. A list link that binds nothing of
+  a row ("Add equipment" with the job's id) shows once under the panel instead of on every row,
+  so an empty panel still offers it.
 - **Runtime rule 12** is relaxed: a slot tree may query a collection that has an access class, and
   link to a page of the same feature. It still refuses creates and action sequences.
   Management grants what a revision's panels use as well as its pages.
@@ -47,8 +49,10 @@ The runtime refused queries and links in slot trees for the same reason.
 ## Consequences
 
 - A panel publish changes `manifest.ui`, which change facts leave unclassified. It therefore
-  floors to provider review even under Recommended, and the review text says "changes the custom
-  component <slot>". A `panel.added` policy class with plain wording is a follow-up.
+  floors to provider review even under Recommended. The review text says the feature "shows
+  something in <slot> on a page of the app" and "changes what the feature shows in <slot>",
+  still prefixed by the generic unclassified sentence. A `panel.added` policy class is a
+  follow-up.
 - A slot's `permissions` apply to every panel in it. The reference sidebar requires
   `inspections.write` (from Installation Compliance's action), so plans that add a panel there
   must request it. Splitting slot permissions per panel is a follow-up.
