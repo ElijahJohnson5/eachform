@@ -13,7 +13,7 @@ use tracing::{debug, info, warn};
 use super::slots::{build_panel, static_withhold_reason};
 use super::{ResponseBody, elapsed_ms, error, json};
 use crate::api::{Runtime, Serving};
-use crate::installations::{Installation, Installations};
+use crate::installations::{Installation, Installations, page_place};
 
 /// Most entries in one `navigation-resolution`: the schema's `maxItems` for `entries`.
 const MAX_NAVIGATION_ENTRIES: usize = 64;
@@ -165,9 +165,12 @@ impl Runtime {
                         });
                 match resolved {
                     Ok(panel) => {
+                        let (trail, parents) = page_place(&install.manifest().pages, page_id);
                         page = Some(ResolvedPage {
                             slug: definition.slug.clone(),
                             title: definition.title.clone(),
+                            trail,
+                            parents,
                             navigation: definition.navigation.clone(),
                             audience: definition.audience.clone(),
                             panel,

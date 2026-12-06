@@ -237,6 +237,8 @@ fn probe_scalar(expression: &Expression) -> Result<Value, String> {
 /// `page-resolution` checks.
 pub(super) fn check_servable_page(
     feature: &str,
+    pages: &BTreeMap<String, FeaturePage>,
+    page_id: &str,
     page: &FeaturePage,
     panel: &LoadedPanel,
     generation: u64,
@@ -252,12 +254,15 @@ pub(super) fn check_servable_page(
         },
         probe_scalar,
     )?;
+    let (trail, parents) = super::page_place(pages, page_id);
     let probe = PageResolution {
         generation,
         trace_id: "0".repeat(32),
         page: Some(ResolvedPage {
             slug: page.slug.clone(),
             title: page.title.clone(),
+            trail,
+            parents,
             navigation: page.navigation.clone(),
             audience: page.audience.clone(),
             panel: probe,
