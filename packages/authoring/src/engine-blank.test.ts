@@ -200,6 +200,45 @@ describe('a new feature from blank', () => {
     );
   });
 
+  it('refuses a completion rule it could not build, keeping the last draft', async () => {
+    // Studio builds lower pages only: a guard would vanish from the revision (fail closed).
+    const script = Object(readJson('authoring/new-feature.script.json'));
+    const compliance = Object(readJson('plans/compliance/installation-compliance.plan.json'));
+    const guarded = createAuthoringEngine({
+      catalog,
+      contract,
+      plans: [],
+      fixtures: [equipmentFixtures],
+      adapter: createScriptedAdapter(
+        parseScript({
+          script: 1,
+          steps: [
+            ...script.steps,
+            {
+              when: { includes: ['block completing'] },
+              reply: {
+                kind: 'plan',
+                message: 'Added a completion rule.',
+                patch: [{ op: 'add', path: '/guards', value: compliance.guards }],
+              },
+            },
+          ],
+        }),
+      ),
+    });
+    const first = await say(guarded, blank, 'We need a way to track loaner tools');
+    const answer = await guarded.respond({
+      conversation: first.next,
+      message: 'Block completing jobs without the checklist',
+      expectedVersion: first.next.version,
+      signal,
+    });
+    if (answer.kind !== 'save') throw new Error(`refused: ${answer.refusal.code}`);
+    expect(answer.save.reply.kind).not.toBe('draft');
+    expect(JSON.stringify(answer.save)).toContain('authoring.guards_unavailable');
+    expect(view(guarded, applySave(first.next, answer.save)).draft?.version).toBe(1);
+  });
+
   it('admits a turn only on the version the browser saw, and builds nothing without a draft', async () => {
     const authoring = engine();
     const answer = await authoring.respond({

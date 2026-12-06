@@ -57,6 +57,8 @@ export interface EnginePlans {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const isError = (diagnostic: PlanDiagnostic) => diagnostic.severity === 'error';
+
 export function createEnginePlans(options: {
   readonly catalog: CapabilityCatalog;
   readonly contract: unknown;
@@ -99,7 +101,20 @@ export function createEnginePlans(options: {
           alternative: `Keep feature.id \`${feature}\`.`,
         });
       }
-      if (!check.ok || !check.plan || id !== feature) return { ok: false, diagnostics };
+      // A Studio build lowers pages only (`lowerPlan`): a guard would be dropped from the
+      // revision while the draft says it blocks. Refuse it until Studio builds guards (fail closed).
+      if (check.plan && Object.keys(check.plan.guards ?? {}).length > 0) {
+        diagnostics.push({
+          code: 'authoring.guards_unavailable',
+          severity: 'error',
+          pointer: '/guards',
+          message: 'Studio cannot build completion rules (guards) yet',
+          alternative: 'Leave guards out; the provider adds completion rules to its own features.',
+        });
+      }
+      if (!check.ok || !check.plan || id !== feature || diagnostics.some(isError)) {
+        return { ok: false, diagnostics };
+      }
       const lowered = lowerPlan(check.plan, catalog);
       return {
         ok: true,
