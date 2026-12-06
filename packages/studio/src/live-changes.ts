@@ -4,13 +4,22 @@
 
 import type { FeatureState } from './types.ts';
 
-/** What is live per feature: its artifact and state, or nothing. */
+/**
+ * What is live per feature: its artifact and state, and where its newest publication is (a
+ * version is switched on for the app only once that request is `active`, after the control plane
+ * already names it), or nothing.
+ */
 export function liveVersions(features: readonly FeatureState[]): ReadonlyMap<string, string> {
   return new Map(
-    features.map((feature) => [
-      feature.feature,
-      feature.active === null ? '' : `${feature.active.artifactDigest} ${feature.active.state}`,
-    ]),
+    features.map((feature) => {
+      const { active } = feature;
+      const [newest] = feature.requests;
+      const live = active === null ? '' : `${active.artifactDigest} ${active.state}`;
+      return [
+        feature.feature,
+        newest === undefined ? live : `${live} ${newest.id} ${newest.state}`,
+      ];
+    }),
   );
 }
 
