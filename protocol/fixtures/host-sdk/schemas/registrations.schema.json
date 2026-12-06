@@ -144,8 +144,15 @@
         "output": { "$ref": "#/$defs/schemaPosition" },
         "permissions": { "$ref": "#/$defs/names" },
         "timeoutMs": { "type": "integer" },
-        "authorize": { "$ref": "#/$defs/verdict" },
-        "run": { "description": "What the action returns. Default {}." }
+        "authorize": {
+          "description": "A verdict, or `never`: authorize never answers (the action's deadline decides).",
+          "enum": ["allow", "deny", "throw", "never"]
+        },
+        "run": { "description": "What the action returns. Default {}." },
+        "runs": {
+          "description": "`return` (default) the `run` value, `throw`, or `never` answer (the action's deadline decides).",
+          "enum": ["return", "throw", "never"]
+        }
       }
     },
     "hook": {

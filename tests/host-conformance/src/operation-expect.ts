@@ -16,7 +16,7 @@ import type {
 } from './fixtures.ts';
 import { registrations } from './fixtures.ts';
 import type { Observed } from './operations.ts';
-import { mask, mismatches, substitute } from './placeholders.ts';
+import { isEpochMs, mask, mismatches, substitute } from './placeholders.ts';
 import type { Bindings } from './placeholders.ts';
 import type { ReceivedRequest } from './scripted-runtime.ts';
 
@@ -33,6 +33,11 @@ const FRESH_HEADERS: Readonly<Record<string, string>> = {
 const DIAGNOSTIC_IDS: ReadonlyMap<string, string> = new Map([['diagnosticId', '<diagnosticId>']]);
 /** Free-text diagnostics for logs; each SDK words them its own way. */
 const DETAILS: ReadonlyMap<string, string> = new Map([['detail', '<any>']]);
+/** An action audit event's fresh members: its diagnostic id and how long the call took. */
+const ACTION_AUDIT: ReadonlyMap<string, string> = new Map([
+  ['diagnosticId', '<diagnosticId>'],
+  ['durationMs', '<any>'],
+]);
 
 function header(request: ReceivedRequest, name: string): string | undefined {
   const value = request.headers[name];
@@ -60,6 +65,26 @@ function traceIdsIn(value: unknown, out: string[]): string[] {
     }
   }
   return out;
+}
+
+/** Every number in `value`, at any depth. */
+function numbersIn(value: unknown, out: Set<number>): Set<number> {
+  if (typeof value === 'number') out.add(value);
+  else if (Array.isArray(value)) for (const item of value) numbersIn(item, out);
+  else if (typeof value === 'object' && value !== null) {
+    for (const item of Object.values(value)) numbersIn(item, out);
+  }
+  return out;
+}
+
+/**
+ * Unix times in milliseconds in `observed` that no input of the case holds: the SDK took them
+ * from its clock (an idempotency entry's `expiresAt`, a journal's lease).
+ */
+function freshEpochs(test: OperationCase, observed: unknown): Set<number> {
+  const { expect: _expect, ...inputs } = test;
+  const known = numbersIn(inputs, new Set());
+  return new Set([...numbersIn(observed, new Set())].filter((n) => isEpochMs(n) && !known.has(n)));
 }
 
 /** Every string in `value`, at any depth. */
@@ -95,12 +120,15 @@ export function vectorSignature(
   method: string,
   path: string,
   json: unknown,
+  text?: string,
 ): string {
   const vector = suite.signatureVector;
   const body =
-    json === undefined
-      ? new Uint8Array(0)
-      : canonicalBytes(substitute(json, new Map([['<traceId>', vector.traceId]])));
+    text !== undefined
+      ? Buffer.from(text, 'utf8')
+      : json === undefined
+        ? new Uint8Array(0)
+        : canonicalBytes(substitute(json, new Map([['<traceId>', vector.traceId]])));
   const secret = Uint8Array.from(Buffer.from(suite.server.runtime.secret, 'hex'));
   return sign(
     secret,
@@ -124,6 +152,7 @@ export function expectationOf(
       observed.response?.json,
       observed.result,
       observed.audit,
+      observed.actionAudit,
     ],
     [],
   ).filter((traceId) => traceId !== fixedTraceId);
@@ -134,9 +163,16 @@ export function expectationOf(
   });
   freshTimes(
     test,
-    [observed.response?.json, observed.result, observed.store, observed.audit],
+    [
+      observed.response?.json,
+      observed.result,
+      observed.store,
+      observed.audit,
+      observed.actionAudit,
+    ],
     replacements,
   );
+  const epochs = freshEpochs(test, [observed.store, observed.result]);
 
   const runtimeRequests = observed.requests.map((request): ExpectedRequest => {
     const headers: Record<string, string> = {};
@@ -147,14 +183,22 @@ export function expectationOf(
         headers[name] = FRESH_HEADERS[name] ?? value;
       }
     }
-    const json = mask(bodyJson(request), replacements);
+    const parsed = bodyJson(request);
+    const json = mask(parsed, replacements);
+    // A body that is not canonical JSON is recorded as it is, too (a readiness request).
+    const canonical =
+      parsed === undefined || Buffer.from(canonicalBytes(parsed)).equals(request.body);
+    const text = canonical ? undefined : request.body.toString('utf8');
     const signed = headers['x-eachform-signature'] !== undefined;
     return {
       method: request.method,
       path: request.path,
       headers,
       ...(json === undefined ? {} : { json }),
-      ...(signed ? { signature: vectorSignature(suite, request.method, request.path, json) } : {}),
+      ...(text === undefined ? {} : { text }),
+      ...(signed
+        ? { signature: vectorSignature(suite, request.method, request.path, json, text) }
+        : {}),
     };
   });
 
@@ -181,12 +225,21 @@ export function expectationOf(
     expect.refresh = mask(observed.refresh, replacements, rejected ? new Map() : DETAILS);
   }
   if (observed.result !== undefined) {
-    expect.result = mask(observed.result, replacements, DIAGNOSTIC_IDS);
+    // A readiness failure's detail is a diagnostic; every other result member is pinned.
+    const members =
+      'attestGuardReadiness' in test.call
+        ? new Map([...DIAGNOSTIC_IDS, ...DETAILS])
+        : DIAGNOSTIC_IDS;
+    expect.result = mask(observed.result, replacements, members, epochs);
   }
   if (observed.store !== undefined) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same shape, masked
-    expect.store = mask(observed.store, replacements) as StoreState;
+    expect.store = mask(observed.store, replacements, new Map(), epochs) as StoreState;
     expect.audit = (observed.audit ?? []).map((event) => mask(event, replacements));
+    const actionAudit = observed.actionAudit ?? [];
+    if (actionAudit.length > 0) {
+      expect.actionAudit = actionAudit.map((event) => mask(event, replacements, ACTION_AUDIT));
+    }
   }
   return expect;
 }
@@ -218,14 +271,26 @@ function requestProblems(
   } else {
     const parsed = bodyJson(actual);
     problems.push(...mismatches(expected.json, parsed, bindings, `${at} body`));
-    const exact = canonicalBytes(substitute(expected.json, bindings));
-    if (!Buffer.from(exact).equals(actual.body)) {
-      problems.push(`${at}: body bytes are not the canonical JSON of the expected body`);
+    if (expected.text !== undefined) {
+      if (!Buffer.from(expected.text, 'utf8').equals(actual.body)) {
+        problems.push(`${at}: body bytes are not the expected text`);
+      }
+    } else {
+      const exact = canonicalBytes(substitute(expected.json, bindings));
+      if (!Buffer.from(exact).equals(actual.body)) {
+        problems.push(`${at}: body bytes are not the canonical JSON of the expected body`);
+      }
     }
   }
   if (expected.headers['x-eachform-signature'] !== undefined) {
     if (!actual.verified) problems.push(`${at}: signature does not verify`);
-    const vector = vectorSignature(suite, expected.method, expected.path, expected.json);
+    const vector = vectorSignature(
+      suite,
+      expected.method,
+      expected.path,
+      expected.json,
+      expected.text,
+    );
     if (expected.signature !== vector) {
       problems.push(`${at}: the case's signature is not the vector signature ${vector}`);
     }
@@ -267,10 +332,16 @@ export function operationProblems(
       problems.push(...mismatches(expect.response.json, actual.json, bindings, 'body'));
     }
   }
-  for (const key of ['decision', 'health', 'refresh', 'result', 'store', 'audit'] as const) {
+  const keys = ['decision', 'health', 'refresh', 'result', 'store', 'audit'] as const;
+  for (const key of keys) {
     if (expect[key] !== undefined || observed[key] !== undefined) {
       problems.push(...mismatches(expect[key], observed[key], bindings, key));
     }
+  }
+  // Recorded only when the sink received events (most cases with a store run no action).
+  const actionAudit = observed.actionAudit ?? [];
+  if (expect.actionAudit !== undefined || actionAudit.length > 0) {
+    problems.push(...mismatches(expect.actionAudit ?? [], actionAudit, bindings, 'actionAudit'));
   }
   return problems;
 }

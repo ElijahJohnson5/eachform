@@ -18,7 +18,17 @@ const PATTERNS: Readonly<Record<string, RegExp | undefined>> = {
   '<instant>': /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/u,
   '<day>': /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u,
   '<any>': undefined,
+  // A Unix time in milliseconds the SDK took from its clock (idempotency and journal entries).
+  '<epochMs>': undefined,
 };
+
+/** The smallest number `<epochMs>` accepts (2001-09-09), so a duration or count never passes. */
+export const MIN_EPOCH_MS = 1_000_000_000_000;
+
+/** Whether `value` is a Unix time in milliseconds (`<epochMs>`). */
+export function isEpochMs(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= MIN_EPOCH_MS;
+}
 
 /**
  * Placeholders that bind: every `<traceId>` of one case is the same value (`<traceId2>` and
@@ -49,6 +59,9 @@ export function mismatches(
 ): string[] {
   if (isPlaceholder(expected)) {
     if (actual === undefined) return [`${path}: missing (expected ${expected})`];
+    if (expected === '<epochMs>' && !isEpochMs(actual)) {
+      return [`${path}: ${JSON.stringify(actual)} is not a <epochMs>`];
+    }
     const pattern = PATTERNS[expected];
     if (pattern !== undefined && !(typeof actual === 'string' && pattern.test(actual))) {
       return [`${path}: ${JSON.stringify(actual)} is not a ${expected}`];
@@ -90,17 +103,20 @@ function describe(value: unknown): string {
 }
 
 /**
- * `value` with every string equal to a key of `replacements` replaced by its placeholder, and the
- * value of every member named in `members` (at any depth) by that member's placeholder: how the
- * generator turns an observed value into an expectation.
+ * `value` with every string equal to a key of `replacements` replaced by its placeholder, the
+ * value of every member named in `members` (at any depth) by that member's placeholder, and every
+ * number in `epochs` by `<epochMs>`: how the generator turns an observed value into an
+ * expectation.
  */
 export function mask(
   value: unknown,
   replacements: ReadonlyMap<string, string>,
   members: ReadonlyMap<string, string> = new Map(),
+  epochs: ReadonlySet<number> = new Set(),
 ): unknown {
   if (typeof value === 'string') return replacements.get(value) ?? value;
-  if (Array.isArray(value)) return value.map((item) => mask(item, replacements, members));
+  if (typeof value === 'number') return epochs.has(value) ? '<epochMs>' : value;
+  if (Array.isArray(value)) return value.map((item) => mask(item, replacements, members, epochs));
   if (isObject(value)) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => {
@@ -109,7 +125,7 @@ export function mask(
           key,
           placeholder !== undefined && item !== undefined
             ? placeholder
-            : mask(item, replacements, members),
+            : mask(item, replacements, members, epochs),
         ];
       }),
     );
