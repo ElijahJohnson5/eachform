@@ -75,8 +75,11 @@ export function RearrangeScreen({
     const saved = chosen === null ? null : rememberedConversation(client.instance, chosen);
     const resume = saved && stillOpen(saved, live?.active ?? null) ? saved.id : null;
     return (
+      // Keyed by the choice alone: the Editor reads `conversation` once, when it mounts. Once
+      // it remembers its conversation, `resume` changes, and a key with it would remount the
+      // Editor mid-flow (an open publish dialog would vanish with its request).
       <Editor
-        key={`${region}:${chosen ?? 'new'}:${resume ?? 'new'}`}
+        key={`${region}:${chosen ?? 'new'}`}
         feature={chosen}
         conversation={resume}
         prompt={null}
