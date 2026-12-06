@@ -91,29 +91,32 @@ fn is_timestamp(text: &str) -> bool {
 
 /// The record's bytes (members in the TS SDK's order).
 pub(crate) fn encode_record(record: &FeatureRecord) -> Vec<u8> {
-    let mut envelope = Map::new();
-    envelope.insert("id".to_owned(), Value::String(record.id.clone()));
-    envelope.insert(
-        "createdAt".to_owned(),
-        Value::String(record.created_at.clone()),
-    );
-    envelope.insert(
-        "updatedAt".to_owned(),
-        Value::String(record.updated_at.clone()),
-    );
-    envelope.insert(
-        "updatedBy".to_owned(),
-        Value::String(record.updated_by.clone()),
-    );
-    envelope.insert(
-        "schemaVersion".to_owned(),
-        Value::from(record.schema_version),
-    );
-    envelope.insert("body".to_owned(), Value::Object(record.body.clone()));
-    if let Some(attempt) = &record.attempt {
-        envelope.insert("attempt".to_owned(), Value::String(attempt.clone()));
-    }
-    serde_json::to_vec(&Value::Object(envelope)).unwrap_or_default()
+    serde_json::to_vec(&Envelope {
+        id: &record.id,
+        created_at: &record.created_at,
+        updated_at: &record.updated_at,
+        updated_by: &record.updated_by,
+        schema_version: record.schema_version,
+        body: &record.body,
+        attempt: record.attempt.as_deref(),
+    })
+    .unwrap_or_default()
+}
+
+/// The envelope's members in the TS SDK's order (a struct, so the order does not depend on
+/// serde_json's `preserve_order`). The body's own member order is serde_json's: JSON object
+/// order is not meaningful, and each SDK decodes the other's bytes.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Envelope<'a> {
+    id: &'a str,
+    created_at: &'a str,
+    updated_at: &'a str,
+    updated_by: &'a str,
+    schema_version: u64,
+    body: &'a Map<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attempt: Option<&'a str>,
 }
 
 /// The record under `id` at `version`, or `None` when the bytes are not a valid envelope.
@@ -199,6 +202,16 @@ mod tests {
         tag.attempt = Some("nothex".to_owned());
         assert_eq!(decode_record(&encode_record(&tag), 1, "r1"), None);
         assert_eq!(decode_record(b"{}", 1, "r1"), None);
+    }
+
+    #[test]
+    fn envelope_bytes_are_the_ts_sdks() {
+        // `encodeRecord` in packages/server-sdk/src/storage/record.ts (JSON.stringify order).
+        let expected = format!(
+            "{{\"id\":\"r1\",\"createdAt\":\"2025-01-02T03:04:05.000Z\",\"updatedAt\":\"2025-01-02T03:04:06.000Z\",\"updatedBy\":\"user_1\",\"schemaVersion\":1,\"body\":{{\"done\":true}},\"attempt\":\"{}\"}}",
+            "a".repeat(64)
+        );
+        assert_eq!(String::from_utf8(encode_record(&record())), Ok(expected));
     }
 
     #[test]

@@ -143,10 +143,17 @@ pub(crate) fn validate_body(
     }
     let object = Value::Object(body);
     if let Some(issue) = collection.schema.first_issue(&object) {
-        let field = issue
-            .required
-            .clone()
-            .or_else(|| issue.path.split('/').nth(1).map(str::to_owned));
+        // A top-level field the problem is about: a missing required one at the root, or the
+        // first segment of where the value fails (the TS SDK's `schemaFieldErrors`).
+        let field = if issue.path.is_empty() {
+            issue.required.clone().map(|name| (name, true))
+        } else {
+            issue
+                .path
+                .split('/')
+                .nth(1)
+                .map(|name| (name.to_owned(), false))
+        };
         let detail = format!(
             "{} {}",
             if issue.path.is_empty() {
@@ -161,12 +168,7 @@ pub(crate) fn validate_body(
             format!("record does not match collection {}", collection.name),
         )
         .with_details(vec![detail])
-        .with_fields(
-            field
-                .into_iter()
-                .map(|f| (f, issue.required.is_some()))
-                .collect(),
-        ));
+        .with_fields(field.into_iter().collect()));
     }
     let mut problems = Vec::new();
     kind_walk(
