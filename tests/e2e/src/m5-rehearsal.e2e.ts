@@ -65,8 +65,21 @@ async function makeFeature(key: keyof typeof NAMES, outlook: 'permit' | 'review'
   created[key] = started.feature;
   await admin.getByTestId('authoring-preview').waitFor();
   await shoot(admin, `${key}-draft`);
+  const before = await featureLinks();
   await publishFromEditor(admin, '1.0.0', outlook);
-  if (outlook === 'permit') await liveInEditor(admin);
+  if (outlook !== 'permit') return;
+  await liveInEditor(admin);
+  // The header lists the new feature's page without a reload (Studio tells the host).
+  await expect.poll(async () => (await featureLinks()).size, LONG).toBeGreaterThan(before.size);
+}
+
+/** The feature pages FieldOps' header links to, beside Jobs or under More. */
+async function featureLinks(): Promise<ReadonlySet<string>> {
+  const links = await admin.locator('nav[aria-label="Main"] a[href^="/custom/"]').all();
+  const hrefs = await Promise.all(
+    links.map(async (link) => (await link.getAttribute('href')) ?? ''),
+  );
+  return new Set(hrefs);
 }
 
 beforeAll(async () => {
@@ -198,6 +211,28 @@ describe('M5′ rehearsal', () => {
     await features.click();
     await nav.getByRole('link', { name: 'Equipment', exact: true }).waitFor();
     await shoot(page, 'member-nav-390');
+    await page.context().close();
+  });
+
+  it('a page opened from another has a way back, and a refused save says why', async () => {
+    const { page } = await signIn(browser, USERS.acmeSupervisor.email, m5.file.appUrl);
+    // Job quality is opened only from Quality reviews' list: it starts with the way back.
+    await page.goto(`/custom/job-quality?jobId=${JOBS.acmeCompleted.id}`);
+    const back = page.getByRole('link', { name: 'Back to Quality reviews', exact: true });
+    await back.waitFor();
+    expect(await back.count()).toBe(1);
+    // A completed job's records are read-only (the host's rule): FieldOps says so by the form.
+    const form = page.locator('form').filter({ hasText: 'Save review' });
+    for (const label of ['Workmanship (0–5)', 'Cleanliness (0–5)', 'Communication (0–5)']) {
+      // oxlint-disable-next-line no-await-in-loop -- one field at a time
+      await form.getByLabel(label).fill('4');
+    }
+    await form.getByLabel('Outcome').selectOption({ index: 1 });
+    await form.getByRole('button', { name: 'Save review' }).click();
+    await page.getByText('This job is completed, so nothing new can be added to it.').waitFor();
+    await shoot(page, 'child-page-refused');
+    await back.click();
+    await page.getByRole('heading', { name: 'Quality reviews' }).first().waitFor();
     await page.context().close();
   });
 
