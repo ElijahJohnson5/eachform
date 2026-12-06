@@ -1,0 +1,38 @@
+{
+  "protocol": 1,
+  "data": {
+    "jobs": {
+      "resource": "jobs.list",
+      "input": {}
+    }
+  },
+  "root": {
+    "type": "menu",
+    "items": [
+      {
+        "page": "equipment"
+      },
+      {
+        "entry": "team",
+        "label": "Crew"
+      },
+      {
+        "group": "Tools",
+        "items": [
+          {
+            "entry": "customers"
+          },
+          {
+            "page": "issues",
+            "label": "Issues"
+          }
+        ]
+      }
+    ],
+    "hidden": [
+      {
+        "page": "scheduled-jobs"
+      }
+    ]
+  }
+}

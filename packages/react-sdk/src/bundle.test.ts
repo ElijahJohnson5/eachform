@@ -95,7 +95,13 @@ describe('client bundle', () => {
     // `@eachform/protocol` is type-only: its runtime entry carries Ajv and hashing code. Its
     // `values` subpath (field kinds, ADR-0035) is pure functions over Intl, shared with the host
     // SDK so client and server checks are the same code; checked below for what it must not hold.
-    expect(readable.packages).toEqual(['@eachform/protocol/values', 'react', 'react/jsx-runtime']);
+    // Its `menu` subpath (ADR-0041) is the pure menu arrangement the host SDK applies too.
+    expect(readable.packages).toEqual([
+      '@eachform/protocol/menu',
+      '@eachform/protocol/values',
+      'react',
+      'react/jsx-runtime',
+    ]);
   });
 
   it('bundles only library sources, no tests or test helpers', () => {

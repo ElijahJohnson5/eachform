@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use crate::change_facts::{
-    AudienceChange, CapabilityUse, Fact, GuardChange, RegionChange, RegionReplace, SchemaIssue,
+    AudienceChange, CapabilityUse, Fact, GuardChange, NavigationArrange, NavigationHide,
+    RegionChange, RegionReplace, SchemaIssue,
 };
 
 /// Page titles by page id, from the facts of one change that carry them.
@@ -248,6 +249,8 @@ pub(super) fn describe_in(fact: &Fact, slots: &BTreeMap<String, String>) -> Stri
         Fact::GuardRemoved(GuardChange { hook, .. }) => format!("removes the check on {hook}"),
         Fact::AutomationAdded(reserved) => format!("adds an automation ({})", reserved.subject),
         Fact::RegionReplace(region) => region_phrase(region),
+        Fact::NavigationArrange(arrange) => arrange_phrase(arrange),
+        Fact::NavigationHide(hide) => hide_phrase(hide),
         Fact::Unclassified {
             reason, subject, ..
         } => unclassified(reason, subject, slots),
@@ -295,6 +298,26 @@ fn region_phrase(region: &RegionReplace) -> String {
         RegionChange::Removed => format!("gives {label} its usual layout back"),
         RegionChange::Added | RegionChange::Changed => format!("rearranges {label}"),
     }
+}
+
+/// "arranges the main menu", or for a dropped profile "gives the main menu its usual order back"
+/// (ADR-0041).
+fn arrange_phrase(arrange: &NavigationArrange) -> String {
+    let label = lower_first(&arrange.label);
+    match arrange.change {
+        RegionChange::Removed => format!("gives {label} its usual order back"),
+        RegionChange::Added | RegionChange::Changed => format!("arranges {label}"),
+    }
+}
+
+/// "hides “Team” from the main menu" (ADR-0041).
+fn hide_phrase(hide: &NavigationHide) -> String {
+    let labels: Vec<String> = hide
+        .entries
+        .iter()
+        .map(|entry| format!("\u{201c}{}\u{201d}", entry.label))
+        .collect();
+    format!("hides {} from {}", list(&labels), lower_first(&hide.label))
 }
 
 /// `label` with its first letter in lower case, unless it starts an acronym ("CRM page").

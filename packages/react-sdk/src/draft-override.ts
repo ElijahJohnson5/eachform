@@ -8,8 +8,12 @@
  *
  * Regions (ADR-0031) preview the same way: `EachformRegion` renders the draft's layout of a region
  * the override names, in place on the host page, with its live (or sample) data.
+ *
+ * Menus (ADR-0041) too: `useNavigationMenu` lays the host's menu out with the draft's profile of
+ * it (the links the host shows this admin, never more), in place in the host's own navigation.
  */
 
+import type { MenuProfile } from '@eachform/protocol';
 import { useSyncExternalStore } from 'react';
 
 import type { EachformBrowserClient } from './client-types.ts';
@@ -28,6 +32,12 @@ export interface RegionDraft {
    * the draft has nothing to read for it. Not called for a layout without data.
    */
   readonly read: (context: JsonObject, signal: AbortSignal) => Promise<ValidPanel | null>;
+}
+
+/** A draft's profile of one host menu (ADR-0041), as Studio previews it in place. */
+export interface MenuDraft {
+  /** The arrangement on screen (saved or not), or `null` for the menu's usual order. */
+  readonly profile: MenuProfile | null;
 }
 
 export interface DraftOverride {
@@ -51,6 +61,8 @@ export interface DraftOverride {
   readonly client: EachformBrowserClient;
   /** The regions the draft lays out, by region name (ADR-0031). */
   readonly regions?: Readonly<Record<string, RegionDraft>>;
+  /** The menus the draft arranges, by menu name (ADR-0041). */
+  readonly menus?: Readonly<Record<string, MenuDraft>>;
 }
 
 let current: DraftOverride | null = null;
@@ -113,6 +125,16 @@ export function useDraftRegion(
   const region =
     override?.regions && Object.hasOwn(override.regions, name) ? override.regions[name] : undefined;
   return override !== null && region !== undefined ? { override, region } : null;
+}
+
+/** The override's draft of menu `name`, if the tab has one that covers it. */
+export function useDraftMenu(
+  name: string,
+): { readonly override: DraftOverride; readonly menu: MenuDraft } | null {
+  const override = useSyncExternalStore(subscribe, draftOverride.get, () => null);
+  const menu =
+    override?.menus && Object.hasOwn(override.menus, name) ? override.menus[name] : undefined;
+  return override !== null && menu !== undefined ? { override, menu } : null;
 }
 
 /** The override's panel for slot `name` (its slug), if the tab has one that covers it. */

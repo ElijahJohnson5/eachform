@@ -202,6 +202,12 @@ pub enum Fact {
     /// A replaceable region whose layout the candidate adds, changes or removes (ADR-0031).
     #[serde(rename = "region.replace")]
     RegionReplace(RegionReplace),
+    /// A host menu whose profile the candidate adds, changes or drops (ADR-0041).
+    #[serde(rename = "navigation.arrange")]
+    NavigationArrange(NavigationArrange),
+    /// Host entries of a menu the candidate newly hides (ADR-0041).
+    #[serde(rename = "navigation.hide")]
+    NavigationHide(NavigationHide),
     /// An artifact difference the deriver does not recognize.
     #[serde(rename = "unclassified")]
     Unclassified {
@@ -360,6 +366,112 @@ pub struct RegionContent {
     pub content: String,
 }
 
+/// One link of a menu in plain terms (ADR-0041).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum MenuFactLink {
+    /// A host entry.
+    Entry {
+        /// Entry id.
+        entry: String,
+        /// The label it shows.
+        label: String,
+        /// The tenant cannot change it (omitted when false).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reserved: bool,
+    },
+    /// A feature page.
+    Page {
+        /// Page slug.
+        page: String,
+        /// The label it shows.
+        label: String,
+    },
+}
+
+impl MenuFactLink {
+    /// The label it shows.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        match self {
+            Self::Entry { label, .. } | Self::Page { label, .. } => label,
+        }
+    }
+}
+
+/// One item of a menu sketch: a link or a named group of links.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum MenuSketchItem {
+    /// A named group.
+    Group {
+        /// Its label.
+        group: String,
+        /// Its links.
+        items: Vec<MenuFactLink>,
+    },
+    /// A link.
+    Link(MenuFactLink),
+}
+
+/// A link shown under another label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MenuRename {
+    /// The host entry, if it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
+    /// The page, if it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+    /// Its own label.
+    pub from: String,
+    /// The label the menu shows.
+    pub to: String,
+}
+
+/// A host menu whose profile changes (ADR-0041).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NavigationArrange {
+    /// Menu (slot) name.
+    pub menu: String,
+    /// How people know the menu.
+    pub label: String,
+    /// Added, changed or removed (the region change kinds).
+    pub change: RegionChange,
+    /// The menu before.
+    pub before: Vec<MenuSketchItem>,
+    /// The menu after.
+    pub after: Vec<MenuSketchItem>,
+    /// Links shown under another label after the change.
+    pub renamed: Vec<MenuRename>,
+    /// Every link hidden after the change.
+    pub hidden: Vec<MenuFactLink>,
+}
+
+/// Host entries a menu profile newly hides (ADR-0041).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NavigationHide {
+    /// Menu (slot) name.
+    pub menu: String,
+    /// How people know the menu.
+    pub label: String,
+    /// The entries, with their labels.
+    pub entries: Vec<MenuEntryLabel>,
+}
+
+/// A host entry and its label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MenuEntryLabel {
+    /// Entry id.
+    pub entry: String,
+    /// Its label.
+    pub label: String,
+}
+
 /// A reserved fact kind's subject.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -369,7 +481,7 @@ pub struct Reserved {
 }
 
 /// Fact kinds in document order.
-pub const FACT_KINDS: [&str; 21] = [
+pub const FACT_KINDS: [&str; 23] = [
     "feature.added",
     "page.added",
     "page.removed",
@@ -389,6 +501,8 @@ pub const FACT_KINDS: [&str; 21] = [
     "guard.removed",
     "automation.added",
     "region.replace",
+    "navigation.arrange",
+    "navigation.hide",
     "unclassified",
     "limits",
 ];
@@ -417,6 +531,8 @@ impl Fact {
             Self::GuardRemoved(_) => "guard.removed",
             Self::AutomationAdded(_) => "automation.added",
             Self::RegionReplace(_) => "region.replace",
+            Self::NavigationArrange(_) => "navigation.arrange",
+            Self::NavigationHide(_) => "navigation.hide",
             Self::Unclassified { .. } => "unclassified",
             Self::Limits { .. } => "limits",
         }
@@ -446,6 +562,8 @@ impl Fact {
             | Self::GuardRemoved(GuardChange { hook, .. }) => hook.clone(),
             Self::AutomationAdded(Reserved { subject }) => subject.clone(),
             Self::RegionReplace(RegionReplace { region, .. }) => region.clone(),
+            Self::NavigationArrange(NavigationArrange { menu, .. })
+            | Self::NavigationHide(NavigationHide { menu, .. }) => menu.clone(),
             Self::Unclassified { page, .. } => page.clone().unwrap_or_default(),
             Self::Limits { .. } => String::new(),
         }

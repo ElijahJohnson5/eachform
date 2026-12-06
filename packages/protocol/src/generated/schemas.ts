@@ -1134,7 +1134,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
     "title": "CapabilityCatalog",
-    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` or `slot` capability. `roles` (optional) is the actor role vocabulary the host chose to describe for authoring (page audiences name these roles); a capability's `roles` and an access class's per-operation `roles` are the roles the host declares may use it. Declared roles are descriptive metadata: the host still decides access on every request with its own rules. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, every `storage.surfaces` key names a `pageSurface` or `slot` capability, and only a `slot` has a `menu`. `roles` (optional) is the actor role vocabulary the host chose to describe for authoring (page audiences name these roles); a capability's `roles` and an access class's per-operation `roles` are the roles the host declares may use it. Declared roles are descriptive metadata: the host still decides access on every request with its own rules. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1310,6 +1310,47 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "menu": {
+            "description": "A `slot` that is a host menu (ADR-0041): its entries in the host's default order, each with the label people read, whether it is reserved (a tenant's profile cannot move, rename or hide it) and the roles the host declares see it (omitted: the host's own rule, not described), and the page surface whose pages it lists. Provider metadata from the contract and the host's registration; never a grant.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entries"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 24,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "label",
+                    "reserved"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "common.schema.json#/$defs/menuEntryId"
+                    },
+                    "label": {
+                      "$ref": "common.schema.json#/$defs/menuLabel"
+                    },
+                    "reserved": {
+                      "type": "boolean"
+                    },
+                    "roles": {
+                      "$ref": "#/$defs/roleList"
+                    }
+                  }
+                }
+              },
+              "pages": {
+                "$ref": "common.schema.json#/$defs/primitiveName"
+              }
+            }
           }
         }
       },
@@ -1644,7 +1685,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/change-facts.schema.json",
     "title": "ChangeFacts",
-    "description": "Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `region.replace` (ADR-0031) reports a replaceable region whose layout the candidate adds, changes or removes, with the arrangement in plain terms (rows of host blocks and the feature's own content, and the host blocks it hides); every policy reviews it (its floor). `automation.added` is reserved (E5) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); neither is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.",
+    "description": "Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `navigation.arrange`, `navigation.hide`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `region.replace` (ADR-0031) reports a replaceable region whose layout the candidate adds, changes or removes, with the arrangement in plain terms (rows of host blocks and the feature's own content, and the host blocks it hides); every policy reviews it (its floor). `navigation.arrange` (ADR-0041) reports a host menu whose profile the candidate adds, changes or drops, with the menu before and after as sketches, the renamed links and the hidden links; `navigation.hide` reports the host entries it newly hides (hiding a feature page is only `navigation.arrange`). `automation.added` is reserved (E5) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); neither is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1759,6 +1800,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/regionReplace"
+          },
+          {
+            "$ref": "#/$defs/navigationArrange"
+          },
+          {
+            "$ref": "#/$defs/navigationHide"
           },
           {
             "$ref": "#/$defs/reserved"
@@ -2551,6 +2598,214 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             }
           }
         }
+      },
+      "menuLink": {
+        "title": "MenuFactLink",
+        "description": "One link of a menu in plain terms: a host entry (`entry`) or a feature page (`page`, by slug), with the label it shows (`label`: the profile's, else the host's for an entry, else the page's slug in words) and, for a host entry the tenant cannot change, `reserved`.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entry",
+              "label"
+            ],
+            "properties": {
+              "entry": {
+                "$ref": "common.schema.json#/$defs/menuEntryId"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "reserved": {
+                "const": true
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page",
+              "label"
+            ],
+            "properties": {
+              "page": {
+                "$ref": "common.schema.json#/$defs/pageSlug"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          }
+        ]
+      },
+      "menuSketch": {
+        "title": "MenuFactSketch",
+        "description": "A menu in order as a sketch: links, and named groups of links (`group`, its label). Feature pages a profile does not name are not in it (they keep their usual place after the named links).",
+        "type": "array",
+        "maxItems": 64,
+        "items": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/menuLink"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "group",
+                "items"
+              ],
+              "properties": {
+                "group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "items": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "items": {
+                    "$ref": "#/$defs/menuLink"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "navigationArrange": {
+        "title": "NavigationArrangeFact",
+        "description": "A host menu (ADR-0041) whose profile the candidate adds (`added`), changes (`changed`) or drops, giving the host's usual menu back (`removed`). `label` is how people know the menu (the catalog's label or description). `before` and `after` sketch the menu as the profile leaves it (the host's usual menu without one); `renamed` lists the links shown under another label after the change (`from` their own label), `hidden` every link the candidate hides. Presentation only: the host still shows each link only to people it would show it to.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fact",
+          "menu",
+          "label",
+          "change",
+          "before",
+          "after",
+          "renamed",
+          "hidden"
+        ],
+        "properties": {
+          "fact": {
+            "const": "navigation.arrange"
+          },
+          "menu": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "change": {
+            "enum": [
+              "added",
+              "changed",
+              "removed"
+            ]
+          },
+          "before": {
+            "$ref": "#/$defs/menuSketch"
+          },
+          "after": {
+            "$ref": "#/$defs/menuSketch"
+          },
+          "renamed": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "entry": {
+                  "$ref": "common.schema.json#/$defs/menuEntryId"
+                },
+                "page": {
+                  "$ref": "common.schema.json#/$defs/pageSlug"
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/$defs/menuLink"
+            }
+          }
+        }
+      },
+      "navigationHide": {
+        "title": "NavigationHideFact",
+        "description": "Host entries of a menu (ADR-0041) the candidate hides that the tenant saw before (`entries`, with their labels). Hiding is presentation, never authorization: each entry's pages still open for everyone the host allows, and the host still enforces access to them.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fact",
+          "menu",
+          "label",
+          "entries"
+        ],
+        "properties": {
+          "fact": {
+            "const": "navigation.hide"
+          },
+          "menu": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "entries": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 24,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "entry",
+                "label"
+              ],
+              "properties": {
+                "entry": {
+                  "$ref": "common.schema.json#/$defs/menuEntryId"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -2729,6 +2984,158 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "minimum": 0,
             "maximum": 10000
           }
+        }
+      },
+      "menuEntryId": {
+        "title": "MenuEntryId",
+        "description": "Stable id of a host navigation entry in a menu the contract declares (ADR-0041), kebab-case, e.g. `team`.",
+        "type": "string",
+        "maxLength": 32,
+        "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+      },
+      "menuLabel": {
+        "title": "MenuLabel",
+        "description": "A label people read in a menu (an entry, a renamed entry or a group): 1-32 code points, `message` character rules.",
+        "$ref": "#/$defs/message",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "menuRef": {
+        "title": "MenuRef",
+        "description": "What a menu profile names (ADR-0041): a host entry the contract declares (`entry`) or a feature page by slug on the menu's page surface (`page`).",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entry"
+            ],
+            "properties": {
+              "entry": {
+                "$ref": "#/$defs/menuEntryId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page"
+            ],
+            "properties": {
+              "page": {
+                "$ref": "#/$defs/pageSlug"
+              }
+            }
+          }
+        ]
+      },
+      "menuLink": {
+        "title": "MenuLink",
+        "description": "One link of a menu profile: a host entry (`entry`) or a feature page (`page`), with the `label` it shows instead of its own (omitted: its own label).",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entry"
+            ],
+            "properties": {
+              "entry": {
+                "$ref": "#/$defs/menuEntryId"
+              },
+              "label": {
+                "$ref": "#/$defs/menuLabel"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page"
+            ],
+            "properties": {
+              "page": {
+                "$ref": "#/$defs/pageSlug"
+              },
+              "label": {
+                "$ref": "#/$defs/menuLabel"
+              }
+            }
+          }
+        ]
+      },
+      "menuGroup": {
+        "title": "MenuGroup",
+        "description": "A named group of links, shown as one menu (`group` is its label).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "group",
+          "items"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/$defs/menuLabel"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/$defs/menuLink"
+            }
+          }
+        }
+      },
+      "menuItem": {
+        "title": "MenuItem",
+        "description": "A top-level item of a menu profile: a link or a group of links.",
+        "oneOf": [
+          {
+            "$ref": "#/$defs/menuLink"
+          },
+          {
+            "$ref": "#/$defs/menuGroup"
+          }
+        ]
+      },
+      "menuProfile": {
+        "title": "MenuProfile",
+        "description": "A tenant's arrangement of a host menu (ADR-0041): `items` in order between the menu's reserved leading and trailing entries, and the links it `hidden`s (omitted when none). Presentation only: the host still shows each link only to people it would show it to, and a hidden link's page still opens for anyone allowed. Links it does not name keep their usual place after `items`. After schema validation (stage `semantic`, as a tree's `menu` node): every entry and page is named at most once across items, groups and `hidden`, group labels are unique (ignoring case), at most 6 groups and 64 names, and it names at least one link.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "$ref": "#/$defs/menuItems"
+          },
+          "hidden": {
+            "$ref": "#/$defs/menuHidden"
+          }
+        }
+      },
+      "menuItems": {
+        "title": "MenuItems",
+        "description": "A menu profile's top-level items in order (possibly none).",
+        "type": "array",
+        "maxItems": 24,
+        "items": {
+          "$ref": "#/$defs/menuItem"
+        }
+      },
+      "menuHidden": {
+        "title": "MenuHidden",
+        "description": "The links a menu profile hides (omitted when none).",
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 32,
+        "items": {
+          "$ref": "#/$defs/menuRef"
         }
       },
       "pageAudience": {
@@ -3024,7 +3431,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/contract-bundle.schema.json",
     "title": "ContractBundle",
-    "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`, and the blocks of a slot's optional `region`, which must be declared `components`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`, the blocks of a slot's optional `region`, which must be declared `components`, and a slot's optional `menu`: unique entry ids, reserved entries only before or after every customizable one, its `pages` a declared page surface, never with `region`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3161,7 +3568,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "slot": {
         "title": "SlotDefinition",
-        "description": "Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential). With `region` (ADR-0031) the slot is a replaceable region of a host screen: one installed feature per tenant may replace it with a layout of the listed host `blocks` (contract components the host renders with the region's context) and its own content. Omitted for an ordinary slot, so contracts without regions keep their canonical form.",
+        "description": "Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential). With `region` (ADR-0031) the slot is a replaceable region of a host screen: one installed feature per tenant may replace it with a layout of the listed host `blocks` (contract components the host renders with the region's context) and its own content. With `menu` (ADR-0041) the slot is a host menu: one installed feature per tenant may arrange its customizable entries and the tenant's feature pages with a `menu` tree. Both are omitted for an ordinary slot, so contracts without regions or menus keep their canonical form; a slot is never both.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -3214,6 +3621,45 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "items": {
                   "$ref": "common.schema.json#/$defs/componentName"
                 }
+              }
+            }
+          },
+          "menu": {
+            "title": "MenuDefinition",
+            "description": "Present when the slot is a host menu (ADR-0041): the navigation entries the host shows, in the order of its default menu, and the page surface whose pages it lists (`pages`, omitted when it lists none). A `reserved` entry (omitted when false) cannot be moved, renamed or hidden by a tenant's profile; reserved entries only lead or trail the menu.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entries"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 24,
+                "items": {
+                  "title": "MenuEntryDefinition",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "common.schema.json#/$defs/menuEntryId"
+                    },
+                    "label": {
+                      "$ref": "common.schema.json#/$defs/menuLabel"
+                    },
+                    "reserved": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              "pages": {
+                "$ref": "common.schema.json#/$defs/primitiveName"
               }
             }
           }
@@ -3714,7 +4160,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
     "title": "FeaturePlan",
-    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0038), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Shown values may be computed from record fields, and shown values and form controls may be shown or required only when a condition over the record's fields holds (ADR-0037). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. `regions` (ADR-0031) reshapes replaceable regions of host screens: per region a `layout` of rows, each row 1-3 cells side by side, each cell a host block the region offers (`block`) or one of the region's own read-only `views` (by id); a block no cell places is hidden (presentation only: the host still decides what each block shows). A plan has pages, regions, guards or a combination (the checker refuses an empty plan and, for now, guards with pages or regions in one plan). Pre-parse limits: 64 KiB, depth 16.",
+    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0038), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Shown values may be computed from record fields, and shown values and form controls may be shown or required only when a condition over the record's fields holds (ADR-0037). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. `regions` (ADR-0031) reshapes replaceable regions of host screens: per region a `layout` of rows, each row 1-3 cells side by side, each cell a host block the region offers (`block`) or one of the region's own read-only `views` (by id); a block no cell places is hidden (presentation only: the host still decides what each block shows). `navigation` (ADR-0041) arranges host menus: per menu a profile of links (a host entry the menu declares as customizable, or a feature page by slug) and named groups of links in order, with optional labels, and the links it hides (presentation only: the host still shows each link only to people it would show it to). A plan has pages, regions, navigation, guards or a combination (the checker refuses an empty plan and, for now, guards with pages, regions or navigation in one plan). Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3821,6 +4267,18 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         },
         "additionalProperties": {
           "$ref": "#/$defs/region"
+        }
+      },
+      "navigation": {
+        "description": "Host menus this feature arranges, by menu name (a slot the contract marks `menu`, ADR-0041): per menu a profile that orders, renames, groups and hides the menu's customizable entries and the tenant's feature pages. Optional; at most two.",
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 2,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "additionalProperties": {
+          "$ref": "common.schema.json#/$defs/menuProfile"
         }
       }
     },
@@ -7086,6 +7544,8 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "guard.removed",
           "automation.added",
           "region.replace",
+          "navigation.arrange",
+          "navigation.hide",
           "unclassified"
         ]
       },
@@ -8683,7 +9143,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
     "title": "UiTree",
-    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. A tree with a `hostBlock` or `columns` node is a **region layout** (ADR-0031): it may only replace a region (a slot the contract marks `region`); semantic stage: its root is a `stack`, a `columns` node is only a child of that root stack, a `hostBlock` only a child of the root stack or of such a `columns`, and no block is placed twice. The runtime checks the rest against the contract (each block in the region's `blocks` and in `requires.components`; no forms, buttons, links or board moves). Pre-parse limits: 16 KiB, depth 32.",
+    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. A tree with a `hostBlock` or `columns` node is a **region layout** (ADR-0031): it may only replace a region (a slot the contract marks `region`); semantic stage: its root is a `stack`, a `columns` node is only a child of that root stack, a `hostBlock` only a child of the root stack or of such a `columns`, and no block is placed twice. The runtime checks the rest against the contract (each block in the region's `blocks` and in `requires.components`; no forms, buttons, links or board moves). A tree with a `menu` node is a **menu profile** (ADR-0041): the `menu` node is its root and its only node, `data` is empty, every entry and page is named at most once, group labels are unique ignoring case, at most 6 groups and 64 names, and it names at least one link; the runtime checks the rest against the contract (only in a menu slot, which takes nothing else; entries the menu declares and does not reserve; pages only when the menu lists a page surface). Pre-parse limits: 16 KiB, depth 32.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -9469,6 +9929,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/columnsNode"
+          },
+          {
+            "$ref": "#/$defs/menuNode"
           }
         ]
       },
@@ -10716,6 +11179,28 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "block": {
             "$ref": "common.schema.json#/$defs/componentName"
+          }
+        }
+      },
+      "menuNode": {
+        "title": "MenuNode",
+        "description": "A tenant's profile of a host menu (ADR-0041): `items` in order (links to host entries or feature pages, and named groups of links) and the links it hides. The host lays its menu out from it for each person, showing only the links the host would show that person. Menu trees only: the root of a tree for a slot the contract marks `menu`, with no `data` (see the tree's description).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "items"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "menu"
+          },
+          "items": {
+            "$ref": "common.schema.json#/$defs/menuItems"
+          },
+          "hidden": {
+            "$ref": "common.schema.json#/$defs/menuHidden"
           }
         }
       },

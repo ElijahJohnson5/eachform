@@ -27,6 +27,7 @@ mod field_kinds;
 mod installations;
 mod json;
 mod limits;
+mod menu;
 mod publish_policy;
 mod region;
 mod semantic;
@@ -54,9 +55,10 @@ pub use canonical::{
 };
 pub use change_facts::{
     AddedChoices, AudienceChange, Authority, BlockLabel, CHANGE_FACTS_VERSION, CapabilityUse,
-    ChangeFacts, ChangeFactsError, FACT_KINDS, Fact, GuardChange, PresentationChange, RegionCell,
+    ChangeFacts, ChangeFactsError, FACT_KINDS, Fact, GuardChange, MenuEntryLabel, MenuFactLink,
+    MenuRename, MenuSketchItem, NavigationArrange, NavigationHide, PresentationChange, RegionCell,
     RegionChange, RegionContent, RegionReplace, Reserved, Revision, RevisionRef, SchemaIssue,
-    change_facts_digest, derive_change_facts,
+    change_facts_digest, derive_change_facts, slug_words,
 };
 pub use checks::{
     BUILT_MANIFEST_PATH, MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES,
@@ -76,6 +78,7 @@ pub use installations::{
 };
 pub use json::parse_strict;
 pub use limits::{Limits, check_limits};
+pub use menu::{check_menu_tree, check_page_not_menu, is_menu_tree, menu_names};
 pub use publish_policy::{
     AllTenants, AutoPublish, DEFAULT_LIMITS, DecisionReason, FactDecision, FactKinds,
     MANDATORY_FLOORS, NO_REVIEW_ACTIONS_RULE, Outcome, PUBLISH_POLICY_VERSION, PolicyDecision,
@@ -87,8 +90,9 @@ pub use publish_policy::{
 pub use region::{check_page_not_region, check_region_tree, is_region_layout, placed_blocks};
 pub use semantic::{
     DEFAULT_COLUMN_LIMIT, DEFAULT_GROUP_TOP, MAX_BOARDS, MAX_BUTTONS, MAX_COMPUTATION_DEPTH,
-    MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS, MAX_RECORD_BODY_BYTES,
-    MAX_RECORD_SOURCES, MAX_UI_TREE_BYTES, MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, check_semantics,
+    MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS, MAX_MENU_GROUPS,
+    MAX_MENU_NAMES, MAX_RECORD_BODY_BYTES, MAX_RECORD_SOURCES, MAX_UI_TREE_BYTES,
+    MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, check_semantics,
 };
 pub use sequence::{
     ActionEffect, ActionStep, PlanInputField, PlanStep, PlanTransition, RecordTransition,

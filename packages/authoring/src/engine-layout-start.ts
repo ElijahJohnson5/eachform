@@ -11,10 +11,20 @@ import type { CapabilityCatalog } from '@eachform/protocol';
 import type { TurnStart } from './engine-plans.ts';
 import type { PlanOpBatch } from './ops/types.ts';
 
-/** Whether `batches` only set region layouts (nothing to remove: the plan has none yet). */
+/**
+ * Whether `batches` only set region layouts or menu arrangements (ADR-0041) (nothing to remove:
+ * the plan has none yet).
+ */
 export function layoutOnly(batches: readonly PlanOpBatch[]): boolean {
   const ops = batches.flatMap((batch) => batch.ops);
-  return ops.length > 0 && ops.every((op) => op.op === 'replaceRegion' && op.definition !== null);
+  return (
+    ops.length > 0 &&
+    ops.every(
+      (op) =>
+        (op.op === 'replaceRegion' && op.definition !== null) ||
+        (op.op === 'arrangeMenu' && op.profile !== null),
+    )
+  );
 }
 
 /** The region's slot in the catalog. */
@@ -36,7 +46,9 @@ export function layoutStart(
   const regions = [
     ...new Set(
       batches.flatMap((batch) =>
-        batch.ops.flatMap((op) => (op.op === 'replaceRegion' ? [op.region] : [])),
+        batch.ops.flatMap((op) =>
+          op.op === 'replaceRegion' ? [op.region] : op.op === 'arrangeMenu' ? [op.menu] : [],
+        ),
       ),
     ),
   ];

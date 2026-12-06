@@ -15,6 +15,13 @@
       "then": "review"
     },
     {
+      "id": "hidden-menu-entries",
+      "when": {
+        "fact": "navigation.hide"
+      },
+      "then": "review"
+    },
+    {
       "id": "new-features-and-pages",
       "when": {
         "fact": ["feature.added", "page.added", "page.removed"]
@@ -31,7 +38,7 @@
     {
       "id": "presentation",
       "when": {
-        "fact": "presentation"
+        "fact": ["presentation", "navigation.arrange"]
       },
       "then": "permit"
     },

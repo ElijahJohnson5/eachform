@@ -12,7 +12,7 @@ use super::{BuildInput, MANIFEST_FILE, Recipe, Run, Validated};
 use crate::acceptance::{self, Fixtures};
 use crate::diag::{Diagnostic, Severity};
 use crate::report::TestOutcome;
-use crate::source::{ACCEPTANCE_FILE, PAGES_DIR, REGIONS_DIR, UI_DIR, write_tree};
+use crate::source::{ACCEPTANCE_FILE, NAVIGATION_DIR, PAGES_DIR, REGIONS_DIR, UI_DIR, write_tree};
 use crate::template::FileDigests;
 
 /// The `validate` stage.
@@ -133,7 +133,7 @@ fn path_limits(path: &str) -> eachform_protocol::Limits {
             max_bytes: acceptance::MAX_FIXTURE_BYTES,
             max_depth: acceptance::MAX_FIXTURE_DEPTH,
         }
-    } else if [UI_DIR, PAGES_DIR, REGIONS_DIR]
+    } else if [UI_DIR, PAGES_DIR, REGIONS_DIR, NAVIGATION_DIR]
         .iter()
         .any(|dir| path.starts_with(&format!("{dir}/")))
     {

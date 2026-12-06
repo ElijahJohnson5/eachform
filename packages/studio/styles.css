@@ -3389,6 +3389,218 @@
   font-size: 0.8125rem;
 }
 
+/* Menu editor (ADR-0041) */
+
+/*
+ * The menu as a list on the same squared paper as the region map: the app's entries are solid
+ * tiles, the organization's own pages dashed in the draft marker, groups a framed box with their
+ * links under the name, and entries the app keeps in place flat and locked.
+ */
+.ef-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--ef-radius);
+  background:
+    linear-gradient(var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--ef-color-sunken);
+  list-style: none;
+}
+
+.ef-menu__row,
+.ef-menu__grouphead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px;
+}
+
+.ef-menu__row {
+  border: 1px solid var(--ef-color-line-strong);
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-surface);
+}
+
+.ef-menu__row--own {
+  border: 1.5px dashed var(--ef-color-marker);
+  background: var(--ef-color-marker-soft);
+}
+
+.ef-menu__row--locked {
+  padding-inline-start: 8px;
+  border-style: solid;
+  border-color: var(--ef-color-line);
+  background: transparent;
+  color: var(--ef-color-muted);
+}
+
+.ef-menu__row--lifted {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--ef-color-accent);
+  outline-offset: -1px;
+  box-shadow: var(--ef-shadow-raised);
+}
+
+.ef-menu__row--target {
+  outline: 2px dashed var(--ef-color-accent);
+  outline-offset: 2px;
+}
+
+.ef-menu__row--dragging {
+  opacity: 0.45;
+}
+
+.ef-menu__lock {
+  display: inline-flex;
+  flex: none;
+  width: 24px;
+  justify-content: center;
+}
+
+.ef-menu__handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 40px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ef-color-muted);
+  cursor: grab;
+}
+
+.ef-menu__handle .ef-icon {
+  stroke-width: 3;
+}
+
+.ef-menu__handle[aria-pressed='true'] {
+  background: var(--ef-color-accent-soft);
+  color: var(--ef-color-accent);
+}
+
+.ef-menu__handle:focus-visible,
+.ef-menu__hide:focus-visible {
+  outline: none;
+  box-shadow: var(--ef-focus);
+}
+
+.ef-menu__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 2px 4px;
+}
+
+.ef-menu__name,
+.ef-menu__rename {
+  max-width: 100%;
+  font-weight: 600;
+}
+
+.ef-menu__note {
+  color: var(--ef-color-muted);
+  font-size: 0.75rem;
+}
+
+.ef-menu__note:empty {
+  display: none;
+}
+
+.ef-menu__group {
+  flex: none;
+  min-height: 32px;
+  padding-inline: 8px;
+  font-size: 0.8125rem;
+}
+
+.ef-menu__hide {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.ef-menu__groupbox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 4px 8px;
+  border: 1px solid var(--ef-color-line-strong);
+  border-radius: var(--ef-radius);
+  background: color-mix(in srgb, var(--ef-color-surface) 70%, transparent);
+}
+
+.ef-menu__members {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 40px;
+  margin: 0 0 0 30px;
+  padding: 0 0 0 10px;
+  border-inline-start: 2px solid var(--ef-color-line);
+  list-style: none;
+}
+
+.ef-menu__members--target {
+  border-inline-start-color: var(--ef-color-accent);
+  background: var(--ef-color-accent-soft);
+}
+
+/* Where a dragged link can go last: invisible until something is dragged. */
+.ef-menu__drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 0;
+  transition: height 120ms ease;
+}
+
+.ef-menu__drop--visible {
+  height: 32px;
+  border-radius: 4px;
+}
+
+.ef-menu__drop--active {
+  border: 1.5px dashed var(--ef-color-accent);
+  background: var(--ef-color-accent-soft);
+}
+
+.ef-menu__drop-label {
+  color: var(--ef-color-muted);
+  font-size: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-menu__drop {
+    transition: none;
+  }
+}
+
+/* "Customize the menu": which customization keeps the arrangement (when it can't be told). */
+.ef-menu-start {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ef-menu-start__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+
 /* "Rearrange this page": which customization keeps the layout. */
 .ef-region-start {
   display: flex;

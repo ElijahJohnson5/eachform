@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { isCurrent, navGroups } from './nav-groups.ts';
+import { isCurrent, linksOf, menuLayout, navGroups } from './nav-groups.ts';
 
 const pages = (...labels: string[]) =>
   labels.map((label, i) => ({ href: `/custom/p${String(i)}`, label }));
+
+const link = (label: string, reserved = false) => ({
+  kind: 'link' as const,
+  link: { key: `entry:${label}`, label, href: `/${label.toLowerCase()}`, reserved },
+});
 
 describe('the header navigation', () => {
   it('keeps a few short feature pages beside Jobs', () => {
@@ -24,5 +29,30 @@ describe('the header navigation', () => {
     expect(isCurrent('/jobs', '/jobs')).toBe(true);
     expect(isCurrent('/jobs', '/jobs/123')).toBe(true);
     expect(isCurrent('/custom/crew', '/custom/crew-workspace')).toBe(false);
+  });
+
+  it('lays the arranged menu out around its reserved entries, groups as menus', () => {
+    const layout = menuLayout([
+      link('Jobs', true),
+      link('Team'),
+      {
+        kind: 'group',
+        label: 'Tools',
+        links: [{ key: 'page:gear', label: 'Gear', href: '/custom/gear', reserved: false }],
+      },
+      link('Customize', true),
+    ]);
+    expect(layout.leading).toEqual([{ href: '/jobs', label: 'Jobs' }]);
+    expect(layout.trailing).toEqual([{ href: '/customize', label: 'Customize' }]);
+    expect(layout.items.map((item) => `${item.kind}:${item.label}`)).toEqual([
+      'link:Team',
+      'group:Tools',
+    ]);
+    expect(linksOf(layout.items).map((l) => l.label)).toEqual(['Team', 'Gear']);
+    expect(menuLayout([link('Jobs', true)])).toEqual({
+      leading: [{ href: '/jobs', label: 'Jobs' }],
+      items: [],
+      trailing: [],
+    });
   });
 });

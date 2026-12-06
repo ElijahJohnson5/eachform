@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 
 import { featureName } from './format.ts';
 import { CustomizationRow, Home, NEW, Prompt, refinable } from './home.tsx';
+import { MenuButton } from './menu-card.tsx';
 import { capitalized, pageWord, thisPage } from './page-words.ts';
 import { RearrangeScreen } from './region-screen.tsx';
 import { useStudioSession } from './session.tsx';
@@ -133,7 +134,8 @@ function Elsewhere({ onNew }: { readonly onNew: (() => void) | null }): ReactNod
         Elsewhere in {words.provider}
       </h3>
       <p className="ef-hint">
-        A page of its own in the menu, or a change to anything your organization has customized.
+        A page of its own in the menu, the menu’s order, or a change to anything your organization
+        has customized.
       </p>
       <div className="ef-elsewhere__actions">
         {onNew ? (
@@ -141,6 +143,7 @@ function Elsewhere({ onNew }: { readonly onNew: (() => void) | null }): ReactNod
             Build something new
           </button>
         ) : null}
+        <MenuButton />
         <button
           type="button"
           className="ef-button ef-button--quiet"

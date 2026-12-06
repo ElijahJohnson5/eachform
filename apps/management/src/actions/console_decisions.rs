@@ -269,6 +269,18 @@ pub async fn policy_reading(request: &PublicationRequest, environment: &str) -> 
 /// decision when the tenant asked (rows of labelled cards and content, hidden cards), for the
 /// review page to describe and sketch. Empty without a policy decision or facts.
 pub async fn region_facts(request: &PublicationRequest) -> laravel::Result<Vec<Value>> {
+    facts_of(request, &["region.replace"]).await
+}
+
+/// The menus a request arranges (ADR-0041): the `navigation.arrange` facts (the menu before and
+/// after as sketches, renamed and hidden links) and `navigation.hide` facts (host entries newly
+/// hidden) of the policy's decision, for the review page to describe and sketch.
+pub async fn menu_facts(request: &PublicationRequest) -> laravel::Result<Vec<Value>> {
+    facts_of(request, &["navigation.arrange", "navigation.hide"]).await
+}
+
+/// The facts of `kinds` in the policy's decision when the tenant asked.
+async fn facts_of(request: &PublicationRequest, kinds: &[&str]) -> laravel::Result<Vec<Value>> {
     let decision = PublicationDecision::query()
         .filter(
             PublicationDecision::publication_request_id.eq(request.id)
@@ -283,7 +295,7 @@ pub async fn region_facts(request: &PublicationRequest) -> laravel::Result<Vec<V
         .and_then(|facts| facts["facts"].as_array().cloned())
         .unwrap_or_default()
         .into_iter()
-        .filter(|fact| fact["fact"] == "region.replace")
+        .filter(|fact| fact["fact"].as_str().is_some_and(|kind| kinds.contains(&kind)))
         .collect())
 }
 

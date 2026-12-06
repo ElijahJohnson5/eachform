@@ -16,7 +16,7 @@ use crate::models::{
     Ability, Artifact, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
 };
 use crate::support::digest;
-use crate::support::errors::{OrNotFound, Refusal, RegistryError};
+use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::names::Names;
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -468,7 +468,8 @@ pub async fn for_environment(environment: &Environment) -> laravel::Result<Vec<I
         .await
 }
 
-/// Refuses an artifact that would give the tenant a second layout of a region (ADR-0031).
+/// Refuses an artifact that would give the tenant a second layout of a region (ADR-0031) or a
+/// second profile of a menu (ADR-0041).
 async fn require_region_free(environment: &Environment, target: &Target, artifact: &Artifact) -> laravel::Result<()> {
     match region_occupancy::conflict(
         environment,
@@ -479,7 +480,7 @@ async fn require_region_free(environment: &Environment, target: &Target, artifac
     )
     .await?
     {
-        Some(message) => Err(Refusal::plain("region_occupied", message)),
+        Some(occupied) => Err(occupied.refusal()),
         None => Ok(()),
     }
 }

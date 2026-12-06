@@ -71,6 +71,11 @@
  * `plan.region.view_twice`, `plan.region.view_unused` (warning), `plan.region.view_kind`,
  * `plan.region.empty`.
  *
+ * Menus (ADR-0041), `check-navigation.ts`: `plan.navigation.unavailable`,
+ * `plan.navigation.entry_unknown`, `plan.navigation.entry_reserved`, `plan.navigation.pages`,
+ * `plan.navigation.twice`, `plan.navigation.group_twice`, `plan.navigation.label_taken`
+ * (warning), `plan.navigation.limits`, `plan.navigation.empty`.
+ *
  * Guards (ADR-0022, ADR-0026: with or without pages), `check-guards.ts`: `plan.empty`,
  * `plan.guard.unavailable`, `plan.guard.not_a_guard`, `plan.guard.rule_id`,
  * `plan.guard.field_unknown`, `plan.guard.condition_type`, `plan.guard.condition_value`,
@@ -83,6 +88,7 @@ import type { FeaturePlan, SchemaProblem } from '@eachform/protocol';
 import { checkAudience } from './check-audience.ts';
 import { checkCollections, checkUnusedCollections } from './check-collections.ts';
 import { checkGuards } from './check-guards.ts';
+import { checkNavigation } from './check-navigation.ts';
 import { checkPages } from './check-pages.ts';
 import { checkPermissions } from './check-permissions.ts';
 import { checkCatalogContract, checkPins } from './check-pins.ts';
@@ -164,6 +170,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
   checkCollections(ctx);
   checkPages(ctx);
   checkRegions(ctx);
+  checkNavigation(ctx);
   checkAudience(ctx);
   checkUnusedCollections(ctx);
   checkGuards(ctx);

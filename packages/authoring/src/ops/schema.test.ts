@@ -175,6 +175,17 @@ const VALID: readonly PlanOp[] = [
     },
   },
   {
+    op: 'arrangeMenu',
+    menu: 'app.navigation',
+    profile: {
+      items: [
+        { page: 'equipment', label: 'Gear' },
+        { group: 'Tools', items: [{ entry: 'customers' }, { entry: 'team' }] },
+      ],
+      hidden: [{ page: 'scheduled-jobs' }],
+    },
+  },
+  {
     op: 'setFieldCondition',
     page: 'issues',
     view: 'edit',

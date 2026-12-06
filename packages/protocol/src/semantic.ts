@@ -22,6 +22,7 @@ import type { DocumentName } from './generated/schemas.ts';
 import { checkChangeFacts } from './semantic-change-facts.ts';
 import { checkFieldKinds } from './semantic-field-kinds.ts';
 import { has, isObject, object } from './semantic-json.ts';
+import { checkContractMenus } from './semantic-menu.ts';
 import {
   checkNavigationResolution,
   checkPage,
@@ -100,6 +101,10 @@ function checkContractBundle(bundle: unknown): void {
       }
     }
   }
+  // Menus (ADR-0041).
+  const surfaces =
+    isObject(bundle) && isObject(bundle['pageSurfaces']) ? bundle['pageSurfaces'] : {};
+  checkContractMenus(object(bundle, 'slots'), surfaces);
 }
 
 function checkFeatureManifest(manifest: unknown): void {
@@ -163,6 +168,9 @@ function checkCapabilityCatalog(catalog: unknown): void {
     }
     if (action && !effect && definition['authorable'] === true) {
       throw new Error(`capabilities.${id} is an authorable action without an effect`);
+    }
+    if (has(definition, 'menu') && definition['kind'] !== 'slot') {
+      throw new Error(`capabilities.${id}.menu: only a slot is a menu (ADR-0041)`);
     }
     const roles = isObject(definition['schemas']) ? definition['schemas'] : {};
     for (const role of CAPABILITY_SCHEMA_ROLES) {

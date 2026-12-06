@@ -15,6 +15,8 @@ import {
   MAX_RECORD_SOURCES,
   MAX_UI_TREE_BYTES,
   MAX_UI_TREE_DEPTH,
+  MAX_MENU_GROUPS,
+  MAX_MENU_NAMES,
   MAX_UI_TREE_NODES,
   PROTOCOL_VERSION,
   SCHEMA_BASE_URI,
@@ -57,6 +59,7 @@ import {
   TRIGGER_ID_PATTERN,
   UI_PROTOCOL_VERSION,
 } from './protocol.ts';
+import { MENU_LIMITS } from './validate-menu.ts';
 
 /** The value at a `/`-separated path inside schema file `file`. */
 function at(file: string, path: string): unknown {
@@ -75,6 +78,15 @@ const submit = (path: string): unknown => at('submit-request.schema.json', path)
 const problem = (path: string): unknown => at('submit-problem.schema.json', path);
 
 describe('copied protocol constants', () => {
+  it('match the menu profile bounds (ADR-0041)', () => {
+    expect(MENU_LIMITS.groups).toBe(MAX_MENU_GROUPS);
+    expect(MENU_LIMITS.names).toBe(MAX_MENU_NAMES);
+    expect(MENU_LIMITS.items).toBe(common('menuItems/maxItems'));
+    expect(MENU_LIMITS.hidden).toBe(common('menuHidden/maxItems'));
+    expect(MENU_LIMITS.groupItems).toBe(common('menuGroup/properties/items/maxItems'));
+    expect(MENU_LIMITS.label).toBe(common('menuLabel/maxLength'));
+  });
+
   it('match the semantic stage and the protocol version', () => {
     expect(UI_PROTOCOL_VERSION).toBe(PROTOCOL_VERSION);
     expect(common('protocolMajor/const')).toBe(UI_PROTOCOL_VERSION);

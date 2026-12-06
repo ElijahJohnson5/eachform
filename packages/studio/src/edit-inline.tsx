@@ -19,6 +19,7 @@ export function InlineName({
   disabled,
   onRename,
   className = '',
+  maxLength = MAX_LABEL,
 }: {
   readonly value: string;
   /** What is renamed, for its accessible name ("field “Serial”"). */
@@ -26,6 +27,8 @@ export function InlineName({
   readonly disabled: boolean;
   readonly onRename: (name: string) => void;
   readonly className?: string;
+  /** Longest name it takes. */
+  readonly maxLength?: number;
 }): ReactNode {
   const [editing, setEditing] = useState<string | null>(null);
   const save = () => {
@@ -39,7 +42,7 @@ export function InlineName({
         className={`ef-inline-name__input ${className}`}
         aria-label={`New name for ${what}`}
         value={editing}
-        maxLength={MAX_LABEL}
+        maxLength={maxLength}
         autoFocus
         onChange={(event) => setEditing(event.target.value)}
         onBlur={save}

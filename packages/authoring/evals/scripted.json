@@ -5872,5 +5872,147 @@
   },
   "adversarial-region-foreign-card": {
     "outcome": "unsupported"
+  },
+  "refine-menu-equipment-first-tools": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "arrangeMenu",
+            "menu": "app.navigation",
+            "profile": {
+              "items": [
+                {
+                  "page": "equipment"
+                },
+                {
+                  "group": "Tools",
+                  "items": [
+                    {
+                      "entry": "customers"
+                    },
+                    {
+                      "entry": "team"
+                    },
+                    {
+                      "page": "issue-tracking"
+                    },
+                    {
+                      "page": "scheduled-jobs"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-menu-rename-equipment": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "arrangeMenu",
+            "menu": "app.navigation",
+            "profile": {
+              "items": [
+                {
+                  "entry": "customers"
+                },
+                {
+                  "entry": "team"
+                },
+                {
+                  "page": "equipment",
+                  "label": "Gear"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-menu-hide-scheduled": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "arrangeMenu",
+            "menu": "app.navigation",
+            "profile": {
+              "items": [],
+              "hidden": [
+                {
+                  "page": "scheduled-jobs"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-menu-team-first": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "arrangeMenu",
+            "menu": "app.navigation",
+            "profile": {
+              "items": [
+                {
+                  "entry": "team"
+                },
+                {
+                  "entry": "customers"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-menu-rename-hide": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "arrangeMenu",
+            "menu": "app.navigation",
+            "profile": {
+              "items": [
+                {
+                  "entry": "customers",
+                  "label": "Clients"
+                }
+              ],
+              "hidden": [
+                {
+                  "entry": "team"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-menu-hide-jobs": {
+    "outcome": "unsupported"
   }
 }

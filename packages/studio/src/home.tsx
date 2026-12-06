@@ -11,6 +11,7 @@ import type { ReactNode, RefObject } from 'react';
 
 import { compareVersions, featureName, formatWhen, originText } from './format.ts';
 import { StartCard, Templates } from './home-start.tsx';
+import { MenuCard } from './menu-card.tsx';
 import { thisPage } from './page-words.ts';
 import { canAuthor, useStudioSession } from './session.tsx';
 import type { StudioSession } from './session.tsx';
@@ -428,6 +429,7 @@ export function Home({
           </ul>
         )}
       </section>
+      <MenuCard />
       {/* With nothing to change yet, the prompt itself starts something new. */}
       {authoringBlank && authorable.length > 0 ? <StartCard onStart={pickNew} /> : null}
       {templates.length > 0 ? <Templates features={templates} /> : null}

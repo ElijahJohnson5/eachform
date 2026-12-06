@@ -17,11 +17,13 @@ import { logoutAction, switchOrganizationAction } from './actions.ts';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const actor = await requireActor();
-  const [tenant, organizations, featurePages] = await Promise.all([
+  const [tenant, organizations, menu] = await Promise.all([
     getTenant(getDb(), actor.tenantId),
     listOrganizations(getDb(), actor.userId),
-    // Feature pages this user may open (installed for the organization, allowed by our rule).
-    eachform.listNavigation(trustedContextFor(actor)),
+    // The main menu (ADR-0041): our entries this user may see and the feature pages they may
+    // open, arranged by the organization's menu profile if it has one (else our usual order).
+    // Admins also get what Studio needs to preview a draft arrangement in place.
+    eachform.resolveNavigation(trustedContextFor(actor), { preview: actor.role === 'admin' }),
   ]);
   return (
     // A saved feature form or a version going live refreshes the header and cached pages.
@@ -33,13 +35,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
               <Link href="/jobs" className="text-lg font-semibold text-blue-800">
                 FieldOps
               </Link>
-              <MainNav
-                features={featurePages.map((page) => ({
-                  href: `/custom/${page.slug}`,
-                  label: page.label,
-                }))}
-                admin={actor.role === 'admin'}
-              />
+              <MainNav menu={menu} />
             </div>
             <div className="flex min-w-0 items-center gap-4 text-sm">
               {organizations.length > 1 ? (

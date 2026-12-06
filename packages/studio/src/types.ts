@@ -2,7 +2,7 @@
 // against the request and the host's own tenant before forwarding it (`@eachform/server/studio`);
 // the readers in `read.ts` only check the members Studio reads.
 
-import type { JsonObject, JsonValue } from '@eachform/react';
+import type { JsonObject, JsonValue, MenuProfile } from '@eachform/react';
 import type { PreviewPageSpec, PreviewRecord, PreviewSample } from '@eachform/react/preview';
 
 import type { Review, ReviewChange } from './review-text.ts';
@@ -384,6 +384,23 @@ export interface RegionOutline {
   }[];
 }
 
+/**
+ * A host menu the conversation may arrange (ADR-0041): its label, its entries in the host's order
+ * (reserved ones keep their place), whether it lists the organization's pages, and the draft's
+ * arrangement of it (`null`: the usual menu).
+ */
+export interface MenuOutline {
+  readonly name: string;
+  readonly label: string;
+  readonly entries: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly reserved: boolean;
+  }[];
+  readonly pages: boolean;
+  readonly profile: MenuProfile | null;
+}
+
 /** A build of a saved draft for review (ADR-0024). */
 export interface DraftBuild {
   readonly id: string;
@@ -426,6 +443,8 @@ export interface AuthoringView {
   } | null;
   /** The regions it may rearrange (absent from an older relay: none). */
   readonly regions?: readonly RegionOutline[];
+  /** The menus it may arrange (absent from an older relay: none). */
+  readonly menus?: readonly MenuOutline[];
   /** Builds of this conversation's drafts, newest first. */
   readonly candidates?: readonly DraftBuild[];
   /** The change Undo takes back (E3-b), if any. */

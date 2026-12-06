@@ -97,6 +97,12 @@ const KNOWN_RULES: Record<string, { title: string; short: string; detail: string
     detail:
       'A page shown to roles outside the ones that kind of page is for, such as technicians on a supervisors’ page.',
   },
+  'hidden-menu-entries': {
+    title: 'Entries hidden from your app’s menu',
+    short: 'hidden menu entries',
+    detail:
+      'A tenant hides one of your menu entries from their team. Its pages still open for everyone your app allows.',
+  },
   'new-features-and-pages': {
     title: 'New features and pages, and removed pages',
     short: 'new pages',
@@ -111,7 +117,7 @@ const KNOWN_RULES: Record<string, { title: string; short: string; detail: string
     title: 'Labels, titles, order and navigation',
     short: 'presentation changes',
     detail:
-      'How pages look: renamed or reordered fields, hidden fields, filters and sorting over the feature’s own records, navigation entries.',
+      'How pages look: renamed or reordered fields, hidden fields, filters and sorting over the feature’s own records, navigation entries, and the order, names and groups of your menu.',
   },
   'own-data': {
     title: 'The feature’s own records',
@@ -152,6 +158,8 @@ const FACTS: Record<string, string> = {
   'guard.removed': 'removed guards',
   'automation.added': 'automations',
   'region.replace': 'replacing part of your app',
+  'navigation.arrange': 'arranging your app’s menu',
+  'navigation.hide': 'hiding entries of your app’s menu',
   unclassified: 'changes Eachform can’t classify',
 };
 

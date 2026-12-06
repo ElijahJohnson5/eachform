@@ -40,6 +40,11 @@ export type Route =
    * lives in (`null`: a new one), without it Studio asks which.
    */
   | { readonly name: 'rearrange'; readonly region: string; readonly feature?: string | null }
+  /**
+   * Arrange a host menu (ADR-0041): with `feature` the customization its arrangement lives in
+   * (`null`: a new one), without it Studio finds it.
+   */
+  | { readonly name: 'menu'; readonly menu: string; readonly feature?: string | null }
   | { readonly name: 'history'; readonly feature: string };
 
 export interface StudioSession {

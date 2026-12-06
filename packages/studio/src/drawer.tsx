@@ -217,6 +217,8 @@ export interface StudioLauncherProps {
   readonly page?: string;
   /** A replaceable region on the page (E6), for "Rearrange this page". */
   readonly region?: string;
+  /** A host menu (ADR-0041): Studio opens on arranging it. */
+  readonly menu?: string;
   /** The feature whose page this is (a feature page), listed first under "On this page". */
   readonly feature?: string;
   /** The host's own class for the button, so it matches the host's buttons. */
@@ -230,6 +232,7 @@ export function StudioLauncher({
   context,
   page,
   region,
+  menu,
   feature,
   className,
 }: StudioLauncherProps): ReactNode {
@@ -248,6 +251,7 @@ export function StudioLauncher({
           ...(context === undefined ? {} : { context }),
           ...(page === undefined ? {} : { page }),
           ...(region === undefined ? {} : { region }),
+          ...(menu === undefined ? {} : { menu }),
           ...(feature === undefined ? {} : { feature }),
         })
       }

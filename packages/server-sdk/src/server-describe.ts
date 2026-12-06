@@ -41,6 +41,12 @@ export interface EachformDescription {
     readonly components: readonly string[];
     /** The components regions offer as host blocks (ADR-0031): the host renders them itself. */
     readonly blocks: readonly string[];
+    /** Host menus (ADR-0041): slots a tenant's profile arranges. */
+    readonly menus: readonly string[];
+    /** The page surfaces whose feature pages some menu lists. */
+    readonly menuPages: readonly string[];
+    /** Page surfaces registered with `navigation` (their pages belong in a menu). */
+    readonly navigablePages: readonly string[];
     readonly permissions: readonly string[];
   };
 }
@@ -77,6 +83,15 @@ export function describeServer(
       components: sorted(state.components.keys()),
       blocks: sorted(
         new Set([...state.slots.values()].flatMap((slot) => slot.region?.blocks ?? [])),
+      ),
+      menus: sorted([...state.slots.values()].flatMap((slot) => (slot.menu ? [slot.name] : []))),
+      menuPages: sorted(
+        new Set([...state.slots.values()].flatMap((slot) => slot.menu?.pages?.surface ?? [])),
+      ),
+      navigablePages: sorted(
+        [...state.pageSurfaces.values()].flatMap((surface) =>
+          surface.navigation ? [surface.name] : [],
+        ),
       ),
       permissions: sorted(state.permissions.keys()),
     },

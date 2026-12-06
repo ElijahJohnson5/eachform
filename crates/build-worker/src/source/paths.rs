@@ -2,7 +2,7 @@
 
 use super::{
     FEATURE_FILE, HOOKS_DIR, MANIFEST_FILE, MAX_DEPTH, MAX_PATH_BYTES, MAX_SEGMENT_BYTES,
-    PAGES_DIR, REGIONS_DIR, STORAGE_FILE, UI_DIR,
+    NAVIGATION_DIR, PAGES_DIR, REGIONS_DIR, STORAGE_FILE, UI_DIR,
 };
 
 /// Whether `id` is a protocol `featureId`: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, at most 64 bytes.
@@ -91,7 +91,7 @@ pub(super) fn check_layout(path: &str) -> Result<(), String> {
     let allowed = match segments.as_slice() {
         _ if path.ends_with(".md") => true,
         [FEATURE_FILE | MANIFEST_FILE | STORAGE_FILE] => true,
-        [UI_DIR | PAGES_DIR | REGIONS_DIR, name] => name.ends_with(".json"),
+        [UI_DIR | PAGES_DIR | REGIONS_DIR | NAVIGATION_DIR, name] => name.ends_with(".json"),
         [HOOKS_DIR, .., name] => name.ends_with(".ts"),
         ["tests", "acceptance.json"] => true,
         _ => false,

@@ -140,3 +140,40 @@ export function rememberConversation(
     // Forget it.
   }
 }
+
+const MENUS_KEY = 'eachform.studio.menus';
+
+function menuFeatures(): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(storage()?.getItem(MENUS_KEY) ?? '{}');
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        (pair): pair is [string, string] => typeof pair[1] === 'string',
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The customization a menu's arrangement was started in (ADR-0041), so "Customize the menu"
+ * goes back to it before it is published rather than starting another.
+ */
+export function rememberedMenuFeature(instance: string | null, menu: string): string | null {
+  if (instance === null) return null;
+  return menuFeatures()[key(instance, menu)] ?? null;
+}
+
+export function rememberMenuFeature(instance: string | null, menu: string, feature: string): void {
+  if (instance === null || rememberedMenuFeature(instance, menu) === feature) return;
+  try {
+    storage()?.setItem(
+      MENUS_KEY,
+      JSON.stringify({ ...menuFeatures(), [key(instance, menu)]: feature }),
+    );
+  } catch {
+    // Forget it.
+  }
+}

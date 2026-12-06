@@ -1,6 +1,7 @@
 import type { PreviewPageSpec } from '@eachform/react/preview';
 import { Link, usePage, usePoll } from '@inertiajs/react';
 import { useMemo } from 'react';
+import type { ReactNode } from 'react';
 
 import {
   Digest,
@@ -16,6 +17,11 @@ import { NameThisTenant } from '@/components/installations/tenant-name.tsx';
 import { PagePreview, isPreviewFixtures } from '@/components/preview/page-preview.tsx';
 import { ChangeList } from '@/components/review/change-list.tsx';
 import { DecisionPanel } from '@/components/review/decision-panel.tsx';
+import {
+  MenuArrangements,
+  isMenuArrangeFact,
+  menuIds,
+} from '@/components/review/menu-arrangement.tsx';
 import { RegionLayouts, isRegionFact } from '@/components/review/region-layout.tsx';
 import { WhoItAffects } from '@/components/review/who-it-affects.tsx';
 import { StudioStatePill, TechnicalDetails } from '@/components/status.tsx';
@@ -148,6 +154,7 @@ export default function Show({ org, app, environment, detail }: Props) {
                 <ChangeList
                   summary={request.summary}
                   rearranges={detail.regions.some(isRegionFact)}
+                  arrangesMenu={detail.menus.some(isMenuArrangeFact)}
                 />
               )}
             </Section>
@@ -159,6 +166,15 @@ export default function Show({ org, app, environment, detail }: Props) {
               description={`${tenant}’s layout, sketched with the app’s own cards. Their people see it with their own data, as the app allows.`}
             >
               <RegionLayouts facts={detail.regions.filter(isRegionFact)} />
+            </Section>
+          ) : null}
+
+          {detail.menus.some(isMenuArrangeFact) ? (
+            <Section
+              title="How the menu changes"
+              description={`${tenant}’s menu, sketched before and after. Each person still sees only the links the app shows them.`}
+            >
+              <MenuArrangements facts={detail.menus} />
             </Section>
           ) : null}
 
@@ -180,6 +196,10 @@ export default function Show({ org, app, environment, detail }: Props) {
                 ['Installed when asked', <Digest key="base" value={detail.base?.artifactDigest} />],
                 ['Installed now', <Digest key="current" value={detail.current?.artifactDigest} />],
                 ['Feature', <code key="feature">{request.feature}</code>],
+                ...menuIds(detail.menus).map((ids): [ReactNode, ReactNode] => [
+                  'Menu',
+                  <code key={`menu:${ids}`}>{ids}</code>,
+                ]),
                 [
                   'Evidence',
                   detail.decision.evidence.length === 0 ? (
@@ -285,7 +305,11 @@ function ProblemAlert({ problem, tenant }: { problem: DecisionProblem; tenant: s
 function PreviewSection({ detail, org, app }: { detail: ReviewDetail; org: string; app: string }) {
   const fixtures = isPreviewFixtures(detail.fixtures) ? detail.fixtures : null;
   // A region's layout is not a panel: "How the page changes" sketches it.
-  const layouts = new Set(detail.regions.filter(isRegionFact).map((fact) => fact.region));
+  const layouts = new Set([
+    ...detail.regions.filter(isRegionFact).map((fact) => fact.region),
+    // A menu's arrangement is not a panel either: "How the menu changes" sketches it.
+    ...detail.menus.filter(isMenuArrangeFact).map((fact) => fact.menu),
+  ]);
   const panelSlots = detail.slots.filter((slot) => !layouts.has(slot));
   const pages = useMemo<PreviewPageSpec[]>(
     () =>

@@ -251,29 +251,38 @@ pub(super) fn check_page_slugs(at: &str, installs: &[Installation]) -> Result<()
     Ok(())
 }
 
-/// Per tenant, at most one installed feature replaces a region (ADR-0031): two layouts of one
-/// region cannot both be shown, and which one won must never depend on install order.
-pub(super) fn check_region_occupants(
+/// Per tenant, at most one installed feature replaces a region (ADR-0031) or arranges a menu
+/// (ADR-0041): two layouts of one region, or two profiles of one menu, cannot both be shown, and
+/// which one won must never depend on install order.
+pub(super) fn check_exclusive_occupants(
     at: &str,
     installs: &[Installation],
     contract: &ContractBundle,
 ) -> Result<(), ConfigError> {
     let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
     for install in installs {
-        let regions = install.manifest().ui.keys().filter(|slot| {
-            contract
-                .slots
-                .get(slot.as_str())
-                .is_some_and(|definition| definition.region.is_some())
+        let exclusive = install.manifest().ui.keys().filter_map(|slot| {
+            let definition = contract.slots.get(slot.as_str())?;
+            match (&definition.region, &definition.menu) {
+                (Some(_), _) => Some((slot, false)),
+                (None, Some(_)) => Some((slot, true)),
+                (None, None) => None,
+            }
         });
-        for region in regions {
-            if let Some(other) = seen.insert(region, install.feature_id())
+        for (slot, menu) in exclusive {
+            if let Some(other) = seen.insert(slot, install.feature_id())
                 && other != install.feature_id()
             {
-                return fail(format!(
-                    "{at}: region `{region}` is replaced by both `{other}` and `{}`; a region has one replacement per tenant",
-                    install.feature_id()
-                ));
+                let feature = install.feature_id();
+                return fail(if menu {
+                    format!(
+                        "{at}: menu `{slot}` is arranged by both `{other}` and `{feature}`; a menu has one profile per tenant"
+                    )
+                } else {
+                    format!(
+                        "{at}: region `{slot}` is replaced by both `{other}` and `{feature}`; a region has one replacement per tenant"
+                    )
+                });
             }
         }
     }

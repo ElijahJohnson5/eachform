@@ -205,10 +205,10 @@ describe('M5′ rehearsal', () => {
     await (await linkTo('Crew workspace')).click();
     await page.getByRole('heading', { name: 'Crew workspace' }).first().waitFor();
     await shoot(page, 'member-crew');
-    // A phone: Jobs and Features, every feature page under Features.
+    // A phone: Jobs and Menu, everything else under Menu.
     await page.setViewportSize({ width: 390, height: 844 });
-    const features = nav.getByRole('button', { name: 'Features' });
-    await features.click();
+    const phoneMenu = nav.getByRole('button', { name: 'Menu' });
+    await phoneMenu.click();
     await nav.getByRole('link', { name: 'Equipment', exact: true }).waitFor();
     // The open menu stays within the phone's width (no sideways scrolling).
     expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(390);

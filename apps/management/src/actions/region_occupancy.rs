@@ -1,32 +1,70 @@
-//! One layout per replaceable region per tenant (ADR-0031). Two installed features that both
-//! replace a region cannot both be shown, and which one wins must never depend on install order;
-//! the runtime refuses such a snapshot, so publishing and installing refuse it first, in words
-//! a tenant admin can act on.
+//! One layout per replaceable region per tenant (ADR-0031), and one profile per host menu
+//! (ADR-0041). Two installed features that both replace a region, or both arrange a menu, cannot
+//! both be shown, and which one wins must never depend on install order; the runtime refuses such
+//! a snapshot, so publishing, installing, rolling back and restoring refuse it first, in words a
+//! tenant admin can act on (`region_occupied`, `navigation_occupied`).
 
 use eachform_protocol::ContractBundle;
 use laravel::str::Uuid;
 
 use crate::actions::{catalogs, contracts, studio_base};
 use crate::models::{Artifact, Environment, Feature, Installation};
+use crate::support::errors::Refusal;
 use crate::support::json;
 
-/// The regions `artifact` replaces: its manifest's `ui` slots the active contract declares as
-/// regions.
-fn regions(bundle: &ContractBundle, artifact: &Artifact) -> Vec<String> {
+/// What a tenant has one of per slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// A replaceable region's layout (ADR-0031).
+    Region,
+    /// A host menu's profile (ADR-0041).
+    Menu,
+}
+
+impl Place {
+    /// The refusal code.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Region => "region_occupied",
+            Self::Menu => "navigation_occupied",
+        }
+    }
+}
+
+/// A refusal: which kind of place is taken, and the words for `reader`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Occupied {
+    pub place: Place,
+    pub message: String,
+}
+
+impl Occupied {
+    /// The refusal as an action error.
+    pub fn refusal(self) -> laravel::Error {
+        Refusal::plain(self.place.code(), self.message)
+    }
+}
+
+/// The regions and menus `artifact` takes: its manifest's `ui` slots the active contract
+/// declares as regions or menus.
+fn places(bundle: &ContractBundle, artifact: &Artifact) -> Vec<(String, Place)> {
     artifact.manifest["ui"].as_object().map_or_else(Vec::new, |ui| {
         ui.keys()
-            .filter(|slot| {
-                bundle
-                    .slots
-                    .get(slot.as_str())
-                    .is_some_and(|definition| definition.region.is_some())
+            .filter_map(|slot| {
+                let definition = bundle.slots.get(slot.as_str())?;
+                if definition.region.is_some() {
+                    Some((slot.clone(), Place::Region))
+                } else if definition.menu.is_some() {
+                    Some((slot.clone(), Place::Menu))
+                } else {
+                    None
+                }
             })
-            .cloned()
             .collect()
     })
 }
 
-/// How people know a region: its catalog label ("The job page"), else its name.
+/// How people know a region or menu: its catalog label ("The job page"), else its name.
 async fn region_label(environment: &Environment, contract_digest: &str, region: &str) -> laravel::Result<String> {
     let label = catalogs::latest_for_contract(environment, contract_digest)
         .await?
@@ -49,15 +87,15 @@ pub enum Reader {
 
 /// Why `artifact` of feature `feature_id` cannot be this tenant's: another of its installed
 /// features (enabled or turned off; turning one on again must not make two) already replaces a
-/// region it replaces. `None` when nothing is in the way. The feature in the way is named as
-/// Studio Home and the Console show it, never by its id.
+/// region it replaces, or arranges a menu it arranges. `None` when nothing is in the way. The
+/// feature in the way is named as Studio Home and the Console show it, never by its id.
 pub async fn conflict(
     environment: &Environment,
     tenant_id: Uuid,
     feature_id: Uuid,
     artifact: &Artifact,
     reader: Reader,
-) -> laravel::Result<Option<String>> {
+) -> laravel::Result<Option<Occupied>> {
     // Boxed: install, publish and restore futures stay small (`large_futures`).
     Box::pin(find_conflict(environment, tenant_id, feature_id, artifact, reader)).await
 }
@@ -68,12 +106,12 @@ async fn find_conflict(
     feature_id: Uuid,
     artifact: &Artifact,
     reader: Reader,
-) -> laravel::Result<Option<String>> {
+) -> laravel::Result<Option<Occupied>> {
     let Some(contract) = contracts::active(environment).await? else {
         return Ok(None);
     };
     let bundle: ContractBundle = json::from_value(contract.bundle.clone())?;
-    let wanted = regions(&bundle, artifact);
+    let wanted = places(&bundle, artifact);
     if wanted.is_empty() {
         return Ok(None);
     }
@@ -89,8 +127,8 @@ async fn find_conflict(
         let Some(installed) = Artifact::find(installation.artifact_id).await? else {
             continue;
         };
-        let held = regions(&bundle, &installed);
-        let Some(region) = wanted.iter().find(|region| held.contains(region)) else {
+        let held = places(&bundle, &installed);
+        let Some((region, place)) = wanted.iter().find(|wanted| held.contains(wanted)) else {
             continue;
         };
         let holder = Feature::find(installation.feature_id).await?;
@@ -98,7 +136,11 @@ async fn find_conflict(
         let name = holder.as_ref().and_then(studio_base::feature_name);
         // A feature missing from the records is named as the organization's, never the provider's.
         let own = holder.as_ref().is_none_or(|feature| feature.owner_tenant_id.is_some());
-        return Ok(Some(message(name.as_deref(), own, &lower_first(&label), reader)));
+        let message = match place {
+            Place::Region => message(name.as_deref(), own, &lower_first(&label), reader),
+            Place::Menu => menu_message(name.as_deref(), own, &lower_first(&label), reader),
+        };
+        return Ok(Some(Occupied { place: *place, message }));
     }
     Ok(None)
 }
@@ -130,6 +172,33 @@ fn message(name: Option<&str>, own: bool, place: &str, reader: Reader) -> String
     }
 }
 
+/// The menu refusal: who arranges `menu`, that a menu has one arrangement at a time, and what
+/// `reader` can do about it (worded like [`message`]).
+fn menu_message(name: Option<&str>, own: bool, menu: &str, reader: Reader) -> String {
+    let one = "and a menu has one arrangement at a time";
+    let name = name.map(|name| format!("\u{201c}{name}\u{201d}"));
+    match (reader, name, own) {
+        (Reader::Tenant, Some(name), false) => format!(
+            "{name}, from your provider, already arranges {menu} for your organization, {one}. Change the menu in {name}, or give {menu} its usual order there first."
+        ),
+        (Reader::Tenant, Some(name), true) => format!(
+            "{name} already arranges {menu} for your organization, {one}. Change the menu in {name}, or give {menu} its usual order there first."
+        ),
+        (Reader::Tenant, None, _) => format!(
+            "Another of your organization\u{2019}s customizations already arranges {menu}, {one}. Change the menu there, or give {menu} its usual order first."
+        ),
+        (Reader::Provider, Some(name), false) => format!(
+            "{name} already arranges {menu} for this organization, {one}. Install a version of {name} without that arrangement first."
+        ),
+        (Reader::Provider, Some(name), true) => format!(
+            "{name}, this organization\u{2019}s own customization, already arranges {menu} for them, {one}. They change or remove that arrangement in Studio."
+        ),
+        (Reader::Provider, None, _) => format!(
+            "Another of this organization\u{2019}s customizations already arranges {menu} for them, {one}. They change or remove that arrangement in Studio."
+        ),
+    }
+}
+
 /// "The job page" reads "the job page" mid-sentence.
 fn lower_first(label: &str) -> String {
     let mut chars = label.chars();
@@ -143,7 +212,23 @@ fn lower_first(label: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Reader, lower_first, message};
+    use super::{Reader, lower_first, menu_message, message};
+
+    #[test]
+    fn menus_read_like_regions_in_their_own_words() {
+        assert_eq!(
+            menu_message(Some("Team menu"), true, "the main menu", Reader::Tenant),
+            "“Team menu” already arranges the main menu for your organization, and a menu has one arrangement at a time. Change the menu in “Team menu”, or give the main menu its usual order there first."
+        );
+        assert_eq!(
+            menu_message(Some("Equipment management"), false, "the main menu", Reader::Provider),
+            "“Equipment management” already arranges the main menu for this organization, and a menu has one arrangement at a time. Install a version of “Equipment management” without that arrangement first."
+        );
+        assert!(
+            menu_message(None, true, "the main menu", Reader::Tenant)
+                .starts_with("Another of your organization’s customizations already arranges the main menu")
+        );
+    }
 
     #[test]
     fn tenants_read_the_name_they_see_and_where_to_change_it() {

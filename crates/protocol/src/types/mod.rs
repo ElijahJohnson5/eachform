@@ -9,6 +9,7 @@
 mod contracts;
 mod guards;
 mod manifest;
+mod menu;
 mod pages;
 mod plan_expressions;
 mod plan_guards;
@@ -27,6 +28,7 @@ mod ui_tree;
 pub use contracts::*;
 pub use guards::*;
 pub use manifest::*;
+pub use menu::*;
 pub use pages::*;
 pub use plan_expressions::*;
 pub use plan_guards::*;

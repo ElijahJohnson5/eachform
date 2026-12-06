@@ -33,6 +33,8 @@ import type {
 } from '@eachform/protocol';
 
 import { catalogEffect } from './catalog-effect.ts';
+import { catalogMenu } from './catalog-menu.ts';
+import type { CatalogMenu } from './catalog-menu.ts';
 import { capabilityRoles, catalogRoles } from './catalog-roles.ts';
 import type { ContractSources, ExportedContract } from './contract.ts';
 import { schemaKey } from './contract.ts';
@@ -159,8 +161,10 @@ interface Entry {
    * slots with access classes for panels).
    */
   readonly plannable: boolean;
-  /** Short name people read (regions and blocks). */
+  /** Short name people read (regions, menus and blocks). */
   readonly label?: string | undefined;
+  /** A host menu's entries for the catalog (ADR-0041). */
+  readonly menu?: CatalogMenu | undefined;
 }
 
 /** A surface's resource and action allowlists, as relationships. */
@@ -208,8 +212,11 @@ export function exportCatalog(
       // classes (lists anchored to the slot context); a slot with only a record rule keyed by
       // feature id can never admit a new feature's collections. A replaceable region takes a
       // layout (ADR-0031).
-      plannable: slot.region !== undefined || (slot.accessClasses?.size ?? 0) > 0,
-      label: slot.region?.label,
+      // A host menu takes a profile (ADR-0041).
+      plannable:
+        slot.region !== undefined || slot.menu !== undefined || (slot.accessClasses?.size ?? 0) > 0,
+      label: slot.region?.label ?? slot.menu?.label,
+      menu: slot.menu === undefined ? undefined : catalogMenu(slot.menu),
     });
   }
   for (const surface of sources.pageSurfaces?.values() ?? []) {
@@ -373,7 +380,9 @@ export function exportCatalog(
         fix(entry.kind, entry.name, 'describe its effect in catalog.effect.description'),
       );
     }
-    const needsPermissions = entry.kind !== 'navigation' && entry.kind !== 'hook';
+    // A menu profile reads nothing, so a menu needs no permission (ADR-0041).
+    const needsPermissions =
+      entry.kind !== 'navigation' && entry.kind !== 'hook' && entry.menu === undefined;
     if (authorable && needsPermissions && entry.permissions.length === 0) {
       authorable = false;
       diagnose(
@@ -430,6 +439,7 @@ export function exportCatalog(
       relationships,
       ...(roles === undefined ? {} : { roles }),
       ...(entry.label === undefined ? {} : { label: entry.label }),
+      ...(entry.menu === undefined ? {} : { menu: entry.menu }),
     };
   }
   const roles = catalogRoles(sources.roles);

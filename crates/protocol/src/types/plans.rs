@@ -137,6 +137,9 @@ pub struct Capability {
     /// Short name people read (e.g. a host block's card title).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// A host menu's entries (slots only, ADR-0041).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<super::CatalogMenu>,
 }
 
 /// A known relationship of a capability.
@@ -212,6 +215,9 @@ pub struct FeaturePlan {
     /// Reshaped replaceable regions by region name (ADR-0031).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regions: Option<BTreeMap<String, PlanRegion>>,
+    /// Arranged host menus by menu name (ADR-0041).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation: Option<BTreeMap<String, super::MenuProfile>>,
     /// Deny-only rules by guard hook (ADR-0022).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guards: Option<BTreeMap<String, super::PlanGuard>>,

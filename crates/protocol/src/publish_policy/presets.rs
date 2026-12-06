@@ -84,6 +84,13 @@ pub fn recommended(no_review_actions: Vec<String>) -> PublishPolicy {
             },
             Outcome::Review,
         ),
+        // Hiding a host entry from a menu (ADR-0041): presentation, but it changes what the
+        // whole team finds in the provider's product, so the provider sees it once.
+        rule(
+            "hidden-menu-entries",
+            facts(&["navigation.hide"]),
+            Outcome::Review,
+        ),
         rule(
             "new-features-and-pages",
             facts(&["feature.added", "page.added", "page.removed"]),
@@ -94,7 +101,11 @@ pub fn recommended(no_review_actions: Vec<String>) -> PublishPolicy {
             facts(&["audience.initial", "audience.widened", "audience.narrowed"]),
             Outcome::Permit,
         ),
-        rule("presentation", facts(&["presentation"]), Outcome::Permit),
+        rule(
+            "presentation",
+            facts(&["presentation", "navigation.arrange"]),
+            Outcome::Permit,
+        ),
         rule(
             "own-data",
             facts(&[

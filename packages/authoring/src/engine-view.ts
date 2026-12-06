@@ -15,6 +15,7 @@ import { jsonObject } from './json.ts';
 import { publishedRefusal, refusal } from './loop.ts';
 import { blankPlan } from './ops/blank.ts';
 import { normalizePlan } from './ops/normalize.ts';
+import { menusOutline } from './outline-menus.ts';
 import { regionsOutline } from './outline-regions.ts';
 import { outlineOf } from './outline.ts';
 import { previewOf } from './preview.ts';
@@ -128,6 +129,8 @@ export function conversationView(
         : null,
     draft,
     regions: current === undefined ? [] : regionsOutline(current, catalog),
+    // The menus it may arrange (ADR-0041), likewise from what the draft is now.
+    menus: current === undefined ? [] : menusOutline(current, catalog),
     candidates: conversation.candidates,
     undo: target ? { turnId: target.turnId, changes: target.changes } : null,
   });

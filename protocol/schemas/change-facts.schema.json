@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/change-facts.schema.json",
   "title": "ChangeFacts",
-  "description": "Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `region.replace` (ADR-0031) reports a replaceable region whose layout the candidate adds, changes or removes, with the arrangement in plain terms (rows of host blocks and the feature's own content, and the host blocks it hides); every policy reviews it (its floor). `automation.added` is reserved (E5) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); neither is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.",
+  "description": "Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `navigation.arrange`, `navigation.hide`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `region.replace` (ADR-0031) reports a replaceable region whose layout the candidate adds, changes or removes, with the arrangement in plain terms (rows of host blocks and the feature's own content, and the host blocks it hides); every policy reviews it (its floor). `navigation.arrange` (ADR-0041) reports a host menu whose profile the candidate adds, changes or drops, with the menu before and after as sketches, the renamed links and the hidden links; `navigation.hide` reports the host entries it newly hides (hiding a feature page is only `navigation.arrange`). `automation.added` is reserved (E5) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); neither is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.",
   "type": "object",
   "additionalProperties": false,
   "required": ["changeFacts", "feature", "installed", "candidate", "contract", "catalog", "facts"],
@@ -58,6 +58,8 @@
         { "$ref": "#/$defs/capabilityUse" },
         { "$ref": "#/$defs/guardChange" },
         { "$ref": "#/$defs/regionReplace" },
+        { "$ref": "#/$defs/navigationArrange" },
+        { "$ref": "#/$defs/navigationHide" },
         { "$ref": "#/$defs/reserved" },
         { "$ref": "#/$defs/unclassified" },
         { "$ref": "#/$defs/limits" }
@@ -473,6 +475,117 @@
             "properties": {
               "block": { "$ref": "common.schema.json#/$defs/componentName" },
               "label": { "type": "string", "minLength": 1, "maxLength": 160 }
+            }
+          }
+        }
+      }
+    },
+    "menuLink": {
+      "title": "MenuFactLink",
+      "description": "One link of a menu in plain terms: a host entry (`entry`) or a feature page (`page`, by slug), with the label it shows (`label`: the profile's, else the host's for an entry, else the page's slug in words) and, for a host entry the tenant cannot change, `reserved`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entry", "label"],
+          "properties": {
+            "entry": { "$ref": "common.schema.json#/$defs/menuEntryId" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "reserved": { "const": true }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["page", "label"],
+          "properties": {
+            "page": { "$ref": "common.schema.json#/$defs/pageSlug" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 64 }
+          }
+        }
+      ]
+    },
+    "menuSketch": {
+      "title": "MenuFactSketch",
+      "description": "A menu in order as a sketch: links, and named groups of links (`group`, its label). Feature pages a profile does not name are not in it (they keep their usual place after the named links).",
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/menuLink" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["group", "items"],
+            "properties": {
+              "group": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": { "$ref": "#/$defs/menuLink" }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "navigationArrange": {
+      "title": "NavigationArrangeFact",
+      "description": "A host menu (ADR-0041) whose profile the candidate adds (`added`), changes (`changed`) or drops, giving the host's usual menu back (`removed`). `label` is how people know the menu (the catalog's label or description). `before` and `after` sketch the menu as the profile leaves it (the host's usual menu without one); `renamed` lists the links shown under another label after the change (`from` their own label), `hidden` every link the candidate hides. Presentation only: the host still shows each link only to people it would show it to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "menu", "label", "change", "before", "after", "renamed", "hidden"],
+      "properties": {
+        "fact": { "const": "navigation.arrange" },
+        "menu": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "change": { "enum": ["added", "changed", "removed"] },
+        "before": { "$ref": "#/$defs/menuSketch" },
+        "after": { "$ref": "#/$defs/menuSketch" },
+        "renamed": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to"],
+            "properties": {
+              "entry": { "$ref": "common.schema.json#/$defs/menuEntryId" },
+              "page": { "$ref": "common.schema.json#/$defs/pageSlug" },
+              "from": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "to": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          }
+        },
+        "hidden": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/menuLink" }
+        }
+      }
+    },
+    "navigationHide": {
+      "title": "NavigationHideFact",
+      "description": "Host entries of a menu (ADR-0041) the candidate hides that the tenant saw before (`entries`, with their labels). Hiding is presentation, never authorization: each entry's pages still open for everyone the host allows, and the host still enforces access to them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "menu", "label", "entries"],
+      "properties": {
+        "fact": { "const": "navigation.hide" },
+        "menu": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["entry", "label"],
+            "properties": {
+              "entry": { "$ref": "common.schema.json#/$defs/menuEntryId" },
+              "label": { "type": "string", "minLength": 1, "maxLength": 64 }
             }
           }
         }

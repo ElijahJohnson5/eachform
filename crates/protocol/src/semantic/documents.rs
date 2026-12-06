@@ -115,7 +115,12 @@ pub(super) fn check_contract_bundle(bundle: &Value) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    // Menus (ADR-0041).
+    let page_surfaces = bundle
+        .get("pageSurfaces")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    super::menu::check_contract_menus(object(bundle, "slots")?, page_surfaces)
 }
 
 pub(super) fn check_feature_manifest(manifest: &Value) -> Result<(), String> {
@@ -207,6 +212,11 @@ pub(super) fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
         if action && !effect && capability.get("authorable") == Some(&Value::Bool(true)) {
             return Err(format!(
                 "capabilities.{id} is an authorable action without an effect"
+            ));
+        }
+        if capability.get("menu").is_some() && str_of(capability, "kind") != "slot" {
+            return Err(format!(
+                "capabilities.{id}.menu: only a slot is a menu (ADR-0041)"
             ));
         }
         if let Some(roles) = capability.get("schemas").and_then(Value::as_object) {

@@ -27,7 +27,8 @@ export type Element =
   | 'link'
   | 'step'
   | 'input'
-  | 'region';
+  | 'region'
+  | 'menu';
 
 const tick = (value: string): string => `\`${value}\``;
 
@@ -90,9 +91,8 @@ export function exists(element: Element, message: string, alternative: string): 
 export function elementOf(
   code: string,
 ): { kind: 'missing' | 'exists'; element: Element } | undefined {
-  const match = /^ops\.(missing|exists)\.(page|view|collection|field|choice|link|step|input)$/.exec(
-    code,
-  );
+  const match =
+    /^ops\.(missing|exists)\.(page|view|collection|field|choice|link|step|input|menu)$/.exec(code);
   if (!match) return undefined;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the pattern admits exactly these words
   return { kind: match[1] as 'missing' | 'exists', element: match[2] as Element };

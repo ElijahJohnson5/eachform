@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use eachform_protocol::{
-    ContractBundle, Document, FeatureManifest, FeatureStorage, check_page_not_region,
-    check_region_tree, decode, semver,
+    ContractBundle, Document, FeatureManifest, FeatureStorage, check_menu_tree,
+    check_page_not_menu, check_page_not_region, check_region_tree, decode, semver,
 };
 
 use super::files::{
@@ -135,6 +135,9 @@ fn load_feature_dir(
         .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_region_tree(contract, &manifest, slot, &panel.tree)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        // A menu takes only a menu profile, and a profile only a menu (ADR-0041).
+        check_menu_tree(contract, slot, &panel.tree)
+            .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_references(&manifest, storage.as_ref(), contract, &mut panel)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_servable(id, &panel, generation).map_err(|e| {
@@ -154,6 +157,7 @@ fn load_feature_dir(
         let mut panel = load_panel(page_id.clone(), &bytes)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_page_not_region(&panel.tree).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        check_page_not_menu(&panel.tree).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_page_tree(&manifest, page, &panel.tree, storage.as_ref())
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_references(&manifest, storage.as_ref(), contract, &mut panel)

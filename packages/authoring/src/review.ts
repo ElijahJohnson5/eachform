@@ -10,6 +10,7 @@
 import { canonicalize } from '@eachform/protocol';
 import type { FeaturePlan, PlanView } from '@eachform/protocol';
 
+import { navigationChange } from './ops/changelog-navigation.ts';
 import { regionChange } from './ops/changelog-regions.ts';
 import { viewRuleSentences } from './ops/describe-expressions.ts';
 import { choiceLabel, fieldLabel } from './ops/describe.ts';
@@ -56,7 +57,10 @@ export interface DraftChange {
   readonly after: unknown;
 }
 
-type Plan = Pick<FeaturePlan, 'feature' | 'pages' | 'collections' | 'permissions' | 'regions'>;
+type Plan = Pick<
+  FeaturePlan,
+  'feature' | 'pages' | 'collections' | 'permissions' | 'regions' | 'navigation'
+>;
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].toSorted();
 
@@ -256,6 +260,22 @@ export function changesOf(base: Plan, draft: Plan, catalog?: unknown): DraftChan
       region,
       before === null ? null : 'custom',
       regionChange(region, after, asPlan(base), catalog),
+    );
+  }
+  // A menu's arrangement (ADR-0041): the sentence its changelog line says, in the present tense.
+  const menus = sorted([
+    ...Object.keys(base.navigation ?? {}),
+    ...Object.keys(draft.navigation ?? {}),
+  ]);
+  for (const menu of menus) {
+    const before = base.navigation?.[menu] ?? null;
+    const after = draft.navigation?.[menu] ?? null;
+    if (same(before, after)) continue;
+    add(
+      'menu_arrangement',
+      menu,
+      before === null ? null : 'custom',
+      navigationChange(menu, after, asPlan(base), catalog),
     );
   }
   return changes;

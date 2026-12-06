@@ -269,6 +269,26 @@ describe('doctor', () => {
       'src/app/job.tsx',
     );
   });
+
+  it('warns when a menu is not rendered from its profile or misses feature pages (EF0159)', async () => {
+    const menus = { menus: ['app.navigation'], menuPages: [], navigablePages: ['custom.page'] };
+    const unwired = await doctor(async () => loaded({}, menus));
+    const found = unwired.checks.filter((check) => check.id === 'navigation');
+    expect(found.map((check) => check.detail)).toEqual([
+      "app.navigation is registered but no file calls resolveNavigation: a tenant's menu profile would never show",
+      "feature pages of custom.page are in no menu's pages: a menu profile cannot place them",
+    ]);
+    const layout = join(dir, 'src', 'app', 'layout.tsx');
+    mkdirSync(dirname(layout), { recursive: true });
+    writeFileSync(layout, 'export const menu = eachform.resolveNavigation(context);\n');
+    const wired = await doctor(async () => loaded({}, { ...menus, menuPages: ['custom.page'] }));
+    expect(wired.checks.find((check) => check.id === 'navigation')).toMatchObject({
+      status: 'ok',
+      detail: 'app.navigation rendered from resolveNavigation in src/app/layout.tsx',
+    });
+    const none = await doctor(async () => loaded());
+    expect(none.checks.some((check) => check.id === 'navigation')).toBe(false);
+  });
 });
 
 async function runCheck(

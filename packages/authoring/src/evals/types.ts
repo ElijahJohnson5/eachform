@@ -12,6 +12,7 @@ import type { ConversationLine } from '../adapter.ts';
 import type { ResultOption } from '../result.ts';
 import type { BoardAssertion } from './assert-board.ts';
 import type { ExpressionAssertion } from './assert-expressions.ts';
+import type { MenuAssertion } from './assert-navigation.ts';
 import type { RegionAssertion } from './assert-regions.ts';
 import type { SummaryAssertion } from './assert-summary.ts';
 
@@ -168,6 +169,7 @@ export type Assertion =
   | SummaryAssertion
   | BoardAssertion
   | RegionAssertion
+  | MenuAssertion
   | ExpressionAssertion;
 
 export type EvalOutcome = 'applied' | 'clarify' | 'unsupported';

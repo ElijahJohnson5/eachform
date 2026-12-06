@@ -23,6 +23,7 @@ import {
 } from './apply-collections.ts';
 import type { ApplyContext } from './apply-collections.ts';
 import { addComputedField, removeComputedField, setFieldCondition } from './apply-expressions.ts';
+import { arrangeMenu } from './apply-navigation.ts';
 import {
   addLink,
   addPage,
@@ -105,6 +106,8 @@ function mutate(plan: FeaturePlan, op: PlanOp, context: ApplyContext): OpFailure
       return setBoard(plan, op);
     case 'replaceRegion':
       return replaceRegion(plan, op);
+    case 'arrangeMenu':
+      return arrangeMenu(plan, op);
     case 'setFieldCondition':
       return setFieldCondition(plan, op);
     case 'addComputedField':

@@ -135,7 +135,7 @@ pub async fn derive(subject: &Subject) -> laravel::Result<(Value, String)> {
         ));
     }
     installation_rules::require_compatible(&subject.environment, &subject.artifact).await?;
-    if let Some(message) = region_occupancy::conflict(
+    if let Some(occupied) = region_occupancy::conflict(
         &subject.environment,
         subject.tenant.id,
         subject.feature.id,
@@ -144,7 +144,7 @@ pub async fn derive(subject: &Subject) -> laravel::Result<(Value, String)> {
     )
     .await?
     {
-        return Err(Refusal::plain("region_occupied", message));
+        return Err(occupied.refusal());
     }
     let issues = installation_history::storage_issues(&subject.artifact, &subject.history).await?;
     if !issues.is_empty() {

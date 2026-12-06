@@ -54,6 +54,7 @@ function capabilityDetail(catalog: CapabilityCatalog, id: string, capability: Ca
     ...(capability.effect === undefined ? {} : { effect: capability.effect }),
     ...(capability.label === undefined ? {} : { label: capability.label }),
     ...regionDetail(catalog, capability),
+    ...menuDetail(capability),
     relationships: capability.relationships.filter(
       (edge) => edge.target === undefined || catalog.capabilities[edge.target]?.authorable,
     ),
@@ -64,6 +65,27 @@ function capabilityDetail(catalog: CapabilityCatalog, id: string, capability: Ca
 /** How to write a region's layout (ADR-0031). */
 export const REGION_DOC =
   'A replaceable region of an app screen. Rearrange it with replaceRegion: { "op": "replaceRegion", "region": <name>, "definition": { "layout": [{ "cells": [{ "block": <block> } | { "view": <view id> }] }], "views"?: [<view with id>] } }. Rows go top to bottom; a row of 2-3 cells shows them side by side on a wide screen and stacked on a phone. A block no cell places is hidden (presentation only: the app still decides what each block shows and who sees it). Views add the feature’s own read-only content beside the blocks: a collection list or summary through the region’s access classes (storage surface named like the region), filtered by the region’s context; no forms, links or moves. "definition": null gives the region its usual layout back. One feature per organization may rearrange a region.';
+
+/** How to write a menu's arrangement (ADR-0041). */
+export const MENU_DOC =
+  'A menu of the app. Arrange it with arrangeMenu: { "op": "arrangeMenu", "menu": <name>, "profile": { "items": [{ "entry": <entry id> } | { "page": <page slug> } (each may add "label": <new name>) | { "group": <group name>, "items": [<links>] }], "hidden"?: [{ "entry": <id> } | { "page": <slug> }] } }. List every link in the order wanted (the current menu is in the draft outline; links left out follow in their usual order). A group shows as one menu entry that opens its links (like "More"). Hidden links leave the menu only: their pages still open for everyone the app allows, and nobody sees a link the app would not show them. Reserved entries keep their place, name and visibility: never name them. Pages are the organization’s feature pages on the menu’s page surface, by slug. "profile": null gives the menu its usual order back. One feature per organization may arrange a menu.';
+
+/** A menu's entries (customizable or reserved, with labels and roles) and how to arrange it. */
+function menuDetail(capability: Capability): Record<string, unknown> {
+  if (capability.kind !== 'slot' || capability.menu === undefined) return {};
+  return {
+    menu: {
+      usualOrder: capability.menu.entries.map((entry) => ({
+        entry: entry.id,
+        label: entry.label,
+        ...(entry.reserved ? { reserved: true } : {}),
+        ...(entry.roles === undefined ? {} : { roles: entry.roles }),
+      })),
+      ...(capability.menu.pages === undefined ? {} : { pagesOf: capability.menu.pages }),
+      howTo: MENU_DOC,
+    },
+  };
+}
 
 /** A region's blocks (by name, label and description) and how to rearrange it. */
 function regionDetail(catalog: CapabilityCatalog, capability: Capability): Record<string, unknown> {
@@ -103,6 +125,10 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
         capability.relationships.some((edge) => edge.type === 'places')
           ? 'region layout rearrange reorder move hide show beside side by side columns screen page card'
           : '',
+        // A menu is found by what people call arranging navigation (ADR-0041).
+        capability.menu === undefined
+          ? ''
+          : `menu navigation nav sidebar order reorder rename group hide show tabs links more ${capability.menu.entries.map((entry) => entry.label).join(' ')}`,
       ]
         .join(' ')
         .toLowerCase(),

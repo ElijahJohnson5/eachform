@@ -173,6 +173,11 @@ export function changeText(change: ReviewChange, candidate: Review, words: Revie
       return typeof change.after === 'string'
         ? `${change.after}.`
         : 'Changes the layout of a page of the app.';
+    case 'menu_arrangement':
+      // The engine says it in the tenant's words (ADR-0041): "Arranges the main menu: …".
+      return typeof change.after === 'string'
+        ? `${change.after}.`
+        : 'Changes the order of the app’s menu.';
     case 'page_layout':
       return `Rearranges ${quoted(pageTitle(candidate, change.subject))}: the same information, in a different order or layout.`;
     case 'collection_added':

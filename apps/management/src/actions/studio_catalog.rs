@@ -293,7 +293,8 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
 /// outcome, plain-language reasons and alternatives. A prediction only: publishing decides again
 /// under the environment lock. A predicted denial is recorded (once per revision, policy and
 /// facts): Studio shows no Publish button for it, so this is the tenant's only attempt.
-/// Also the layouts the revision changes (`region_layout`, from its `region.replace` facts).
+/// Also the layouts the revision changes (`region_layout`, from its `region.replace` facts) and
+/// the menus it arranges (`menu_arrangement`, from its `navigation.*` facts, ADR-0041).
 async fn predicted_decision(subject: &Subject) -> laravel::Result<(Value, Vec<studio_review::Change>)> {
     let facts = policy_decisions::facts_or_unavailable(change_facts::for_subject(subject).await)?;
     let evaluation = policy_decisions::evaluate(
@@ -320,9 +321,13 @@ async fn predicted_decision(subject: &Subject) -> laravel::Result<(Value, Vec<st
         .decision
         .facts
         .iter()
-        .filter(|fact| fact.fact == "region.replace")
-        .map(|fact| studio_review::Change {
-            kind: "region_layout",
+        .filter_map(|fact| match fact.fact.as_str() {
+            "region.replace" => Some(("region_layout", fact)),
+            "navigation.arrange" | "navigation.hide" => Some(("menu_arrangement", fact)),
+            _ => None,
+        })
+        .map(|(kind, fact)| studio_review::Change {
+            kind,
             subject: fact.subject.clone(),
             before: Value::Null,
             after: json!(capitalized(&fact.summary)),

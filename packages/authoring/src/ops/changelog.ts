@@ -24,6 +24,7 @@ import {
 } from './access.ts';
 import { boardAddedLines, boardLines } from './changelog-board.ts';
 import { expressionLines } from './changelog-expressions.ts';
+import { navigationLines } from './changelog-navigation.ts';
 import { isSlot, slotNeeding, slotWords } from './changelog-panels.ts';
 import { regionLines } from './changelog-regions.ts';
 import { summaryAddedLine, summaryLines } from './changelog-summary.ts';
@@ -293,6 +294,8 @@ export function changeLines(
       return boardLines(before, after, op);
     case 'replaceRegion':
       return regionLines(op, before, catalog, contract);
+    case 'arrangeMenu':
+      return navigationLines(op, before, catalog);
     case 'replacePlan':
       return [replaceLine(before, after)];
     default:

@@ -82,6 +82,9 @@
     "valid/capability-catalog/fieldservice.json": {
       "digest": "sha256:c3a0e2f23d73bcf593d15aaaaca6ccf2333aeb2dfb5d7c00b194c3934ba30421"
     },
+    "valid/capability-catalog/menu.json": {
+      "digest": "sha256:cb281019f06598ed1d7197e033c133724f4e5706bce233378602b1a8d0f9e3b8"
+    },
     "valid/capability-catalog/region.json": {
       "digest": "sha256:7d95037e7a11d93cc8e8dc0206d2f072565663597a791fb4ef281c084a1720be"
     },
@@ -120,6 +123,9 @@
     },
     "valid/contract-bundle/empty-sections.json": {
       "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
+    },
+    "valid/contract-bundle/menu.json": {
+      "digest": "sha256:a6bd4afde8afdfb9a066f1bf5d43a48d6967958f46b76e93364e34dbd66441cc"
     },
     "valid/contract-bundle/page-surface.json": {
       "digest": "sha256:9522f2d0e5cc1a1f9d867f4b71d72dd367f8a50691d0066a1d78a41c1c7b8231"
@@ -219,6 +225,9 @@
     },
     "valid/feature-plan/guards.json": {
       "digest": "sha256:2d1951c7d0a29c2fbfa8b74b1bf9b0f1f17b70cebd511311ed0802a13c6a7e5b"
+    },
+    "valid/feature-plan/navigation.json": {
+      "digest": "sha256:89499189df38bbd87a4e35ce53c2303341d6e28ce387ddbf6c3eba62392b0d93"
     },
     "valid/feature-plan/open-jobs.json": {
       "digest": "sha256:c1cf5d91163e787639d86e1feb3ed6ea2b831b6f8abdbb8a5a80d7f26d667bbd"
@@ -491,7 +500,7 @@
       "digest": "sha256:850b42b5fa2024caa265d06680e0e367d41725b11b3ae3d0076c58b98a8de5b8"
     },
     "valid/publish-policy/recommended.json": {
-      "digest": "sha256:a726bbf2bf2f4d06e452a496797a1a00112c1941d63a4bf890523761bdd3d1a7"
+      "digest": "sha256:bcef56592ef1ad07f14ee3d75ccc62d152d09ec1adee8ad680391e37c95d4bc2"
     },
     "valid/publish-policy/review-everything.json": {
       "digest": "sha256:4f2135e67a882dfe7257b4e3a31e24439ca9cc7f005f6cc372a7e3deeee1e797"
@@ -723,6 +732,12 @@
     },
     "valid/ui-tree/list-items.json": {
       "digest": "sha256:245237d390d2dcf4cc3582fe810605572fe21a9cb4d11b065d89bdcd4f1ebe5a"
+    },
+    "valid/ui-tree/menu-hide-only.json": {
+      "digest": "sha256:bd49872c2c878898da8f66b06dd7de3ddbcce4dc9968bfde1b69ce2c45416173"
+    },
+    "valid/ui-tree/menu-profile.json": {
+      "digest": "sha256:3895e9b7470e841879ef37f41fe2ff0f1c74765767d4926eda456171c492c758"
     },
     "valid/ui-tree/minimal-text.json": {
       "digest": "sha256:dfde8c4dfedf0d8381fd3f82aee1dde30e332b1bb5ec55bc32354dba31087452"
@@ -4241,6 +4256,74 @@
     "invalid/feature-plan/region-row-four.json": {
       "stage": "schema",
       "reason": "a region row has at most three cells"
+    },
+    "invalid/contract-bundle/menu-reserved-middle.json": {
+      "stage": "semantic",
+      "reason": "reserved menu entries only lead or trail the menu"
+    },
+    "invalid/contract-bundle/menu-entry-twice.json": {
+      "stage": "semantic",
+      "reason": "a menu entry id is declared once"
+    },
+    "invalid/contract-bundle/menu-unknown-pages.json": {
+      "stage": "semantic",
+      "reason": "a menu's pages are a declared page surface"
+    },
+    "invalid/contract-bundle/menu-and-region.json": {
+      "stage": "semantic",
+      "reason": "a slot is never both a region and a menu"
+    },
+    "invalid/contract-bundle/menu-reserved-false.json": {
+      "stage": "schema",
+      "reason": "reserved is omitted rather than false"
+    },
+    "invalid/capability-catalog/menu-on-resource.json": {
+      "stage": "semantic",
+      "reason": "only a slot is a menu"
+    },
+    "invalid/ui-tree/menu-nested.json": {
+      "stage": "semantic",
+      "reason": "a menu node is only the root of a menu tree"
+    },
+    "invalid/ui-tree/menu-named-twice.json": {
+      "stage": "semantic",
+      "reason": "an entry is named at most once in a menu"
+    },
+    "invalid/ui-tree/menu-page-twice.json": {
+      "stage": "semantic",
+      "reason": "a page is named at most once in a menu"
+    },
+    "invalid/ui-tree/menu-group-twice.json": {
+      "stage": "semantic",
+      "reason": "group labels are unique ignoring case"
+    },
+    "invalid/ui-tree/menu-with-data.json": {
+      "stage": "semantic",
+      "reason": "a menu tree reads no data"
+    },
+    "invalid/ui-tree/menu-names-nothing.json": {
+      "stage": "semantic",
+      "reason": "a menu names at least one link"
+    },
+    "invalid/ui-tree/menu-group-in-group.json": {
+      "stage": "schema",
+      "reason": "groups do not nest"
+    },
+    "invalid/ui-tree/menu-label-too-long.json": {
+      "stage": "schema",
+      "reason": "a menu label is at most 32 characters"
+    },
+    "invalid/ui-tree/menu-hidden-empty.json": {
+      "stage": "schema",
+      "reason": "hidden is omitted when empty"
+    },
+    "invalid/ui-tree/menu-seven-groups.json": {
+      "stage": "semantic",
+      "reason": "at most six groups"
+    },
+    "invalid/feature-plan/navigation-link-both.json": {
+      "stage": "schema",
+      "reason": "a menu link is an entry or a page, not both"
     }
   }
 }

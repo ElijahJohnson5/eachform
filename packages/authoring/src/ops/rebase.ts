@@ -109,6 +109,8 @@ export function changeNoun(op: PlanOp, plan: FeaturePlan): string {
       return op.definition === null
         ? 'return of a screen to its usual layout'
         : 'change to a screen’s layout';
+    case 'arrangeMenu':
+      return op.profile === null ? 'return of the menu to its usual order' : 'change to the menu';
     case 'replacePlan':
       return 'rewrite of the draft';
     default:
@@ -133,6 +135,7 @@ const MISSING: Readonly<Record<Element, string>> = {
   step: 'the step was removed',
   input: 'the step no longer sends that value',
   region: 'the layout was removed',
+  menu: 'the menu arrangement was removed',
 };
 
 /** Why an operation no longer applies, for a `missing`/`exists` failure code. */

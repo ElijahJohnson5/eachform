@@ -65,6 +65,9 @@ pub struct SlotDefinition {
     /// Present when the slot is a replaceable region (ADR-0031).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub region: Option<RegionDefinition>,
+    /// Present when the slot is a host menu (ADR-0041).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<super::MenuDefinition>,
 }
 
 /// A replaceable region of a host screen (ADR-0031): which host blocks a layout may place.
