@@ -288,6 +288,14 @@ pub enum UiNode {
         /// The cells.
         children: Vec<UiNode>,
     },
+    /// A tenant's profile of a host menu (ADR-0041): the only node of a menu tree.
+    Menu {
+        /// Top-level items in order.
+        items: Vec<super::MenuItem>,
+        /// Hidden links.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hidden: Option<Vec<super::MenuRef>>,
+    },
 }
 
 /// What submitting a form does: write or create the record, then call the action.

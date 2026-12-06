@@ -1,0 +1,70 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "menu",
+    "items": [
+      {
+        "group": "G0",
+        "items": [
+          {
+            "page": "p0"
+          }
+        ]
+      },
+      {
+        "group": "G1",
+        "items": [
+          {
+            "page": "p1"
+          }
+        ]
+      },
+      {
+        "group": "G2",
+        "items": [
+          {
+            "page": "p2"
+          }
+        ]
+      },
+      {
+        "group": "G3",
+        "items": [
+          {
+            "page": "p3"
+          }
+        ]
+      },
+      {
+        "group": "G4",
+        "items": [
+          {
+            "page": "p4"
+          }
+        ]
+      },
+      {
+        "group": "G5",
+        "items": [
+          {
+            "page": "p5"
+          }
+        ]
+      },
+      {
+        "group": "G6",
+        "items": [
+          {
+            "page": "p6"
+          }
+        ]
+      }
+    ],
+    "hidden": [
+      {
+        "page": "scheduled-jobs"
+      }
+    ]
+  }
+}

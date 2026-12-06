@@ -49,6 +49,18 @@ export type PermissionList = PermissionName[];
  */
 export type ComponentName = string;
 /**
+ * Stable id of a host navigation entry in a menu the contract declares (ADR-0041), kebab-case, e.g. `team`.
+ */
+export type MenuEntryId = string;
+/**
+ * A label people read in a menu (an entry, a renamed entry or a group): 1-32 code points, `message` character rules.
+ */
+export type MenuLabel = string;
+/**
+ * Name of a slot, resource, action or hook: two to eight dot-separated segments. The first segment is lower-case alphanumeric, later segments are lowerCamelCase. Examples: job.details.sidebar, jobs.get, users.listSupervisors, job.beforeComplete.
+ */
+export type PrimitiveName = string;
+/**
  * Stable feature identifier (kebab-case slug), e.g. installation-compliance. Guards are ordered by this value.
  */
 export type FeatureId = string;
@@ -64,10 +76,6 @@ export type BundlePath = string;
  * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
  */
 export type Digest = string;
-/**
- * Name of a slot, resource, action or hook: two to eight dot-separated segments. The first segment is lower-case alphanumeric, later segments are lowerCamelCase. Examples: job.details.sidebar, jobs.get, users.listSupervisors, job.beforeComplete.
- */
-export type PrimitiveName = string;
 /**
  * URL segment of a feature page in the host's page namespace (e.g. `/custom/<slug>`): lower-case letters and digits in hyphen-separated runs, 1-64 characters. Unique among the pages installed for one tenant.
  */
@@ -178,7 +186,8 @@ export type UiNode =
   | SummaryNode
   | BoardNode
   | HostBlockNode
-  | ColumnsNode;
+  | ColumnsNode
+  | MenuNode;
 /**
  * A literal, a binding (`data.*`, `slot.*`, `item.*` inside a list item, `form.<field>` inside a form, `now.today`) or a computation over them (ADR-0037). Nothing is evaluated as code.
  */
@@ -274,6 +283,45 @@ export type MeasureKey = string;
  * `number` (grouped digits, the default) or `money` (needs `currency`).
  */
 export type NumberFormat = 'number' | 'money';
+/**
+ * A top-level item of a menu profile: a link or a group of links.
+ */
+export type MenuItem = MenuLink | MenuGroup;
+/**
+ * One link of a menu profile: a host entry (`entry`) or a feature page (`page`), with the `label` it shows instead of its own (omitted: its own label).
+ */
+export type MenuLink =
+  | {
+      entry: MenuEntryId;
+      label?: MenuLabel;
+    }
+  | {
+      page: PageSlug;
+      label?: MenuLabel;
+    };
+/**
+ * A menu profile's top-level items in order (possibly none).
+ *
+ * @maxItems 24
+ */
+export type MenuItems = MenuItem[];
+/**
+ * The links a menu profile hides (omitted when none).
+ *
+ * @minItems 1
+ * @maxItems 32
+ */
+export type MenuHidden = [MenuRef, ...MenuRef[]];
+/**
+ * What a menu profile names (ADR-0041): a host entry the contract declares (`entry`) or a feature page by slug on the menu's page surface (`page`).
+ */
+export type MenuRef =
+  | {
+      entry: MenuEntryId;
+    }
+  | {
+      page: PageSlug;
+    };
 /**
  * Identifier of one UI panel within a feature (kebab-case slug), e.g. inspection-panel.
  */
@@ -471,6 +519,11 @@ export type CapabilityId = string;
  */
 export type RoleList = [RoleName, ...RoleName[]];
 /**
+ * @minItems 1
+ * @maxItems 16
+ */
+export type RoleList1 = [RoleName, ...RoleName[]];
+/**
  * @maxItems 64
  */
 export type NodeTypes = string[];
@@ -482,11 +535,6 @@ export type FieldName1 = string;
  * Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.
  */
 export type FieldName2 = string;
-/**
- * @minItems 1
- * @maxItems 16
- */
-export type RoleList1 = [RoleName, ...RoleName[]];
 export type PlanPage = (
   | {
       view: unknown;
@@ -711,6 +759,8 @@ export type ChangeFact =
   | CapabilityUseFact
   | GuardChangeFact
   | RegionReplaceFact
+  | NavigationArrangeFact
+  | NavigationHideFact
   | ReservedFact
   | UnclassifiedFact
   | LimitsFact;
@@ -745,6 +795,35 @@ export type RegionFactCell =
   | {
       content: string;
     };
+/**
+ * One link of a menu in plain terms: a host entry (`entry`) or a feature page (`page`, by slug), with the label it shows (`label`: the profile's, else the host's for an entry, else the page's slug in words) and, for a host entry the tenant cannot change, `reserved`.
+ */
+export type MenuFactLink =
+  | {
+      entry: MenuEntryId;
+      label: string;
+      reserved?: true;
+    }
+  | {
+      page: PageSlug;
+      label: string;
+    };
+/**
+ * A menu in order as a sketch: links, and named groups of links (`group`, its label). Feature pages a profile does not name are not in it (they keep their usual place after the named links).
+ *
+ * @maxItems 64
+ */
+export type MenuFactSketch = (
+  | MenuFactLink
+  | {
+      group: string;
+      /**
+       * @minItems 1
+       * @maxItems 16
+       */
+      items: [MenuFactLink, ...MenuFactLink[]];
+    }
+)[];
 /**
  * Which tenants (by external tenant id) may have publications permitted automatically: `all`, `{"only": [...]}` or `{"except": [...]}`. Outside it, a permitted decision waits for review.
  */
@@ -783,6 +862,8 @@ export type PolicyFactKind =
   | 'guard.removed'
   | 'automation.added'
   | 'region.replace'
+  | 'navigation.arrange'
+  | 'navigation.hide'
   | 'unclassified';
 /**
  * @maxItems 500
@@ -858,7 +939,7 @@ export interface DocumentTypes {
   'publish-policy': PublishPolicy;
 }
 /**
- * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`, and the blocks of a slot's optional `region`, which must be declared `components`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
+ * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`, the blocks of a slot's optional `region`, which must be declared `components`, and a slot's optional `menu`: unique entry ids, reserved entries only before or after every customizable one, its `pages` a declared page surface, never with `region`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
  */
 export interface ContractBundle {
   protocolVersion: ProtocolMajor;
@@ -905,7 +986,7 @@ export interface PermissionDefinition {
   description: Description;
 }
 /**
- * Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential). With `region` (ADR-0031) the slot is a replaceable region of a host screen: one installed feature per tenant may replace it with a layout of the listed host `blocks` (contract components the host renders with the region's context) and its own content. Omitted for an ordinary slot, so contracts without regions keep their canonical form.
+ * Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential). With `region` (ADR-0031) the slot is a replaceable region of a host screen: one installed feature per tenant may replace it with a layout of the listed host `blocks` (contract components the host renders with the region's context) and its own content. With `menu` (ADR-0041) the slot is a host menu: one installed feature per tenant may arrange its customizable entries and the tenant's feature pages with a `menu` tree. Both are omitted for an ordinary slot, so contracts without regions or menus keep their canonical form; a slot is never both.
  */
 export interface SlotDefinition {
   version: Semver;
@@ -913,6 +994,7 @@ export interface SlotDefinition {
   context: SchemaKey;
   permissions: PermissionList;
   region?: RegionDefinition;
+  menu?: MenuDefinition;
 }
 export interface RegionDefinition {
   /**
@@ -929,6 +1011,22 @@ export interface RegionDefinition {
    * @maxItems 16
    */
   blocks: [ComponentName, ...ComponentName[]];
+}
+/**
+ * Present when the slot is a host menu (ADR-0041): the navigation entries the host shows, in the order of its default menu, and the page surface whose pages it lists (`pages`, omitted when it lists none). A `reserved` entry (omitted when false) cannot be moved, renamed or hidden by a tenant's profile; reserved entries only lead or trail the menu.
+ */
+export interface MenuDefinition {
+  /**
+   * @minItems 1
+   * @maxItems 24
+   */
+  entries: [MenuEntryDefinition, ...MenuEntryDefinition[]];
+  pages?: PrimitiveName;
+}
+export interface MenuEntryDefinition {
+  id: MenuEntryId;
+  label: MenuLabel;
+  reserved?: true;
 }
 /**
  * Resource (read-only typed query) or action (explicit user-triggered host operation with host authorization and audit).
@@ -1190,7 +1288,7 @@ export interface SupervisorApproval {
   approverId: OpaqueId;
 }
 /**
- * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. A tree with a `hostBlock` or `columns` node is a **region layout** (ADR-0031): it may only replace a region (a slot the contract marks `region`); semantic stage: its root is a `stack`, a `columns` node is only a child of that root stack, a `hostBlock` only a child of the root stack or of such a `columns`, and no block is placed twice. The runtime checks the rest against the contract (each block in the region's `blocks` and in `requires.components`; no forms, buttons, links or board moves). Pre-parse limits: 16 KiB, depth 32.
+ * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. A tree with a `hostBlock` or `columns` node is a **region layout** (ADR-0031): it may only replace a region (a slot the contract marks `region`); semantic stage: its root is a `stack`, a `columns` node is only a child of that root stack, a `hostBlock` only a child of the root stack or of such a `columns`, and no block is placed twice. The runtime checks the rest against the contract (each block in the region's `blocks` and in `requires.components`; no forms, buttons, links or board moves). A tree with a `menu` node is a **menu profile** (ADR-0041): the `menu` node is its root and its only node, `data` is empty, every entry and page is named at most once, group labels are unique ignoring case, at most 6 groups and 64 names, and it names at least one link; the runtime checks the rest against the contract (only in a menu slot, which takes nothing else; entries the menu declares and does not reserve; pages only when the menu lists a page surface). Pre-parse limits: 16 KiB, depth 32.
  */
 export interface UiTree {
   protocol: ProtocolMajor;
@@ -1784,6 +1882,25 @@ export interface ColumnsNode {
    * @maxItems 3
    */
   children: [UiNode, ...UiNode[]];
+}
+/**
+ * A tenant's profile of a host menu (ADR-0041): `items` in order (links to host entries or feature pages, and named groups of links) and the links it hides. The host lays its menu out from it for each person, showing only the links the host would show that person. Menu trees only: the root of a tree for a slot the contract marks `menu`, with no `data` (see the tree's description).
+ */
+export interface MenuNode {
+  type: 'menu';
+  items: MenuItems;
+  hidden?: MenuHidden;
+}
+/**
+ * A named group of links, shown as one menu (`group` is its label).
+ */
+export interface MenuGroup {
+  group: MenuLabel;
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  items: [MenuLink, ...MenuLink[]];
 }
 /**
  * Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.
@@ -3031,7 +3148,7 @@ export interface BoardMoveRequest {
   to: OptionValue;
 }
 /**
- * Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` or `slot` capability. `roles` (optional) is the actor role vocabulary the host chose to describe for authoring (page audiences name these roles); a capability's `roles` and an access class's per-operation `roles` are the roles the host declares may use it. Declared roles are descriptive metadata: the host still decides access on every request with its own rules. Pre-parse limits: 1 MiB, depth 64.
+ * Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, every `storage.surfaces` key names a `pageSurface` or `slot` capability, and only a `slot` has a `menu`. `roles` (optional) is the actor role vocabulary the host chose to describe for authoring (page audiences name these roles); a capability's `roles` and an access class's per-operation `roles` are the roles the host declares may use it. Declared roles are descriptive metadata: the host still decides access on every request with its own rules. Pre-parse limits: 1 MiB, depth 64.
  */
 export interface CapabilityCatalog {
   /**
@@ -3096,6 +3213,30 @@ export interface Capability {
    * A short name people read for it in Studio and reviews (for example a host block's card title, `Inspection`), where the name and description are not enough. Provider metadata.
    */
   label?: string;
+  /**
+   * A `slot` that is a host menu (ADR-0041): its entries in the host's default order, each with the label people read, whether it is reserved (a tenant's profile cannot move, rename or hide it) and the roles the host declares see it (omitted: the host's own rule, not described), and the page surface whose pages it lists. Provider metadata from the contract and the host's registration; never a grant.
+   */
+  menu?: {
+    /**
+     * @minItems 1
+     * @maxItems 24
+     */
+    entries: [
+      {
+        id: MenuEntryId;
+        label: MenuLabel;
+        reserved: boolean;
+        roles?: RoleList1;
+      },
+      ...{
+        id: MenuEntryId;
+        label: MenuLabel;
+        reserved: boolean;
+        roles?: RoleList1;
+      }[],
+    ];
+    pages?: PrimitiveName;
+  };
 }
 /**
  * A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `places`: a replaceable region (a slot with a contract `region`, ADR-0031) lets a layout place the target host block (a `component`), in the order of the host's default screen. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target; `label` points at the name people read for each named entity.
@@ -3202,7 +3343,7 @@ export interface CatalogDiagnostic {
   fix?: Description;
 }
 /**
- * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0038), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Shown values may be computed from record fields, and shown values and form controls may be shown or required only when a condition over the record's fields holds (ADR-0037). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. `regions` (ADR-0031) reshapes replaceable regions of host screens: per region a `layout` of rows, each row 1-3 cells side by side, each cell a host block the region offers (`block`) or one of the region's own read-only `views` (by id); a block no cell places is hidden (presentation only: the host still decides what each block shows). A plan has pages, regions, guards or a combination (the checker refuses an empty plan and, for now, guards with pages or regions in one plan). Pre-parse limits: 64 KiB, depth 16.
+ * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0038), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Shown values may be computed from record fields, and shown values and form controls may be shown or required only when a condition over the record's fields holds (ADR-0037). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. `regions` (ADR-0031) reshapes replaceable regions of host screens: per region a `layout` of rows, each row 1-3 cells side by side, each cell a host block the region offers (`block`) or one of the region's own read-only `views` (by id); a block no cell places is hidden (presentation only: the host still decides what each block shows). `navigation` (ADR-0041) arranges host menus: per menu a profile of links (a host entry the menu declares as customizable, or a feature page by slug) and named groups of links in order, with optional labels, and the links it hides (presentation only: the host still shows each link only to people it would show it to). A plan has pages, regions, navigation, guards or a combination (the checker refuses an empty plan and, for now, guards with pages, regions or navigation in one plan). Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeaturePlan {
   planVersion: 1;
@@ -3237,6 +3378,12 @@ export interface FeaturePlan {
    */
   regions?: {
     [k: string]: PlanRegion | undefined;
+  };
+  /**
+   * Host menus this feature arranges, by menu name (a slot the contract marks `menu`, ADR-0041): per menu a profile that orders, renames, groups and hides the menu's customizable entries and the tenant's feature pages. Optional; at most two.
+   */
+  navigation?: {
+    [k: string]: MenuProfile | undefined;
   };
 }
 export interface PlanFeature {
@@ -3590,7 +3737,14 @@ export interface PlanRegionRow {
   cells: [PlanRegionCell, ...PlanRegionCell[]];
 }
 /**
- * Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `region.replace` (ADR-0031) reports a replaceable region whose layout the candidate adds, changes or removes, with the arrangement in plain terms (rows of host blocks and the feature's own content, and the host blocks it hides); every policy reviews it (its floor). `automation.added` is reserved (E5) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); neither is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.
+ * A tenant's arrangement of a host menu (ADR-0041): `items` in order between the menu's reserved leading and trailing entries, and the links it `hidden`s (omitted when none). Presentation only: the host still shows each link only to people it would show it to, and a hidden link's page still opens for anyone allowed. Links it does not name keep their usual place after `items`. After schema validation (stage `semantic`, as a tree's `menu` node): every entry and page is named at most once across items, groups and `hidden`, group labels are unique (ignoring case), at most 6 groups and 64 names, and it names at least one link.
+ */
+export interface MenuProfile {
+  items: MenuItems;
+  hidden?: MenuHidden;
+}
+/**
+ * Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `navigation.arrange`, `navigation.hide`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `region.replace` (ADR-0031) reports a replaceable region whose layout the candidate adds, changes or removes, with the arrangement in plain terms (rows of host blocks and the feature's own content, and the host blocks it hides); every policy reviews it (its floor). `navigation.arrange` (ADR-0041) reports a host menu whose profile the candidate adds, changes or drops, with the menu before and after as sketches, the renamed links and the hidden links; `navigation.hide` reports the host entries it newly hides (hiding a feature page is only `navigation.arrange`). `automation.added` is reserved (E5) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); neither is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.
  */
 export interface ChangeFacts {
   /**
@@ -3845,6 +3999,52 @@ export interface RegionReplaceFact {
     block: ComponentName;
     label: string;
   }[];
+}
+/**
+ * A host menu (ADR-0041) whose profile the candidate adds (`added`), changes (`changed`) or drops, giving the host's usual menu back (`removed`). `label` is how people know the menu (the catalog's label or description). `before` and `after` sketch the menu as the profile leaves it (the host's usual menu without one); `renamed` lists the links shown under another label after the change (`from` their own label), `hidden` every link the candidate hides. Presentation only: the host still shows each link only to people it would show it to.
+ */
+export interface NavigationArrangeFact {
+  fact: 'navigation.arrange';
+  menu: PrimitiveName;
+  label: string;
+  change: 'added' | 'changed' | 'removed';
+  before: MenuFactSketch;
+  after: MenuFactSketch;
+  /**
+   * @maxItems 64
+   */
+  renamed: {
+    entry?: MenuEntryId;
+    page?: PageSlug;
+    from: string;
+    to: string;
+  }[];
+  /**
+   * @maxItems 32
+   */
+  hidden: MenuFactLink[];
+}
+/**
+ * Host entries of a menu (ADR-0041) the candidate hides that the tenant saw before (`entries`, with their labels). Hiding is presentation, never authorization: each entry's pages still open for everyone the host allows, and the host still enforces access to them.
+ */
+export interface NavigationHideFact {
+  fact: 'navigation.hide';
+  menu: PrimitiveName;
+  label: string;
+  /**
+   * @minItems 1
+   * @maxItems 24
+   */
+  entries: [
+    {
+      entry: MenuEntryId;
+      label: string;
+    },
+    ...{
+      entry: MenuEntryId;
+      label: string;
+    }[],
+  ];
 }
 /**
  * Reserved fact kind `automation.added` (E5). Not emitted by the v1 deriver.

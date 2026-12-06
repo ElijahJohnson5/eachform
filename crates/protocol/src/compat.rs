@@ -275,7 +275,8 @@ fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec
             | UiNode::Link { .. }
             | UiNode::Summary { .. }
             | UiNode::Board { .. }
-            | UiNode::HostBlock { .. } => {}
+            | UiNode::HostBlock { .. }
+            | UiNode::Menu { .. } => {}
         }
     }
 }

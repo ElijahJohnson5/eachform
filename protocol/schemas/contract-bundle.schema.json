@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/contract-bundle.schema.json",
   "title": "ContractBundle",
-  "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`, and the blocks of a slot's optional `region`, which must be declared `components`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
+  "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`, the blocks of a slot's optional `region`, which must be declared `components`, and a slot's optional `menu`: unique entry ids, reserved entries only before or after every customizable one, its `pages` a declared page surface, never with `region`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -93,7 +93,7 @@
     },
     "slot": {
       "title": "SlotDefinition",
-      "description": "Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential). With `region` (ADR-0031) the slot is a replaceable region of a host screen: one installed feature per tenant may replace it with a layout of the listed host `blocks` (contract components the host renders with the region's context) and its own content. Omitted for an ordinary slot, so contracts without regions keep their canonical form.",
+      "description": "Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential). With `region` (ADR-0031) the slot is a replaceable region of a host screen: one installed feature per tenant may replace it with a layout of the listed host `blocks` (contract components the host renders with the region's context) and its own content. With `menu` (ADR-0041) the slot is a host menu: one installed feature per tenant may arrange its customizable entries and the tenant's feature pages with a `menu` tree. Both are omitted for an ordinary slot, so contracts without regions or menus keep their canonical form; a slot is never both.",
       "type": "object",
       "additionalProperties": false,
       "required": ["version", "description", "context", "permissions"],
@@ -124,6 +124,32 @@
               "uniqueItems": true,
               "items": { "$ref": "common.schema.json#/$defs/componentName" }
             }
+          }
+        },
+        "menu": {
+          "title": "MenuDefinition",
+          "description": "Present when the slot is a host menu (ADR-0041): the navigation entries the host shows, in the order of its default menu, and the page surface whose pages it lists (`pages`, omitted when it lists none). A `reserved` entry (omitted when false) cannot be moved, renamed or hidden by a tenant's profile; reserved entries only lead or trail the menu.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entries"],
+          "properties": {
+            "entries": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 24,
+              "items": {
+                "title": "MenuEntryDefinition",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "label"],
+                "properties": {
+                  "id": { "$ref": "common.schema.json#/$defs/menuEntryId" },
+                  "label": { "$ref": "common.schema.json#/$defs/menuLabel" },
+                  "reserved": { "const": true }
+                }
+              }
+            },
+            "pages": { "$ref": "common.schema.json#/$defs/primitiveName" }
           }
         }
       }

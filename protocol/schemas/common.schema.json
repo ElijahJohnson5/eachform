@@ -166,6 +166,110 @@
         }
       }
     },
+    "menuEntryId": {
+      "title": "MenuEntryId",
+      "description": "Stable id of a host navigation entry in a menu the contract declares (ADR-0041), kebab-case, e.g. `team`.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "menuLabel": {
+      "title": "MenuLabel",
+      "description": "A label people read in a menu (an entry, a renamed entry or a group): 1-32 code points, `message` character rules.",
+      "$ref": "#/$defs/message",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "menuRef": {
+      "title": "MenuRef",
+      "description": "What a menu profile names (ADR-0041): a host entry the contract declares (`entry`) or a feature page by slug on the menu's page surface (`page`).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entry"],
+          "properties": { "entry": { "$ref": "#/$defs/menuEntryId" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["page"],
+          "properties": { "page": { "$ref": "#/$defs/pageSlug" } }
+        }
+      ]
+    },
+    "menuLink": {
+      "title": "MenuLink",
+      "description": "One link of a menu profile: a host entry (`entry`) or a feature page (`page`), with the `label` it shows instead of its own (omitted: its own label).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entry"],
+          "properties": {
+            "entry": { "$ref": "#/$defs/menuEntryId" },
+            "label": { "$ref": "#/$defs/menuLabel" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["page"],
+          "properties": {
+            "page": { "$ref": "#/$defs/pageSlug" },
+            "label": { "$ref": "#/$defs/menuLabel" }
+          }
+        }
+      ]
+    },
+    "menuGroup": {
+      "title": "MenuGroup",
+      "description": "A named group of links, shown as one menu (`group` is its label).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group", "items"],
+      "properties": {
+        "group": { "$ref": "#/$defs/menuLabel" },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/menuLink" }
+        }
+      }
+    },
+    "menuItem": {
+      "title": "MenuItem",
+      "description": "A top-level item of a menu profile: a link or a group of links.",
+      "oneOf": [{ "$ref": "#/$defs/menuLink" }, { "$ref": "#/$defs/menuGroup" }]
+    },
+    "menuProfile": {
+      "title": "MenuProfile",
+      "description": "A tenant's arrangement of a host menu (ADR-0041): `items` in order between the menu's reserved leading and trailing entries, and the links it `hidden`s (omitted when none). Presentation only: the host still shows each link only to people it would show it to, and a hidden link's page still opens for anyone allowed. Links it does not name keep their usual place after `items`. After schema validation (stage `semantic`, as a tree's `menu` node): every entry and page is named at most once across items, groups and `hidden`, group labels are unique (ignoring case), at most 6 groups and 64 names, and it names at least one link.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": { "$ref": "#/$defs/menuItems" },
+        "hidden": { "$ref": "#/$defs/menuHidden" }
+      }
+    },
+    "menuItems": {
+      "title": "MenuItems",
+      "description": "A menu profile's top-level items in order (possibly none).",
+      "type": "array",
+      "maxItems": 24,
+      "items": { "$ref": "#/$defs/menuItem" }
+    },
+    "menuHidden": {
+      "title": "MenuHidden",
+      "description": "The links a menu profile hides (omitted when none).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/menuRef" }
+    },
     "pageAudience": {
       "title": "PageAudience",
       "description": "Roles a page is meant for. It only narrows: the host SDK shows or opens the page only for an actor with one of these roles (from the host's verified session) and only if the host's own page-surface rule also allows it. It never grants access.",

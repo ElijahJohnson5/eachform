@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
   "title": "UiTree",
-  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. A tree with a `hostBlock` or `columns` node is a **region layout** (ADR-0031): it may only replace a region (a slot the contract marks `region`); semantic stage: its root is a `stack`, a `columns` node is only a child of that root stack, a `hostBlock` only a child of the root stack or of such a `columns`, and no block is placed twice. The runtime checks the rest against the contract (each block in the region's `blocks` and in `requires.components`; no forms, buttons, links or board moves). Pre-parse limits: 16 KiB, depth 32.",
+  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. A tree with a `hostBlock` or `columns` node is a **region layout** (ADR-0031): it may only replace a region (a slot the contract marks `region`); semantic stage: its root is a `stack`, a `columns` node is only a child of that root stack, a `hostBlock` only a child of the root stack or of such a `columns`, and no block is placed twice. The runtime checks the rest against the contract (each block in the region's `blocks` and in `requires.components`; no forms, buttons, links or board moves). A tree with a `menu` node is a **menu profile** (ADR-0041): the `menu` node is its root and its only node, `data` is empty, every entry and page is named at most once, group labels are unique ignoring case, at most 6 groups and 64 names, and it names at least one link; the runtime checks the rest against the contract (only in a menu slot, which takes nothing else; entries the menu declares and does not reserve; pages only when the menu lists a page surface). Pre-parse limits: 16 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "data", "root"],
@@ -723,6 +723,9 @@
         },
         {
           "$ref": "#/$defs/columnsNode"
+        },
+        {
+          "$ref": "#/$defs/menuNode"
         }
       ]
     },
@@ -1807,6 +1810,21 @@
         "block": {
           "$ref": "common.schema.json#/$defs/componentName"
         }
+      }
+    },
+    "menuNode": {
+      "title": "MenuNode",
+      "description": "A tenant's profile of a host menu (ADR-0041): `items` in order (links to host entries or feature pages, and named groups of links) and the links it hides. The host lays its menu out from it for each person, showing only the links the host would show that person. Menu trees only: the root of a tree for a slot the contract marks `menu`, with no `data` (see the tree's description).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "items"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "menu"
+        },
+        "items": { "$ref": "common.schema.json#/$defs/menuItems" },
+        "hidden": { "$ref": "common.schema.json#/$defs/menuHidden" }
       }
     },
     "columnsNode": {

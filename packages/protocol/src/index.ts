@@ -55,6 +55,22 @@ export { indexHasGuard, indexHasPanel, installationIndexFor } from './installati
 export { checkRegionLayout, isRegionLayout, placedBlocks } from './semantic-region.ts';
 export { regionTreeProblems } from './region-tree.ts';
 export type { RegionRules } from './region-tree.ts';
+export {
+  arrangeMenu,
+  isMenuTree,
+  menuLinks,
+  menuProfileOf,
+  menuRefKey,
+  menuTreeProblems,
+} from './menu-tree.ts';
+export type {
+  ArrangedItem,
+  ArrangedLink,
+  MenuArrangement,
+  MenuCandidate,
+  MenuRules,
+} from './menu-tree.ts';
+export { MAX_MENU_GROUPS, MAX_MENU_NAMES, checkMenuProfile } from './semantic-menu.ts';
 export { formatUtcSeconds, nowUnixSeconds, parseUtcSeconds } from './utc.ts';
 export { ProtocolError } from './errors.ts';
 export type { AggregateGroup, AggregateResult, MeasureResult } from './aggregate.ts';

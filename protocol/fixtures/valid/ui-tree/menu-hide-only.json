@@ -1,0 +1,13 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "menu",
+    "items": [],
+    "hidden": [
+      {
+        "entry": "team"
+      }
+    ]
+  }
+}

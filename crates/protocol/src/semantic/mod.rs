@@ -4,6 +4,7 @@
 mod board;
 mod documents;
 mod field_kinds;
+mod menu;
 mod panels;
 mod region;
 mod summary;
@@ -22,6 +23,7 @@ use documents::{
     check_feature_storage, check_local_installation_config, check_navigation_resolution,
     check_submit_problem, check_submit_response,
 };
+pub use menu::{MAX_MENU_GROUPS, MAX_MENU_NAMES};
 use panels::{PanelKind, check_page, check_panels};
 pub use summary::DEFAULT_GROUP_TOP;
 pub(crate) use tree::check_form_binding;

@@ -168,6 +168,8 @@
         "guard.removed",
         "automation.added",
         "region.replace",
+        "navigation.arrange",
+        "navigation.hide",
         "unclassified"
       ]
     },

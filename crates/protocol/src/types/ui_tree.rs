@@ -122,7 +122,8 @@ impl UiTree {
                 | UiNode::Link { .. }
                 | UiNode::Summary { .. }
                 | UiNode::Board { .. }
-                | UiNode::HostBlock { .. } => {}
+                | UiNode::HostBlock { .. }
+                | UiNode::Menu { .. } => {}
             }
         }
         let mut out = Vec::new();

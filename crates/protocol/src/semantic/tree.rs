@@ -463,5 +463,6 @@ pub(super) fn check_ui_tree(tree: &Value) -> Result<(), String> {
     };
     let root = tree.get("root").unwrap_or(&Value::Null);
     walk.visit(root, 1)?;
-    super::region::check_region_layout(root)
+    super::region::check_region_layout(root)?;
+    super::menu::check_menu_tree_shape(tree)
 }

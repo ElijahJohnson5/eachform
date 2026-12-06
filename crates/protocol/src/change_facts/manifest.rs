@@ -140,7 +140,12 @@ pub(super) fn facts(
     // A region's layout has its own fact (`regions.rs`), which explains requiring the region and
     // the blocks it places; a panel added to or removed from a slot is its own fact too, said
     // once with the slot it requires; any other requirement or slot tree change is unclassified.
-    let regions = super::regions::changed_regions(installed, candidate, context);
+    // A menu's profile (ADR-0041) has its own facts (`navigation.rs`), which explain requiring
+    // the menu slot, like a region's layout.
+    let mut regions = super::regions::changed_regions(installed, candidate, context);
+    regions.extend(super::navigation::changed_menus(
+        installed, candidate, context,
+    ));
     let blocks = super::regions::blocks_of(&regions, context);
     let panels = panels(&before.ui, &after.ui, &regions, out);
     for (kind, before_map, after_map, explained) in [

@@ -17,6 +17,7 @@
 
 mod boards;
 mod manifest;
+mod navigation;
 mod pages;
 mod regions;
 mod signature;
@@ -28,10 +29,12 @@ use std::fmt;
 
 use serde_json::Value;
 
+pub use navigation::slug_words;
 pub(crate) use types::check_change_facts;
 pub use types::{
     AddedChoices, AudienceChange, BlockLabel, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts,
-    FACT_KINDS, Fact, GuardChange, PresentationChange, RegionCell, RegionChange, RegionContent,
+    FACT_KINDS, Fact, GuardChange, MenuEntryLabel, MenuFactLink, MenuRename, MenuSketchItem,
+    NavigationArrange, NavigationHide, PresentationChange, RegionCell, RegionChange, RegionContent,
     RegionReplace, Reserved, RevisionRef, SchemaIssue,
 };
 
@@ -229,6 +232,7 @@ pub fn derive_change_facts(
         &mut facts,
     );
     regions::facts(before, &candidate, &context, &mut facts);
+    navigation::facts(before, &candidate, &context, &mut facts);
     facts.push(Fact::Limits {
         pages: count(candidate.pages.len()),
         collections: count(candidate.storage.collections.len()),
