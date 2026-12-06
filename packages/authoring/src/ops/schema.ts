@@ -60,6 +60,8 @@ const KIND_SCHEMAS: Readonly<Record<MemberKind, Json>> = {
   computation: ref('computation'),
   regionName: ref('common.primitiveName'),
   region: ref('region'),
+  menuName: ref('common.primitiveName'),
+  menuProfile: ref('common.menuProfile'),
 };
 
 function memberSchema(spec: MemberSpec): Json {

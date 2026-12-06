@@ -54,7 +54,9 @@ export type MemberKind =
   | 'condition'
   | 'computation'
   | 'regionName'
-  | 'region';
+  | 'region'
+  | 'menuName'
+  | 'menuProfile';
 
 export interface MemberSpec {
   readonly kind: MemberKind;
@@ -158,6 +160,7 @@ export const OP_MEMBERS: Readonly<Record<PlanOpKind, Readonly<Record<string, Mem
   },
   removeComputedField: { page, view, label: m('label') },
   replaceRegion: { region: m('regionName'), definition: m('region', NULLABLE) },
+  arrangeMenu: { menu: m('menuName'), profile: m('menuProfile', NULLABLE) },
   replacePlan: { plan: m('plan') },
 };
 
@@ -206,6 +209,8 @@ export const OP_SUMMARIES: Readonly<Record<PlanOpKind, string>> = {
   removeComputedField: 'Remove the computed value labelled `label` from a view.',
   replaceRegion:
     'Rearrange a replaceable region of an app screen (the catalog’s plannable slots): `definition` is its whole layout, { layout: [{ cells: [{ block } | { view }] }], views? }, rows in order, 1-3 cells side by side per row; a block no cell places is hidden. null gives the region its usual layout back.',
+  arrangeMenu:
+    'Arrange a menu of the app (the catalog’s slots with `menu`): `profile` is its whole arrangement, { items: [{ entry } | { page } (each with an optional new `label`) | { group, items: [links] }], hidden?: [{ entry } | { page }] }. List every link in the order wanted (links left out follow in their usual order); a group shows as a menu of its links; hidden links leave the menu but their pages still open for everyone the app allows. Reserved entries keep their place, name and visibility: never name them. null gives the menu its usual order back.',
   replacePlan: 'Replace the whole plan (fallback only).',
 };
 
@@ -372,6 +377,18 @@ function placed(kind: MemberKind, value: unknown): { doc: Doc; at: string } | un
       return {
         doc: planDoc({ regions: { 'wrapper.region': value } }),
         at: '/regions/wrapper.region',
+      };
+    case 'menuName':
+      return typeof value === 'string'
+        ? {
+            doc: planDoc({ navigation: { [value]: { items: [] } } }),
+            at: `/navigation/${escape(value)}`,
+          }
+        : undefined;
+    case 'menuProfile':
+      return {
+        doc: planDoc({ navigation: { 'wrapper.menu': value } }),
+        at: '/navigation/wrapper.menu',
       };
     case 'summaryTiles':
     case 'summaryGroups': {

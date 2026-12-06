@@ -246,6 +246,8 @@ function candidate(op: PlanOp, before: FeaturePlan, after: FeaturePlan): PlanOp[
       return [
         { op: 'replaceRegion', region: op.region, definition: before.regions?.[op.region] ?? null },
       ];
+    case 'arrangeMenu':
+      return [{ op: 'arrangeMenu', menu: op.menu, profile: before.navigation?.[op.menu] ?? null }];
     case 'replacePlan':
       return [{ op: 'replacePlan', plan: before }];
     default:

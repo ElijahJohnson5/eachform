@@ -18,6 +18,7 @@ import type {
   BoardMove,
   FeaturePlan,
   FieldSchema,
+  MenuProfile,
   NavigationEntry,
   PlanBinding,
   PlanCollection,
@@ -347,6 +348,17 @@ export interface ReplaceRegionOp {
   readonly definition: PlanRegion | null;
 }
 
+/**
+ * Menus (ADR-0041): the feature's whole profile of host menu `menu` (its links in order, named
+ * groups, new names and hidden links, as in the plan), or `null` to give the menu the app's
+ * usual order back.
+ */
+export interface ArrangeMenuOp {
+  readonly op: 'arrangeMenu';
+  readonly menu: string;
+  readonly profile: MenuProfile | null;
+}
+
 export interface ReplacePlanOp {
   readonly op: 'replacePlan';
   readonly plan: FeaturePlan;
@@ -382,6 +394,7 @@ export type PlanOp =
   | SetSummaryGroupsOp
   | SetBoardOp
   | ReplaceRegionOp
+  | ArrangeMenuOp
   | SetFieldConditionOp
   | AddComputedFieldOp
   | RemoveComputedFieldOp
@@ -420,6 +433,7 @@ export const PLAN_OP_KINDS: readonly PlanOpKind[] = [
   'setSummaryGroups',
   'setBoard',
   'replaceRegion',
+  'arrangeMenu',
   'setFieldCondition',
   'addComputedField',
   'removeComputedField',

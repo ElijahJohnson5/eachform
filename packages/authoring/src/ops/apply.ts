@@ -31,6 +31,7 @@ type Scope =
   | { readonly kind: 'feature' }
   | { readonly kind: 'permissions' }
   | { readonly kind: 'region'; readonly region: string }
+  | { readonly kind: 'menu'; readonly menu: string }
   | { readonly kind: 'page'; readonly page: string; readonly view?: string }
   | { readonly kind: 'collection'; readonly collection: string; readonly field?: string };
 
@@ -93,6 +94,8 @@ function scopesOf(op: PlanOp, before: FeaturePlan): Scope[] {
       return [pageScope(op.page, op.view)];
     case 'replaceRegion':
       return [{ kind: 'region', region: op.region }];
+    case 'arrangeMenu':
+      return [{ kind: 'menu', menu: op.menu }];
     case 'replacePlan':
       return [{ kind: 'all' }];
     default:
@@ -108,6 +111,7 @@ function scopeAt(plan: FeaturePlan, pointer: string): Scope | undefined {
   if (root === 'feature') return { kind: 'feature' };
   if (root === 'permissions') return { kind: 'permissions' };
   if (root === 'regions' && key !== undefined) return { kind: 'region', region: key };
+  if (root === 'navigation' && key !== undefined) return { kind: 'menu', menu: key };
   if (root === 'pages' && key !== undefined) {
     const page = pageOf(plan, key);
     if (page === undefined || member !== 'views' || index === undefined) return pageScope(key);
@@ -144,6 +148,8 @@ function covers(op: Scope, target: Scope): boolean {
       );
     case 'region':
       return op.kind === 'region' && op.region === target.region;
+    case 'menu':
+      return op.kind === 'menu' && op.menu === target.menu;
     case 'collection':
       return (
         op.kind === 'collection' &&

@@ -36,6 +36,7 @@
  *   version 1 unless given, in name order. The collection name and record field names are the
  *   stable identifiers: labels never change storage, data keys or form ids.
  * - Regions (ADR-0031): one UI tree per reshaped region under `ui` (`lower-regions.ts`).
+ * - Menus (ADR-0041): one `menu` tree per arranged menu under `ui` (`lower-navigation.ts`).
  * - Ranges are `^<catalog version>` of each capability used; permissions are the plan's.
  * - A page on a host slot is a panel there (`panels.ts`): its tree is `ui/<id>.json` under the
  *   manifest's `ui[<slot>]` with the slot in `requires.slots`, starts with its title as a strong
@@ -68,6 +69,7 @@ import { kindControlNode } from './kind-lower.ts';
 import { boardView } from './lower-board.ts';
 import { fieldsNode, inputExpression, linkNode, withLinks } from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
+import { navigationPath, navigationTree } from './lower-navigation.ts';
 import { placedRegionBlocks, regionPath, regionTree } from './lower-regions.ts';
 import { summaryView } from './lower-summary.ts';
 import { pageParents, parentLink } from './page-parents.ts';
@@ -86,7 +88,8 @@ export interface LoweredBundle {
   readonly manifest: FeatureManifest;
   /**
    * `manifest.json` first, then `pages/<id>.json` and `ui/<id>.json` (panels) in page-id order,
-   * `regions/<region>.json` in region order, then `storage.json`.
+   * `regions/<region>.json` in region order, `navigation/<menu>.json` in menu order, then
+   * `storage.json`.
    */
   readonly files: readonly LoweredFile[];
   /** Canonical digest of the manifest (what `eachform dev pin` records). */
@@ -471,6 +474,15 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
     files.push({ path, text: stableJson(tree) });
     ui[name] = { path, digest: digestJson(tree) };
   }
+  const menus = Object.entries(plan.navigation ?? {}).toSorted(([a], [b]) => (a < b ? -1 : 1));
+  for (const [name, profile] of menus) {
+    if (profile === undefined) continue;
+    slots[name] = range(`slot:${name}`);
+    const tree = navigationTree(profile);
+    const path = navigationPath(name);
+    files.push({ path, text: stableJson(tree) });
+    ui[name] = { path, digest: digestJson(tree) };
+  }
   const storage = lowerStorage(plan);
   if (storage) {
     validateValue('feature-storage', storage);
@@ -478,10 +490,12 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
   }
   const titles = Object.values(plan.pages).flatMap((page) => (page ? [page.title] : []));
   const regionLabels = regions.map(([name]) => catalog.capabilities[`slot:${name}`]?.label ?? name);
-  // Plans without regions keep their bytes: `Pages: <titles>.` as before.
+  const menuLabels = menus.map(([name]) => catalog.capabilities[`slot:${name}`]?.label ?? name);
+  const arranged = [...regionLabels, ...menuLabels];
+  // Plans without regions or menus keep their bytes: `Pages: <titles>.` as before.
   const described = [
-    ...(titles.length > 0 || regionLabels.length === 0 ? [`Pages: ${titles.join(', ')}.`] : []),
-    ...(regionLabels.length > 0 ? [`Rearranges: ${regionLabels.join(', ')}.`] : []),
+    ...(titles.length > 0 || arranged.length === 0 ? [`Pages: ${titles.join(', ')}.`] : []),
+    ...(arranged.length > 0 ? [`Rearranges: ${arranged.join(', ')}.`] : []),
   ];
   const manifest: FeatureManifest = {
     protocol: 1,
