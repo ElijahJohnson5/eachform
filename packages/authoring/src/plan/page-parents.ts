@@ -1,8 +1,8 @@
-// Which page a page belongs under. A page that is not in the navigation and is opened only
-// through links from one other page (a create form opened from a list, a record's edit page
-// opened from a board) has that page as its parent: its tree starts with a link back to it
-// ("Back to Equipment"), so people never need the browser's Back button. Deterministic and
-// derived from the plan alone; a plan without links lowers exactly as before.
+// Which page a page belongs under (ADR-0039). A page that is not in the navigation and is opened
+// only through links from one other page (a create form opened from a list, a record's edit page
+// opened from a board) has that page as its parent: the manifest says so, the host nests its URL
+// under the parent's and shows breadcrumbs back to it, and its forms return there after a save.
+// Deterministic and derived from the plan alone; a plan without links lowers exactly as before.
 
 import type { FeaturePlan } from '@eachform/protocol';
 
@@ -58,7 +58,7 @@ export function pageParents(plan: FeaturePlan): ReadonlyMap<string, string> {
   return parents;
 }
 
-/** The page context keys `page` reads (`{ context: 'jobId' }` bindings), sorted. */
+/** The page context keys `value` reads (`{ context: 'jobId' }` bindings). */
 function contextKeys(value: unknown, out: Set<string>): void {
   if (Array.isArray(value)) {
     for (const item of value) contextKeys(item, out);
@@ -74,25 +74,9 @@ function contextKeys(value: unknown, out: Set<string>): void {
   for (const [, child] of entries) contextKeys(child, out);
 }
 
-/**
- * The link back to `parent`, carrying the page context the parent reads that this page has too
- * (a value this page does not have is left out when the link renders).
- */
-export function parentLink(parent: PlanPage): {
-  type: 'link';
-  label: string;
-  page: string;
-  context?: Record<string, { bind: string }>;
-} {
+/** The route-context keys `page` reads, sorted. */
+export function pageContextKeys(page: PlanPage): string[] {
   const keys = new Set<string>();
-  contextKeys(parent.views ?? parent.view, keys);
-  const context = Object.fromEntries(
-    [...keys].toSorted().map((key) => [key, { bind: `slot.${key}` }]),
-  );
-  return {
-    type: 'link',
-    label: `Back to ${parent.navigation?.label ?? parent.title}`,
-    page: parent.slug,
-    ...(keys.size > 0 ? { context } : {}),
-  };
+  contextKeys(page.views ?? page.view, keys);
+  return [...keys].toSorted();
 }

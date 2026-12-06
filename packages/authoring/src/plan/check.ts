@@ -58,6 +58,8 @@
  *   bounds); a `set` on another view kind is `plan.view.members`
  * - `plan.link.unknown_page` (no such page in the plan), `plan.link.context` (not a route-context
  *   field of the target page's surface)
+ * - Return after save (ADR-0039), `check-after-save.ts`: `plan.after_save.page`,
+ *   `plan.after_save.no_parent`, `plan.after_save.message_field`
  * - Field kinds (ADR-0035), `check-kinds.ts`: `plan.field.kind_unsupported` (a kind outside the
  *   catalog's `storage.fieldTypes`), `plan.reference.unresolvable` (no resource lists the entity
  *   by name), `plan.reference.not_on_surface` (the page's surface reads none that does),

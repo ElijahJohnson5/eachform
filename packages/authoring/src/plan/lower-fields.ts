@@ -134,14 +134,23 @@ export function linkNode(
   };
 }
 
-/** `node` followed by its links (bindings in `scope`), or `node` alone without links. */
+/**
+ * `node` followed by its links (bindings in `scope`), or `node` alone without links. A link with
+ * a `shownWhen` test (writable anchors, ADR-0039) is shown only where it holds.
+ */
 export function withLinks(
   node: unknown,
   links: readonly PlanLink[] | undefined,
   scope: Scope,
   plan: FeaturePlan | undefined,
+  shownWhen?: (link: PlanLink) => unknown,
 ): unknown {
   if (links === undefined || links.length === 0) return node;
-  const linkNodes = links.map((link) => linkNode(link, scope, plan));
+  const linkNodes = links.map((link) => {
+    const shown = linkNode(link, scope, plan);
+    const test = shownWhen?.(link);
+    // oxlint-disable-next-line unicorn/no-thenable -- a UI tree `when` node
+    return test === undefined ? shown : { type: 'when', test, then: shown };
+  });
   return { type: 'stack', gap: 'sm', children: [node, ...linkNodes] };
 }

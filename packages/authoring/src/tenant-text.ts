@@ -147,6 +147,13 @@ const BY_PREFIX: readonly (readonly [string, Phrase])[] = [
   ['plan.query.', () => ({ text: 'A list can’t sort or filter that way.' })],
   ['plan.sort.', () => ({ text: 'A list can’t sort or filter that way.' })],
   ['plan.link.', () => ({ text: 'A link points to a page that isn’t there.' })],
+  [
+    'plan.after_save.',
+    () => ({
+      text: 'Studio couldn’t set up where the form goes after saving.',
+      next: 'Return to the page the form was opened from, or stay on the form.',
+    }),
+  ],
   ['ops.link.', () => ({ text: 'A link points to a page that isn’t there.' })],
   ['plan.page.slug_conflict', () => ({ text: 'Two pages would have the same address.' })],
   [
