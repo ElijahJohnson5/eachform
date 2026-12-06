@@ -65,7 +65,12 @@ async fn every_member_reads_the_policy_and_only_publishers_save_it(app: Applicat
         assert_eq!(refused.error().map(|error| error.status().as_u16()), Some(403));
     }
     let mut allowed = recommended.clone();
-    allowed["rules"][6]["when"]["action"] = json!(["jobs.addInternalNote"]);
+    // The rule for actions tenants may use without review, wherever the preset puts it.
+    let actions = allowed["rules"]
+        .as_array()
+        .and_then(|rules| rules.iter().position(|rule| rule["when"].get("action").is_some()))
+        .expect("Recommended has a rule for actions");
+    allowed["rules"][actions]["when"]["action"] = json!(["jobs.addInternalNote"]);
     let saved = put_policy(&app, &fx, &fx.publisher, &allowed).await;
     saved.assert_redirect_to(env_page(&fx, "/policy"));
     app.get(env_page(&fx, "/policy"))
@@ -80,7 +85,10 @@ async fn every_member_reads_the_policy_and_only_publishers_save_it(app: Applicat
         .equals("org.can.approve", true)
         .equals("page.current.revision", 1)
         .equals("page.current.policy.preset", "recommended")
-        .equals("page.current.policy.rules.6.when.action.0", "jobs.addInternalNote")
+        .equals(
+            format!("page.current.policy.rules.{actions}.when.action.0").as_str(),
+            "jobs.addInternalNote",
+        )
         .equals("page.readiness.permits", true)
         .has_count("page.revisions", 1)
         .equals("page.revisions.0.author", fx.publisher.name.as_str())
