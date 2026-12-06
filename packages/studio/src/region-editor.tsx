@@ -304,7 +304,9 @@ export function RegionEditor({ region, view, busy, onSave }: RegionEditorProps):
                       aria-pressed={selected === key}
                       onClick={() => setSelected(selected === key ? null : key)}
                     >
-                      <span className="ef-region__name">{label}</span>
+                      <span className="ef-region__name" title={label}>
+                        {label}
+                      </span>
                       {cell.kind === 'view' ? (
                         <span className="ef-region__kind">Your list</span>
                       ) : null}
