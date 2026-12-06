@@ -106,6 +106,8 @@ async fn a_tenant_turns_its_own_feature_off_and_on_again(app: Application) -> la
     assert_eq!(own["active"]["places"][0]["kind"], "pages");
     assert_eq!(own["switches"][0]["state"], "disabled");
     assert_eq!(own["switches"][0]["by"], "tenant");
+    // The request that published it is done, not left publishing: "Off" says what the team has.
+    assert_eq!(own["requests"][0]["state"], "active");
     // A draft refines what the team runs: it is turned on first.
     let refused = start(&app, &w, "tenant-a", json!({ "feature": feature })).await;
     refused.assert_status(409);
