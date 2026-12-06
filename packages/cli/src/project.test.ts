@@ -14,6 +14,7 @@ import { CliError } from './errors.ts';
 import type { CommandSpec } from './flags.ts';
 import { RESOLVE_USER_TODO } from './init-templates.ts';
 import {
+  PROJECT_KEYS,
   loadProject,
   parseProject,
   projectPaths,
@@ -129,6 +130,61 @@ describe('eachform.json', () => {
       server: 'src/x.ts',
       dev: { tenant: 'acme' },
     });
+  });
+});
+
+const withServer = (value: unknown): string => JSON.stringify({ server: value });
+
+describe('server as a command', () => {
+  it('parses the command form and keeps it when the file is rewritten', () => {
+    const command = {
+      command: ['cargo', 'run', '-q', '-p', 'management', '--bin', 'eachform-describe'],
+      cwd: '.',
+      env: { EACHFORM_CONSOLE_FEATURES: 'true' },
+      timeoutMs: 600_000,
+    };
+    const file = parseProject(withServer(command));
+    expect(file.server).toEqual(command);
+    expect(projectPaths({ root: '/app', path: '/app/eachform.json', file }).server).toBeUndefined();
+    writeFileSync(join(dir, 'eachform.json'), withServer(command));
+    updateProject(dir, { app: 'console' });
+    expect(JSON.parse(readFileSync(join(dir, 'eachform.json'), 'utf8')).server).toEqual(command);
+  });
+
+  it.each([
+    ['an empty command', { command: [] }],
+    ['a shell string', { command: 'cargo run --bin eachform-describe' }],
+    ['an empty program', { command: [''] }],
+    ['a non-string argument', { command: ['cargo', 1] }],
+    ['an unknown member', { command: ['x'], shell: true }],
+    ['a cwd outside the app', { command: ['x'], cwd: '../elsewhere' }],
+    ['a bad variable name', { command: ['x'], env: { 'NOT-A-NAME': '1' } }],
+    ['a non-string variable', { command: ['x'], env: { A: 1 } }],
+    ['too short a timeout', { command: ['x'], timeoutMs: 10 }],
+    ['too long a timeout', { command: ['x'], timeoutMs: 3_600_000 }],
+    ['neither path nor command', 7],
+  ])('refuses %s (EF0202)', (_, value) => {
+    expect(codeOf(() => parseProject(withServer(value)))).toBe('EF0202');
+  });
+
+  it('matches eachform.schema.json', () => {
+    const schema = JSON.parse(
+      readFileSync(new URL('../eachform.schema.json', import.meta.url), 'utf8'),
+    );
+    expect(Object.keys(schema.properties).toSorted()).toEqual([...PROJECT_KEYS.top].toSorted());
+    expect(Object.keys(schema.$defs.serverCommand.properties).toSorted()).toEqual(
+      [...PROJECT_KEYS.command].toSorted(),
+    );
+  });
+
+  it('makes init plan no TS server module, route or packages', async () => {
+    nextApp();
+    writeFileSync(join(dir, 'eachform.json'), withServer({ command: ['./describe'] }));
+    const result = await init([]);
+    expect(result.code).toBe(0);
+    expect(result.out).not.toContain('server.ts');
+    expect(result.out).not.toContain('route.ts');
+    expect(result.out).not.toContain('pnpm add');
   });
 });
 
