@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 
 import { digestJson, validateValue } from '@eachform/protocol';
-import type { CapabilityCatalog, FeaturePlan } from '@eachform/protocol';
+import type { CapabilityCatalog, FeaturePlan, PlanRegion } from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { checkPlan } from './check.ts';
@@ -32,6 +32,11 @@ function plan(name: string): FeaturePlan {
   return value;
 }
 
+/** Photos first, then the checklist; the summary hidden. */
+const PHOTOS_FIRST: PlanRegion = {
+  layout: [{ cells: [{ block: 'jobPhotos' }] }, { cells: [{ block: 'jobChecklist' }] }],
+};
+
 /** The plan-built completion guard with the job page rearranged: photos first, no summary. */
 function guardedLayout(): FeaturePlan {
   const guards = plan('plans/guards/installation-compliance.plan.json');
@@ -40,11 +45,7 @@ function guardedLayout(): FeaturePlan {
     feature: { id: 'guarded-layout', version: '1.0.0' },
     pins: { catalog: digestJson(catalog), contract: digestJson(contract) },
     permissions: ['jobs.read'],
-    regions: {
-      [REGION]: {
-        layout: [{ cells: [{ block: 'jobPhotos' }] }, { cells: [{ block: 'jobChecklist' }] }],
-      },
-    },
+    regions: { [REGION]: PHOTOS_FIRST },
   };
 }
 
@@ -111,7 +112,7 @@ describe('plans with a layout and guards', () => {
     const mixed = plan('plans/compliance/installation-compliance.plan.json');
     const value: FeaturePlan = {
       ...mixed,
-      regions: guardedLayout().regions,
+      regions: { [REGION]: PHOTOS_FIRST },
     };
     expect(checkPlan({ plan: value, catalog, contract }).ok).toBe(true);
     const lowered = lowerGuards(value, catalog);
