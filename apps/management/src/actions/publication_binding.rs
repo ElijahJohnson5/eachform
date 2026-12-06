@@ -14,7 +14,7 @@
 use serde_json::{Value, json};
 
 use crate::actions::revision_contents::{self, RevisionContents};
-use crate::actions::{contracts, installation_history, installation_rules, studio_base};
+use crate::actions::{contracts, installation_history, installation_rules, region_occupancy, studio_base};
 use crate::models::{
     Artifact, BuildRun, DesiredState, Environment, ExternalTenant, Feature, Installation, InstallationRevision,
     StudioCandidate, StudioConversation, StudioConversationDraft, StudioOffer,
@@ -135,6 +135,16 @@ pub async fn derive(subject: &Subject) -> laravel::Result<(Value, String)> {
         ));
     }
     installation_rules::require_compatible(&subject.environment, &subject.artifact).await?;
+    if let Some(message) = region_occupancy::conflict(
+        &subject.environment,
+        subject.tenant.id,
+        subject.feature.id,
+        &subject.artifact,
+    )
+    .await?
+    {
+        return Err(Refusal::plain("region_occupied", message));
+    }
     let issues = installation_history::storage_issues(&subject.artifact, &subject.history).await?;
     if !issues.is_empty() {
         return Err(Refusal::with(

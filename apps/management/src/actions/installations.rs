@@ -11,12 +11,12 @@ use serde_json::{Value, json};
 use crate::actions::access::{Actor, Member, Trace};
 pub use crate::actions::installation_rules::require_compatible;
 use crate::actions::installation_rules::{names, operations, optional_reason, require_reason, require_unmoved};
-use crate::actions::{audit, contracts, drafts, installation_history, snapshots};
+use crate::actions::{audit, contracts, drafts, installation_history, region_occupancy, snapshots};
 use crate::models::{
     Ability, Artifact, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
 };
 use crate::support::digest;
-use crate::support::errors::{OrNotFound, RegistryError};
+use crate::support::errors::{OrNotFound, Refusal, RegistryError};
 use crate::support::names::Names;
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -158,6 +158,7 @@ async fn apply(
     db::transaction(async |_| {
         let environment = contracts::lock_environment(&target.environment).await?;
         require_compatible(&environment, &artifact).await?;
+        require_region_free(&environment, &target, &artifact).await?;
         let existing = find(&target).await?;
         let collection_operations = requested_operations.clone().unwrap_or_else(|| {
             existing
@@ -303,6 +304,7 @@ pub async fn rollback(
             return Err(RegistryError::conflict("The previous artifact is not approved."));
         }
         require_compatible(&environment, &previous).await?;
+        require_region_free(&environment, &target, &previous).await?;
         let collections = Names::new(
             installation
                 .collections
@@ -464,4 +466,12 @@ pub async fn for_environment(environment: &Environment) -> laravel::Result<Vec<I
         .filter(Installation::environment_id.eq(environment.id))
         .get()
         .await
+}
+
+/// Refuses an artifact that would give the tenant a second layout of a region (ADR-0031).
+async fn require_region_free(environment: &Environment, target: &Target, artifact: &Artifact) -> laravel::Result<()> {
+    match region_occupancy::conflict(environment, target.tenant.id, target.feature.id, artifact).await? {
+        Some(message) => Err(Refusal::plain("region_occupied", message)),
+        None => Ok(()),
+    }
 }

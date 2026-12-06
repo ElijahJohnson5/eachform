@@ -42,6 +42,7 @@ pub mod publication_binding;
 pub mod publication_requests;
 pub mod publication_status;
 pub mod publish_policies;
+pub mod region_occupancy;
 pub mod releases;
 pub mod revision_contents;
 pub mod runtime_sync;
