@@ -5,7 +5,8 @@
  *
  * A step applies when every phrase of `when.includes` occurs in the administrator's latest message
  * (case-insensitive) and `when.attempt` (default 0: the first attempt of a turn; 1, 2: repairs)
- * matches. The first applicable step answers. A reply is an envelope (`result.ts`) where a `plan`
+ * matches, and, with `when.place`, the tool brief's place is that slot (Studio "Add something
+ * here"; a step without it applies anywhere). The first applicable step answers. A reply is an envelope (`result.ts`) where a `plan`
  * reply gives `patch` (RFC 6902 `add`/`replace`/`remove` operations) instead of `planJson`: the
  * patch is applied to the brief's base plan, and the result is serialized. `raw` replies are
  * returned verbatim (for invalid-output tests). Without an applicable step the adapter answers
@@ -60,15 +61,16 @@ export interface ScriptCall {
  * played as `plan_read`, then `plan_apply` of the patched plan as one `replacePlan`, then `finish`
  * (or as `ask` / `unsupported`; a `raw` reply is a step without calls).
  */
+interface ScriptWhen {
+  readonly includes: readonly string[];
+  readonly attempt?: number;
+  /** The slot the tool brief's `place` names. */
+  readonly place?: string;
+}
+
 export type ScriptStep =
-  | {
-      readonly when: { readonly includes: readonly string[]; readonly attempt?: number };
-      readonly reply: ScriptReply;
-    }
-  | {
-      readonly when: { readonly includes: readonly string[]; readonly attempt?: number };
-      readonly tools: readonly (ScriptCall | readonly ScriptCall[])[];
-    };
+  | { readonly when: ScriptWhen; readonly reply: ScriptReply }
+  | { readonly when: ScriptWhen; readonly tools: readonly (ScriptCall | readonly ScriptCall[])[] };
 
 export interface AuthoringScript {
   readonly script: 1;
@@ -178,6 +180,7 @@ export function parseScript(value: unknown): AuthoringScript {
       !Array.isArray(when['includes']) ||
       !when['includes'].every((phrase) => typeof phrase === 'string') ||
       (when['attempt'] !== undefined && typeof when['attempt'] !== 'number') ||
+      (when['place'] !== undefined && typeof when['place'] !== 'string') ||
       !(isRecord(step['reply']) || Array.isArray(step['tools']))
     ) {
       throw new TypeError(
@@ -189,14 +192,23 @@ export function parseScript(value: unknown): AuthoringScript {
   return value as unknown as AuthoringScript;
 }
 
-/** The first step for `message` at `attempt`. */
-function matching(script: AuthoringScript, message: string, attempt: number) {
+/** The first step for `message` at `attempt`, in `place` (the tool brief's slot, if any). */
+function matching(script: AuthoringScript, message: string, attempt: number, place?: string) {
   const lower = message.toLowerCase();
   return script.steps.find(
     ({ when }) =>
       (when.attempt ?? 0) === attempt &&
+      (when.place === undefined || when.place === place) &&
       when.includes.every((phrase) => lower.includes(phrase.toLowerCase())),
   );
+}
+
+/** The slot a tool brief's `place` names, if it has one. */
+function briefPlace(request: ToolTurnRequest): string | undefined {
+  const place: unknown = Reflect.get(request.brief.document, 'place');
+  const slot: unknown =
+    typeof place === 'object' && place !== null ? Reflect.get(place, 'slot') : undefined;
+  return typeof slot === 'string' ? slot : undefined;
 }
 
 /** A deterministic adapter answering from `script`. */
@@ -326,7 +338,7 @@ function replyStep(reply: ScriptReply, request: ToolTurnRequest, step: number): 
 /** The next step of a scripted tool turn. */
 function scriptedStep(script: AuthoringScript, request: ToolTurnRequest): ToolStep {
   const step = request.exchanges.length;
-  const found = matching(script, request.message, refusedBatches(request));
+  const found = matching(script, request.message, refusedBatches(request), briefPlace(request));
   if (!found) {
     return {
       text: '',

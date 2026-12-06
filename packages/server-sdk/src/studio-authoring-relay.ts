@@ -197,6 +197,11 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       return built instanceof Response ? built : respond(status, engine.view(built));
     }
     if (!body || !('message' in body)) return respond(400, { code: 'bad_request' });
+    // A place is only ever one the engine offers (the host's authorable slots).
+    if (body.place !== undefined && !(engine.places ?? []).includes(body.place)) {
+      return respond(400, { code: 'bad_request' });
+    }
+    const place = body.place === undefined ? {} : { place: body.place };
 
     if (body.turnId !== undefined) {
       return await modelTurn(relay, streams, respond, {
@@ -204,6 +209,7 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
         message: body.message,
         expectedVersion: body.expectedVersion,
         turnId: body.turnId,
+        ...place,
         streamed: wantsEvents(request),
         after: lastEventId(request),
       });
@@ -216,6 +222,7 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       conversation: loaded,
       message: body.message,
       expectedVersion: body.expectedVersion,
+      ...place,
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]),
     });
     if (answer.kind === 'refuse') return respond(409, answer.refusal);

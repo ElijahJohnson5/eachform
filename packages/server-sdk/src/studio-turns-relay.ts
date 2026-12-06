@@ -39,6 +39,8 @@ export interface ModelTurn {
   readonly message: string;
   readonly expectedVersion: number;
   readonly turnId: string;
+  /** The host slot the admin is adding to ("Add something here"), one of the engine's places. */
+  readonly place?: string;
   /** Whether the browser asked for the events (`Accept: text/event-stream`). */
   readonly streamed: boolean;
   /** The last event the browser has (`Last-Event-ID`), when it re-sends the same turn. */
@@ -122,6 +124,7 @@ async function run(relay: TurnRelay, turn: ModelTurn, stream: TurnStream): Promi
       conversation,
       message: turn.message,
       expectedVersion: turn.expectedVersion,
+      ...(turn.place === undefined ? {} : { place: turn.place }),
       signal,
       onEvent,
     });

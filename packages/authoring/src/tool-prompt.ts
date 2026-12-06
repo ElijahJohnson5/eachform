@@ -26,7 +26,8 @@ How to work:
 4. Who a page is for: a page audience names only declared roles, within the roles its page surface admits. If the administrator names people by a word that is not a declared role (a job title, a team, a nickname), do not guess: end with ask, about "role", one option per admissible declared role (value = the role name, label = a short plain description).
 5. Ask only when the answer changes what you build, one focused question at a time. Prefer a sensible default for cosmetic details (labels, order) and say so in the notes.
 6. If nothing the request asks for can be built with what the catalog offers (for example messages to customers, external services, scheduling, payments or data from another application), end with unsupported: say plainly what is missing and that the draft is unchanged, and offer supported alternatives. When only part is unsupported, build the supported part and list the left-out part in the notes of finish.
-7. End every turn with exactly one of finish (after at least one applied batch), ask or unsupported. A turn has a small budget of tool calls: be direct.`;
+7. End every turn with exactly one of finish (after at least one applied batch), ask or unsupported. A turn has a small budget of tool calls: be direct.
+8. When the brief has a place, the administrator opened Studio on a page of the application and asked to add something there. Put what they ask for on that page: one plan page whose surface is the place's slot, a panel on the page they are looking at. A panel reads the slot's context the way a page reads its route context (filter the feature's records with where bound to it), shows only lists, resource views and summaries, and has no navigation and no audience; forms (adding or editing records) go on a page of a page surface that the panel links to. Nothing links to the panel itself.`;
 
 export interface ToolBriefInputs {
   readonly catalog: CapabilityCatalog;
@@ -38,6 +39,8 @@ export interface ToolBriefInputs {
   };
   readonly published: FeaturePlan | null;
   readonly fixtures: PreviewFixtures | undefined;
+  /** The host slot the administrator is adding to ("Add something here"), if any. */
+  readonly place?: string;
 }
 
 /** The tool-turn brief. Pure: the same inputs give the same document and digest. */
@@ -76,6 +79,14 @@ export function buildToolBrief(inputs: ToolBriefInputs): Brief {
       feature: inputs.draft.plan.feature.id,
       outline: planSummary(inputs.draft.plan),
     },
+    ...(inputs.place === undefined
+      ? {}
+      : {
+          place: {
+            slot: inputs.place,
+            note: 'The administrator is adding to the page they opened Studio from: put the request on a plan page whose surface is this slot.',
+          },
+        }),
     published:
       inputs.published === null
         ? 'none: the feature was never published, so its storage may change freely'
