@@ -3,7 +3,7 @@
  * review facts of src/actions/studio_review.rs and the status of publication_status.rs).
  * tests/ui_reviews.rs asserts the wire shape these rely on.
  */
-import type { ReviewRow, StudioState, Vocabulary } from '@/types/index.ts';
+import type { ReviewRow, StudioState, UnreachableUi, Vocabulary } from '@/types/index.ts';
 import type { PolicyReading } from '@/types/policy.ts';
 
 export interface ReviewFacts {
@@ -30,6 +30,8 @@ export interface ReviewFacts {
   resources: string[];
   actions: string[];
   hostDecides: boolean;
+  /** UI the runtime would always withhold once published (absent from older control planes). */
+  unreachable?: UnreachableUi[];
 }
 
 export interface EvidenceRow {

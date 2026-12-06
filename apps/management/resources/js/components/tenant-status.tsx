@@ -1,10 +1,12 @@
 import { Link } from '@inertiajs/react';
+import { EyeOffIcon } from 'lucide-react';
+import { Fragment } from 'react';
 
 import { Digest, EmptyState, RelativeTime } from '@/components/common.tsx';
 import { InstallStatePill, TechnicalDetails } from '@/components/status.tsx';
 import { routes } from '@/lib/routes.ts';
 import { tenantName } from '@/lib/vocabulary.ts';
-import type { InstallState, TenantRef } from '@/types/index.ts';
+import type { InstallState, TenantRef, UnreachableUi } from '@/types/index.ts';
 
 /** One tenant's state of a feature in one environment (src/actions/feature_status.rs). */
 export interface TenantStatus {
@@ -28,7 +30,25 @@ export interface TenantStatus {
     request: string | null;
     at: string;
   }[];
+  /** UI of the installed revision that never shows, for want of a permission. */
+  unreachable: UnreachableUi[];
 }
+
+/** One plain line: what never shows, then what to do about it. */
+function unreachableText(finding: UnreachableUi): string {
+  const what = {
+    slot: `Its panel in “${finding.label}” never shows`,
+    region: `Its layout of “${finding.label}” never shows`,
+    menu: `Its arrangement of “${finding.label}” never applies`,
+    page: `Its page “${finding.label}” never opens${finding.navigation ? ', nor its menu link' : ''}`,
+  }[finding.kind];
+  return `${what}: ${finding.remedy.charAt(0).toLowerCase()}${finding.remedy.slice(1)}`;
+}
+
+const CAUSE_WORDS = {
+  not_requested: 'not requested by the feature',
+  not_granted: 'not granted',
+} as const;
 
 const CAUSES: Record<string, string> = {
   'installation.created': 'Installed by your team',
@@ -129,6 +149,15 @@ export function TenantStatusList({
                 )}
               </p>
             )}
+            {status.unreachable.map((finding) => (
+              <p
+                key={`${finding.kind}:${finding.id}`}
+                className="flex items-start gap-1.5 text-sm text-pretty text-drift"
+              >
+                <EyeOffIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                {unreachableText(finding)}
+              </p>
+            ))}
             {status.history.length > 0 && (
               <TechnicalDetails label="History and details" className="text-xs">
                 <ol
@@ -176,6 +205,21 @@ export function TenantStatusList({
                   <dd className="font-mono">{status.carriedBy ?? '—'}</dd>
                   <dt className="text-graphite">Acknowledged generation</dt>
                   <dd className="font-mono">{status.observedGeneration ?? '—'}</dd>
+                  {status.unreachable.map((finding) => (
+                    <Fragment key={`${finding.kind}:${finding.id}`}>
+                      <dt className="text-graphite">Withheld {finding.kind}</dt>
+                      <dd>
+                        <span className="font-mono">{finding.id}</span> needs{' '}
+                        {finding.missing.map((missing, index) => (
+                          <span key={missing.permission}>
+                            {index > 0 && ', '}
+                            <span className="font-mono">{missing.permission}</span> (
+                            {CAUSE_WORDS[missing.cause]})
+                          </span>
+                        ))}
+                      </dd>
+                    </Fragment>
+                  ))}
                 </dl>
               </TechnicalDetails>
             )}
