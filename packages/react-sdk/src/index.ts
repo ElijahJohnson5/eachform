@@ -130,10 +130,13 @@ export type {
 export {
   draftOverride,
   useDraftOverride,
+  useDraftMenu,
   useDraftRegion,
   useDraftShown,
 } from './draft-override.ts';
-export type { DraftOverride, RegionDraft } from './draft-override.ts';
+export type { DraftOverride, MenuDraft, RegionDraft } from './draft-override.ts';
+export { useNavigationMenu } from './navigation-menu.ts';
+export type { NavigationMenuView, ResolvedNavigationMenu } from './navigation-menu.ts';
 export { EachformRegion } from './eachform-region.tsx';
 export type { EachformRegionProps } from './eachform-region.tsx';
 export {

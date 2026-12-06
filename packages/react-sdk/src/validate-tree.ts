@@ -55,6 +55,7 @@ import {
 } from './validate-expressions.ts';
 import type { NodeContext, TreeScope } from './validate-expressions.ts';
 import { kindNode, queryOrder, valueFormat } from './validate-kinds.ts';
+import { menuNode } from './validate-menu.ts';
 import {
   Invalid,
   bounded,
@@ -493,6 +494,14 @@ export function tree(value: unknown, path: string): UiTree {
     throw new Invalid('too_large', path, `trees are at most ${LIMITS.maxTreeBytes} bytes`);
   }
   const data = dataSources(raw['data'], `${path}/data`);
+  // A menu profile (ADR-0041): a `menu` root, nothing else, no data.
+  const rootValue = raw['root'];
+  if (isPlainObject(rootValue) && rootValue['type'] === 'menu') {
+    if (Object.keys(data).length > 0) {
+      throw new Invalid('bad_scope', `${path}/data`, 'a menu tree reads no data');
+    }
+    return { protocol: UI_PROTOCOL_VERSION, data, root: menuNode(rootValue, `${path}/root`) };
+  }
   const records = new Set<string>();
   const recordKeys = new Set<string>();
   const aggregates = new Map<string, Aggregate>();
