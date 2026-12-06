@@ -89,3 +89,35 @@ async fn an_installation_that_never_shows_its_panel_is_installed_and_listed(app:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_consoles_feature_page_says_which_tenant_never_sees_the_panel(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let fx = fixture().await;
+    let (_, _, artifact) = approved_artifact(&app, &fx, "1.1.0").await;
+    install_with(&app, &fx, &artifact, &["inspections.write"]).await;
+    let page = format!(
+        "/orgs/{}/apps/{}/features/{FEATURE}",
+        fx.organization.slug, fx.application.slug
+    );
+
+    app.get(&page)
+        .acting_as(&fx.viewer)
+        .await
+        .assert_inertia()
+        .component("features/Show")
+        .equals("tenants.0.tenant.externalId", "tenant-a")
+        .equals("tenants.0.unreachable.0.kind", "slot")
+        .equals("tenants.0.unreachable.0.id", "job.details.sidebar")
+        .equals("tenants.0.unreachable.0.missing.0.cause", "not_granted")
+        .equals("tenants.0.unreachable.0.remedy", "Grant jobs.read.");
+
+    install_with(&app, &fx, &artifact, &["jobs.read"]).await;
+    app.get(&page)
+        .acting_as(&fx.viewer)
+        .await
+        .assert_inertia()
+        .equals("tenants.0.unreachable", json!([]));
+
+    Ok(())
+}
