@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use eachform_runtime::installations::Installations;
 use eachform_runtime::sandbox::SandboxEngine;
 use serde_json::{Value, json};
-use support::{APP_ID, BUNDLE, Fixture, Server, TRACE_ID};
+use support::{APP_ID, BUNDLE, Fixture, Server, TRACE_ID, denied_input, envelope};
 
 fn engine() -> &'static SandboxEngine {
     static ENGINE: OnceLock<SandboxEngine> = OnceLock::new();
@@ -164,6 +164,41 @@ async fn a_region_layout_loads_and_resolves_with_its_query() {
         .post_ok("/v1/resolve-slot", &region_request("tenant-c"))
         .await;
     assert_eq!(body["panels"], json!([]));
+    server.stop().await;
+}
+
+/// One feature lays out the region and guards completion (a plan with a layout and guards builds
+/// into such a bundle): both take effect for the tenant, and a tenant without the feature gets
+/// neither.
+#[tokio::test]
+async fn a_guarded_feature_lays_out_the_region_and_its_guard_runs() {
+    let fixture = region_fixture();
+    let manifest = fixture.json(MANIFEST);
+    assert!(
+        manifest["logic"]["job.beforeComplete"].is_object(),
+        "{manifest}"
+    );
+    let server = Server::start(fixture).await;
+    let layout = server
+        .post_ok("/v1/resolve-slot", &region_request("tenant-a"))
+        .await;
+    assert_eq!(
+        layout["panels"][0]["tree"]["root"]["children"][0]["type"], "columns",
+        "{layout}"
+    );
+    let outcome = server
+        .post_ok("/v1/evaluate-guard", &envelope("tenant-a", &denied_input()))
+        .await;
+    assert_eq!(outcome["outcome"], "denied", "{outcome}");
+
+    let layout = server
+        .post_ok("/v1/resolve-slot", &region_request("tenant-b"))
+        .await;
+    assert_eq!(layout["panels"], json!([]));
+    let outcome = server
+        .post_ok("/v1/evaluate-guard", &envelope("tenant-b", &denied_input()))
+        .await;
+    assert_eq!(outcome["outcome"], "allowed", "{outcome}");
     server.stop().await;
 }
 
