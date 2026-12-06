@@ -57,6 +57,8 @@ export type {
   OutlineField,
   OutlineFieldRules,
   OutlinePage,
+  OutlineRegion,
+  OutlineRegionPanel,
   OutlineRule,
   OutlineView,
 } from './outline.ts';

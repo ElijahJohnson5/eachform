@@ -34,6 +34,8 @@ import { boardOutline } from './outline-board.ts';
 import type { OutlineBoard } from './outline-board.ts';
 import { conditionFields, entryRules } from './outline-expressions.ts';
 import type { ConditionField, OutlineFieldRules } from './outline-expressions.ts';
+import { regionsOutline } from './outline-regions.ts';
+import type { OutlineRegion } from './outline-regions.ts';
 
 export type {
   Comparator,
@@ -42,6 +44,7 @@ export type {
   OutlineFieldRules,
   OutlineRule,
 } from './outline-expressions.ts';
+export type { OutlineRegion, OutlineRegionPanel } from './outline-regions.ts';
 
 export interface OutlineField extends OutlineFieldRules {
   /** Stable within its view (`field:serial`, `input:note`, `computed:Total`). */
@@ -133,6 +136,8 @@ export interface DraftOutline {
   readonly references: readonly { readonly entity: string; readonly label: string }[];
   /** What the host evaluates in pages (its catalog's `storage.expressions`, ADR-0037). */
   readonly expressions: readonly ('conditions' | 'computed')[];
+  /** The regions the draft may rearrange (ADR-0031, `outline-regions.ts`). */
+  readonly regions: readonly OutlineRegion[];
 }
 
 const FIELD_VIEW_KINDS: ReadonlySet<string> = new Set([
@@ -349,5 +354,6 @@ export function outlineOf(
       entity,
       label: entityLabel(entity),
     })),
+    regions: regionsOutline(plan, catalog),
   };
 }
