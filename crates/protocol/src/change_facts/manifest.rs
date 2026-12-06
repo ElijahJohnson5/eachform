@@ -137,6 +137,7 @@ pub(super) fn facts(
     }
 
     surfaces(installed, candidate, out);
+    let panels = panels(&before.ui, &after.ui, out);
     for (kind, before_map, after_map) in [
         ("slot", &before.requires.slots, &after.requires.slots),
         (
@@ -146,16 +147,24 @@ pub(super) fn facts(
         ),
     ] {
         let (added, removed, ranged) = diff(before_map, after_map);
-        for name in added.iter().chain(&removed).chain(&ranged) {
+        for name in added.iter().chain(&removed) {
+            // A slot required (or let go) with its panel is the panel's fact, said once.
+            if kind == "slot" && panels.contains(name) {
+                continue;
+            }
             out.push(unclassified(
                 "manifest.requires",
                 format!("{kind}:{name}"),
                 None,
             ));
         }
-    }
-    for slot in changed_files(&before.ui, &after.ui) {
-        out.push(unclassified("manifest.ui", slot, None));
+        for name in &ranged {
+            out.push(unclassified(
+                "manifest.requires",
+                format!("{kind}:{name}"),
+                None,
+            ));
+        }
     }
     let guards = guards(installed, candidate, out);
     if before.tests != after.tests && !guards {
@@ -218,6 +227,28 @@ fn surfaces(installed: &Side, candidate: &Side, out: &mut Vec<Fact>) {
             None,
         ));
     }
+}
+
+/// Slot UI facts: a panel added to a slot (`panel.added`), taken out of one (`panel.removed`), or
+/// changed (`manifest.ui`). Returns the slots that gained or lost their panel.
+fn panels(
+    before: &BTreeMap<String, FileRef>,
+    after: &BTreeMap<String, FileRef>,
+    out: &mut Vec<Fact>,
+) -> BTreeSet<String> {
+    let mut moved = BTreeSet::new();
+    for slot in changed_files(before, after) {
+        let reason = match (before.contains_key(&slot), after.contains_key(&slot)) {
+            (false, _) => "panel.added",
+            (_, false) => "panel.removed",
+            _ => "manifest.ui",
+        };
+        if reason != "manifest.ui" {
+            moved.insert(slot.clone());
+        }
+        out.push(unclassified(reason, slot, None));
+    }
+    moved
 }
 
 /// Keys whose file is added, removed or has another digest.

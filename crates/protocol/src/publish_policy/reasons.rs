@@ -41,7 +41,11 @@ fn capability_words(capability: &CapabilityUse) -> String {
 
 /// What the fact changes, for a tenant admin: like [`describe`], with page titles and what an
 /// action or read does instead of its id.
-pub(super) fn tenant_clause(fact: &Fact, titles: &BTreeMap<String, String>) -> String {
+pub(super) fn tenant_clause(
+    fact: &Fact,
+    titles: &BTreeMap<String, String>,
+    slots: &BTreeMap<String, String>,
+) -> String {
     match fact {
         Fact::AudienceInitial { page, roles, .. } => match roles {
             Some(roles) => format!(
@@ -75,7 +79,32 @@ pub(super) fn tenant_clause(fact: &Fact, titles: &BTreeMap<String, String>) -> S
         Fact::ActionUse(capability) => {
             format!("uses the action {}", capability_words(capability))
         }
-        _ => describe(fact),
+        _ => describe_in(fact, slots),
+    }
+}
+
+/// Whether the fact is about a panel the feature shows in a slot on a page of the app.
+pub(super) fn is_panel(fact: &Fact) -> bool {
+    matches!(fact, Fact::Unclassified { reason, .. }
+        if matches!(reason.as_str(), "panel.added" | "panel.removed" | "manifest.ui"))
+}
+
+/// A host slot as people know it, from the first sentence of its contract description ("the
+/// sidebar of the job details page"); its name when the contract says nothing.
+fn slot_name(slot: &str, slots: &BTreeMap<String, String>) -> String {
+    let words = slots.get(slot).map(|description| sentence(description));
+    let Some(words) = words.filter(|words| !words.trim().is_empty()) else {
+        return slot.to_owned();
+    };
+    let mut chars = words.chars();
+    let lowered: String = chars
+        .next()
+        .map(|first| first.to_lowercase().chain(chars).collect())
+        .unwrap_or_default();
+    if lowered.starts_with("the ") || lowered.starts_with("a ") {
+        lowered
+    } else {
+        format!("the {lowered}")
     }
 }
 
@@ -107,7 +136,7 @@ pub(super) fn totals(pages: u32, collections: u32) -> String {
 
 /// What an unclassified change does, by the deriver's reason; the reason code itself is never
 /// shown. Unknown reasons fall back to naming the subject.
-fn unclassified(reason: &str, subject: &str) -> String {
+fn unclassified(reason: &str, subject: &str, slots: &BTreeMap<String, String>) -> String {
     match reason {
         "action.removed" => format!("stops using the action {subject}"),
         "resource.removed" => format!("stops reading {subject}"),
@@ -117,10 +146,12 @@ fn unclassified(reason: &str, subject: &str) -> String {
             format!("lets people move {subject} records on a board in a way they could not before")
         }
         // A panel on a page of the app (Studio "Add something here", ADR-0040), or a handwritten one.
-        "manifest.ui" => format!("changes what the feature shows in {subject}"),
+        "panel.added" => format!("adds a panel to {}", slot_name(subject, slots)),
+        "panel.removed" => format!("removes its panel from {}", slot_name(subject, slots)),
+        "manifest.ui" => format!("changes its panel in {}", slot_name(subject, slots)),
         "manifest.requires" if subject.starts_with("slot:") => format!(
-            "shows something in {} on a page of the app",
-            subject.trim_start_matches("slot:")
+            "changes what it needs from {}",
+            slot_name(subject.trim_start_matches("slot:"), slots)
         ),
         "manifest.tests" => "changes the feature's tests".to_owned(),
         "manifest.protocol" => format!("moves the feature to protocol version {subject}"),
@@ -129,7 +160,13 @@ fn unclassified(reason: &str, subject: &str) -> String {
 }
 
 /// What the fact changes, as a short clause ("uses the action jobs.recordInspection").
+#[cfg(test)]
 pub(super) fn describe(fact: &Fact) -> String {
+    describe_in(fact, &BTreeMap::new())
+}
+
+/// [`describe`], naming slots as `slots` (their contract descriptions) says.
+pub(super) fn describe_in(fact: &Fact, slots: &BTreeMap<String, String>) -> String {
     match fact {
         // The feature is named by the surrounding screen (a tenant's own feature has a generated id
         // and a display name only the control plane knows), so the clause doesn't repeat its id.
@@ -213,7 +250,7 @@ pub(super) fn describe(fact: &Fact) -> String {
         }
         Fact::Unclassified {
             reason, subject, ..
-        } => unclassified(reason, subject),
+        } => unclassified(reason, subject, slots),
         Fact::Limits { pages, collections } => format!("has {}", totals(*pages, *collections)),
     }
 }
@@ -342,16 +379,30 @@ mod tests {
             describe(&unclassified_fact("page.transition", "issues")),
             "lets people move issues records on a board in a way they could not before"
         );
+        // A panel names its slot as the contract describes it, else by name.
+        let slots = BTreeMap::from([(
+            "job.details.sidebar".to_owned(),
+            "Sidebar of the job details page. The context is a hint.".to_owned(),
+        )]);
+        let panel = unclassified_fact("panel.added", "job.details.sidebar");
         assert_eq!(
-            describe(&unclassified_fact(
-                "manifest.requires",
-                "slot:job.details.sidebar"
-            )),
-            "shows something in job.details.sidebar on a page of the app"
+            describe_in(&panel, &slots),
+            "adds a panel to the sidebar of the job details page"
+        );
+        assert_eq!(describe(&panel), "adds a panel to job.details.sidebar");
+        assert_eq!(
+            describe_in(
+                &unclassified_fact("manifest.ui", "job.details.sidebar"),
+                &slots
+            ),
+            "changes its panel in the sidebar of the job details page"
         );
         assert_eq!(
-            describe(&unclassified_fact("manifest.ui", "job.details.sidebar")),
-            "changes what the feature shows in job.details.sidebar"
+            describe_in(
+                &unclassified_fact("panel.removed", "job.details.sidebar"),
+                &slots
+            ),
+            "removes its panel from the sidebar of the job details page"
         );
         assert_eq!(
             describe(&unclassified_fact("something.new", "x")),
@@ -427,7 +478,7 @@ mod tests {
         };
         let titles = page_titles(&[added, audience.clone()]);
         assert_eq!(
-            tenant_clause(&audience, &titles),
+            tenant_clause(&audience, &titles, &BTreeMap::new()),
             "shows the page \u{201c}Crew workspace\u{201d} to technician"
         );
         // The provider's summary keeps the id.
@@ -441,7 +492,7 @@ mod tests {
             pages: Vec::new(),
         });
         assert_eq!(
-            tenant_clause(&action, &titles),
+            tenant_clause(&action, &titles, &BTreeMap::new()),
             "uses the action \u{201c}Adds an internal note to a job\u{201d}"
         );
     }

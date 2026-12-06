@@ -28,6 +28,7 @@ fn a_new_choice_on_a_published_field_publishes_under_recommended() {
         other_collections: 0,
         auto_publishes_last_hour: 0,
         guarded: false,
+        slots: std::collections::BTreeMap::new(),
     };
     let decision = evaluate_policy(&recommended_policy(Vec::new()), &widened(), &inputs);
     assert_eq!(decision.outcome, Outcome::Permit);

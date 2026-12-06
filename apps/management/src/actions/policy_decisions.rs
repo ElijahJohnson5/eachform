@@ -13,9 +13,11 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use crate::actions::access::Member;
 use crate::actions::change_facts::Derived;
+use crate::actions::contracts;
 use crate::actions::publish_policies::{self, CurrentPolicy};
 use crate::models::{
     Artifact, DecisionActor, DecisionOutcome, Environment, ExternalTenant, Installation, PublicationDecision,
@@ -141,7 +143,22 @@ pub async fn inputs(
         other_collections: collections,
         auto_publishes_last_hour: u32::try_from(recent).unwrap_or(u32::MAX),
         guarded: logic || !artifact.hooks().as_slice().is_empty(),
+        slots: slot_descriptions(environment).await?,
     })
+}
+
+/// The active contract's description of each slot, so a panel's reasons name the place as the
+/// provider describes it ("the sidebar of the job details page") rather than by the slot's name.
+async fn slot_descriptions(environment: &Environment) -> laravel::Result<BTreeMap<String, String>> {
+    let Some(contract) = contracts::active(environment).await? else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(contract.bundle["slots"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(slot, entry)| Some((slot.clone(), entry["description"].as_str()?.to_owned())))
+        .collect())
 }
 
 /// The decision when there are no facts: review. The tenant sees a plain sentence; the cause
@@ -217,6 +234,7 @@ pub async fn basis_of(environment: &Environment, review: Option<&PublicationDeci
                 other_collections: 0,
                 auto_publishes_last_hour: 0,
                 guarded: false,
+                slots: BTreeMap::new(),
             },
         });
     };
