@@ -260,6 +260,7 @@ export function Editor({
             view={view}
             busy={state.busy}
             onSave={(batch) => state.turns.edit(batch)}
+            refusal={state.turns.outcome?.kind === 'refused' ? state.turns.outcome.message : null}
           />
         ) : (
           <p className="ef-empty" data-testid="menu-unavailable">

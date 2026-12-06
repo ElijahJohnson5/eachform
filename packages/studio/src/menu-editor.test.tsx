@@ -201,6 +201,36 @@ describe('arranging the menu', () => {
     expect(announced()).toBe('Team put back.');
   });
 
+  it('says why Studio did not save the menu, beside the menu', async () => {
+    calls = stubRelay(
+      connectedRoutes({
+        'GET features': {
+          body: {
+            features: [
+              { ...EQUIPMENT, active: EQUIPMENT.active && { ...EQUIPMENT.active, slots: [MENU] } },
+              ISSUES,
+            ],
+          },
+        },
+        [`GET ${BASE}`]: { body: withMenus() },
+        [`POST ${BASE}/ops`]: {
+          status: 409,
+          body: { code: 'edit_refused', message: 'Studio couldn’t make that change.' },
+        },
+      }),
+    );
+    render(<Host />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Arrange this menu' }));
+    await screen.findByTestId('menu-editor');
+    await user.click(screen.getByRole('button', { name: 'Hide Team from the menu' }));
+    await user.click(screen.getByTestId('menu-save'));
+    const refused = await screen.findByTestId('menu-refused');
+    expect(refused.getAttribute('role')).toBe('alert');
+    expect(refused.textContent).toBe('Studio couldn’t make that change.');
+    expect(screen.getByTestId('menu-state').textContent).toBe('Not saved yet');
+  });
+
   it('is offered on Home while the page shows a menu Studio can arrange', async () => {
     const { unmount } = render(<Host />);
     await userEvent.click(screen.getByRole('button', { name: 'Customize' }));

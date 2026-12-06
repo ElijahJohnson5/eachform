@@ -51,6 +51,8 @@ export interface MenuEditorProps {
   readonly busy: boolean;
   /** Saves a batch as the draft (resolves `true` once saved). */
   readonly onSave: (batch: Batch) => Promise<boolean> | void;
+  /** Why Studio did not save the last change (shown here, not only in the chat). */
+  readonly refusal?: string | null;
 }
 
 const lowerFirst = (text: string): string =>
@@ -74,7 +76,13 @@ function whereIs(next: MenuArrangement, key: string): string {
   return `${at.row + 1} of ${total} in the menu`;
 }
 
-export function MenuEditor({ menu, view, busy, onSave }: MenuEditorProps): ReactNode {
+export function MenuEditor({
+  menu,
+  view,
+  busy,
+  onSave,
+  refusal = null,
+}: MenuEditorProps): ReactNode {
   const session = useStudioSession();
   const drawer = useDrawerState();
   const basis = useMenuBasis(menu.name);
@@ -418,6 +426,12 @@ export function MenuEditor({ menu, view, busy, onSave }: MenuEditorProps): React
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+
+      {refusal !== null && dirty ? (
+        <div className="ef-notice ef-notice--attention" role="alert" data-testid="menu-refused">
+          <p>{refusal}</p>
         </div>
       ) : null}
 
