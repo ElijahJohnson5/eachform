@@ -49,5 +49,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0041](0041-navigation-profiles.md)                               | Navigation profiles: a host menu is a slot, a tenant's arrangement is a feature, visibility before profile | tentative; implemented (E6-n); floors proposed     |
 | [0042](0042-one-visual-language.md)                               | One visual language: Eachform's own surfaces use the Console's tokens, type and mark, light and dark       | tentative; marketing site moved                    |
 | [0043](0043-tenant-turn-off.md)                                   | Turning an own feature off and on: who turned it off decides, no review, enabled installations hold places | tentative; implemented (tenant turn-off)           |
+| [0044](0044-host-sdks-beyond-typescript.md)                       | Host SDKs beyond TypeScript: a Rust SDK, a conformance suite, a command probe, the Console as a host       | tentative                                          |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
