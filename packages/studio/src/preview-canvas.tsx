@@ -7,7 +7,7 @@
 // looks the way the published change will, and nothing a form does is saved or run: writes stay
 // in this browser and actions are dry runs, listed under the page.
 
-import { EachformPage } from '@eachform/react';
+import { EachformPage, ServerStateProvider } from '@eachform/react';
 import type {
   EachformBrowserClient,
   HostComponents,
@@ -32,6 +32,9 @@ import type { DraftSource } from './draft-client.ts';
 import { problemText } from './request.ts';
 import type { StudioClient } from './request.ts';
 import type { PreviewFixtureData } from './types.ts';
+
+/** A preview's or draft's writes are never saved: nothing to tell the host. */
+const NO_CHANGE = (): void => {};
 
 interface Location {
   readonly slug: string;
@@ -385,14 +388,17 @@ export function PreviewCanvas({
               <h3 className="ef-sheet__title">{page.title}</h3>
               <Navigate value={setLocation}>
                 <HostLink value={hostComponents.Link ?? null}>
-                  <EachformPage
-                    key={key}
-                    page={{ slug: page.slug, title: page.title, panel: loaded.panel }}
-                    pageContext={shown?.context ?? {}}
-                    surface="custom.page"
-                    client={client}
-                    components={components}
-                  />
+                  {/* Nothing in a preview is saved: the host is never told the server changed. */}
+                  <ServerStateProvider onChange={NO_CHANGE}>
+                    <EachformPage
+                      key={key}
+                      page={{ slug: page.slug, title: page.title, panel: loaded.panel }}
+                      pageContext={shown?.context ?? {}}
+                      surface="custom.page"
+                      client={client}
+                      components={components}
+                    />
+                  </ServerStateProvider>
                 </HostLink>
               </Navigate>
             </>

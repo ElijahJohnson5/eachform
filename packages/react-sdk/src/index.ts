@@ -112,6 +112,12 @@ export type { Scalar, Scope } from './expressions.ts';
 export { FeatureSlot } from './feature-slot.tsx';
 export type { FeatureSlotProps } from './feature-slot.tsx';
 export { EachformProvider } from './provider.tsx';
+export { ServerStateProvider, useServerStateChange } from './server-state.tsx';
+export type {
+  ServerStateChange,
+  ServerStateListener,
+  ServerStateProviderProps,
+} from './server-state.tsx';
 export { EachformSlot } from './eachform-slot.tsx';
 export { EachformDraftPage, EachformPage } from './eachform-page.tsx';
 export type {

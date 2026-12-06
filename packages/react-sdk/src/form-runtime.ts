@@ -30,6 +30,8 @@ export interface PanelRuntime {
   readonly replacePanel: (panel: ValidPanel) => void;
   /** Fetches the whole slot again. */
   readonly reload: () => void;
+  /** Tells the host a write saved ({@link useServerStateChange}). */
+  readonly changed?: () => void;
   readonly onError: (event: EachformErrorEvent) => void;
 }
 
@@ -119,6 +121,8 @@ export function refusalText(status: number): string {
  * slot; an unusable answer (`undefined`, or another panel) is reported and reloads the slot.
  */
 export function applyRefreshed(runtime: PanelRuntime, panel: ValidPanel | null | undefined): void {
+  // Saved: what the host renders itself (its navigation, a cached page) may have changed too.
+  runtime.changed?.();
   if (panel === null) {
     runtime.reload();
     return;
