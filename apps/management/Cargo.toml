@@ -14,10 +14,8 @@ name = "app"
 
 [dependencies]
 eachform-protocol.workspace = true
-# The Console as an Eachform host (DF-7): the Rust host SDK. A path dependency until the root
-# `[workspace.dependencies]` lists it (requested in the DF-7a report); it is a workspace member,
-# so no new code enters the tree.
-eachform-server = { path = "../../crates/server-sdk" }
+# The Console as an Eachform host (DF-7): the Rust host SDK, a workspace member.
+eachform-server.workspace = true
 base64.workspace = true
 # The SDK's handler speaks `http::Request<Bytes>`/`http::Response<Bytes>`; the Laravel adapter
 # converts to and from them.
