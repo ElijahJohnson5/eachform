@@ -220,12 +220,22 @@ describe('field kind displays', () => {
     expect(formatKind('u1', reference, scope, throwing).href).toBeUndefined();
   });
 
-  it('show a choice by its label, and a value it does not name as it is', () => {
+  it('show a choice by its label with its value for styling, and a value it does not name in words', () => {
     const choice = { kind: 'choice', labels: { high: 'High', low: 'Low' } } as const;
-    expect(formatKind('high', choice, scope)).toEqual({ kind: 'choice', value: 'High' });
-    expect(formatKind('urgent', choice, scope).value).toBe('urgent');
-    expect(formatKind('constructor', choice, scope).value).toBe('constructor');
-    expect(formatKind(3, choice, scope).value).toBe('');
+    expect(formatKind('high', choice, scope)).toEqual({
+      kind: 'choice',
+      value: 'High',
+      choice: 'high',
+    });
+    // Added by the host since the tree was lowered: in words, never the stored code.
+    expect(formatKind('on_hold', choice, scope)).toEqual({
+      kind: 'choice',
+      value: 'On hold',
+      choice: 'on_hold',
+    });
+    expect(formatKind('constructor', choice, scope).value).toBe('Constructor');
+    expect(formatKind('Acme Ltd', choice, scope).value).toBe('Acme Ltd');
+    expect(formatKind(3, choice, scope)).toEqual({ kind: 'choice', value: '' });
   });
 
   it('link a reference only to the host URL, as text', async () => {

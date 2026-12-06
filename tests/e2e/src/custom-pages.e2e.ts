@@ -83,7 +83,9 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     expect(response?.status()).toBe(200);
     await page.getByRole('heading', { name: 'Job summary' }).waitFor();
     await page.getByText(JOBS.acmeCommercialHigh.id, { exact: true }).waitFor();
-    await page.getByText('in_progress', { exact: true }).waitFor();
+    // The job's status badge reads in words, like the job page's own.
+    await page.getByText('In progress', { exact: true }).waitFor();
+    expect(await page.getByText('in_progress', { exact: true }).count()).toBe(0);
     // The route context is a hint: jobs.get re-authorizes the job it names.
     const other = await page.goto(`/custom/job-summary?jobId=${JOBS.birchStandard.id}`);
     expect(other?.status()).toBe(404);

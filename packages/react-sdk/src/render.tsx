@@ -14,6 +14,7 @@ import { evaluate, test, toScalar } from './expressions.ts';
 import type { Scalar, Scope } from './expressions.ts';
 import { FormContext } from './form-fields.tsx';
 import { ActionButton, Field, FormView } from './forms.tsx';
+import { humanizeEnum } from './humanize.ts';
 import { PageLink } from './page-routes.tsx';
 import { LIMITS } from './protocol.ts';
 import type { Expression, KeyValueItem, UiNode, UiTree } from './protocol.ts';
@@ -193,12 +194,20 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
           {display(options, toScalar(evaluate(node.value, scope)), 'text')}
         </Text>
       );
-    case 'badge':
+    case 'badge': {
+      // A status reads in words for every host (`in_progress` reads "In progress"); the value
+      // itself goes along for hosts that style a status by it.
+      const value = toScalar(evaluate(node.value, scope));
       return (
-        <Badge key={key} tone={node.tone ?? 'neutral'}>
-          {display(options, toScalar(evaluate(node.value, scope)), 'badge')}
+        <Badge
+          key={key}
+          tone={node.tone ?? 'neutral'}
+          {...(typeof value === 'string' ? { value } : {})}
+        >
+          {humanizeEnum(display(options, value, 'badge'))}
         </Badge>
       );
+    }
     case 'alert':
       // Title and body are plain `message` strings fixed by the feature, rendered as they are.
       return node.title === undefined ? (

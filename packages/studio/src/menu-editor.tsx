@@ -13,6 +13,8 @@ import type { DragEvent, KeyboardEvent, ReactNode } from 'react';
 
 import { InlineName } from './edit-inline.tsx';
 import type { Batch } from './edit-ops.ts';
+import { EditRefusal, useEditRefusal } from './edit-refusal.tsx';
+import type { EditRefusalText } from './edit-refusal.tsx';
 import {
   MENU_LIMITS,
   arrangementOf,
@@ -51,8 +53,10 @@ export interface MenuEditorProps {
   readonly busy: boolean;
   /** Saves a batch as the draft (resolves `true` once saved). */
   readonly onSave: (batch: Batch) => Promise<boolean> | void;
-  /** Why Studio did not save the last change (shown here, not only in the chat). */
-  readonly refusal?: string | null;
+  /** The conversation's last refused edit: shown here when it was this editor's save. */
+  readonly refusal?: EditRefusalText | null;
+  /** Loads the latest draft (offered when the draft changed in another window). */
+  readonly onReload?: () => void;
 }
 
 const lowerFirst = (text: string): string =>
@@ -82,10 +86,13 @@ export function MenuEditor({
   busy,
   onSave,
   refusal = null,
+  onReload,
 }: MenuEditorProps): ReactNode {
   const session = useStudioSession();
   const drawer = useDrawerState();
   const basis = useMenuBasis(menu.name);
+  // A refused save shows here, beside the menu (the chat may be a tab away).
+  const own = useEditRefusal(refusal, view.draft?.version ?? null);
   const uid = useId();
   const pagesKey = JSON.stringify(basis?.pages ?? null);
   const parts = useMemo(() => menuParts(menu, basis?.pages ?? null), [menu, pagesKey]);
@@ -277,22 +284,24 @@ export function MenuEditor({
   };
 
   const save = async () => {
-    const result = await onSave({
-      opsVersion: 1,
-      ops: [
-        {
-          op: 'arrangeMenu',
-          menu: menu.name,
-          profile: profileToSave(
-            view,
-            menu.name,
-            profileOf(parts, arrangement),
-            usualProfile(parts),
-          ),
-        },
-      ],
-    });
-    if (result !== false) setMessage(`Saved. ${menu.label} has this order in the draft.`);
+    const result = await own.run(() =>
+      onSave({
+        opsVersion: 1,
+        ops: [
+          {
+            op: 'arrangeMenu',
+            menu: menu.name,
+            profile: profileToSave(
+              view,
+              menu.name,
+              profileOf(parts, arrangement),
+              usualProfile(parts),
+            ),
+          },
+        ],
+      }),
+    );
+    if (result) setMessage(`Saved. ${menu.label} has this order in the draft.`);
   };
 
   return (
@@ -429,11 +438,7 @@ export function MenuEditor({
         </div>
       ) : null}
 
-      {refusal !== null && dirty ? (
-        <div className="ef-notice ef-notice--attention" role="alert" data-testid="menu-refused">
-          <p>{refusal}</p>
-        </div>
-      ) : null}
+      <EditRefusal refusal={dirty ? own.refusal : null} testId="menu-refused" onReload={onReload} />
 
       {problems.length > 0 ? (
         <div className="ef-notice ef-notice--danger" role="alert" data-testid="menu-problems">

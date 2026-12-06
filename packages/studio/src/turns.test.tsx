@@ -394,6 +394,11 @@ describe('edit mode', () => {
     const panel = await screen.findByTestId('edit-panel');
     await userEvent.click(within(panel).getByRole('button', { name: 'Hide Name' }));
     expect((await screen.findByTestId('turn-outcome')).textContent).toContain('the field is gone');
+    // Said beside the edit controls too, on the Preview tab the admin is on, and focused.
+    const beside = within(screen.getByTestId('authoring-preview')).getByTestId('edit-refused');
+    expect(beside.getAttribute('role')).toBe('alert');
+    expect(beside.textContent).toBe('Studio couldn’t make that change: the field is gone.');
+    expect(document.activeElement).toBe(beside);
   });
 });
 

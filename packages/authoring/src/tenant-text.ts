@@ -137,6 +137,51 @@ const BY_PREFIX: readonly (readonly [string, Phrase])[] = [
     'plan.context.',
     () => ({ text: 'A page asks for a record this kind of page doesn’t open with.' }),
   ],
+  // A layout of a page (ADR-0031): what the region editor or a request asked for.
+  [
+    'plan.region.unavailable',
+    ({ provider }) => ({
+      text: `${capitalized(provider)} doesn’t let Studio rearrange that part of the page.`,
+      next: `Ask ${provider} whether they can offer it.`,
+    }),
+  ],
+  [
+    'plan.region.mode',
+    ({ provider }) => ({
+      text: `${capitalized(provider)} doesn’t let Studio rearrange that part of the page.`,
+      next: `Ask ${provider} whether they can offer it.`,
+    }),
+  ],
+  [
+    'plan.region.block_unknown',
+    () => ({
+      text: 'The layout has a card this page doesn’t have.',
+      next: 'Arrange the page’s own cards, or choose Usual layout and start again.',
+    }),
+  ],
+  ['plan.region.block_twice', () => ({ text: 'The layout shows the same card twice.' })],
+  ['plan.region.view_twice', () => ({ text: 'The layout shows the same list twice.' })],
+  [
+    'plan.region.view_unknown',
+    () => ({
+      text: 'The layout has a list this customization doesn’t have.',
+      next: 'Add one of the lists under Your lists instead.',
+    }),
+  ],
+  [
+    'plan.region.view_kind',
+    () => ({
+      text: 'Only lists and totals can sit among the page’s cards, not forms, links or boards.',
+    }),
+  ],
+  [
+    'plan.region.empty',
+    () => ({
+      text: 'The layout has to keep at least one card on the page.',
+      next: 'Show a card again, or choose Usual layout.',
+    }),
+  ],
+  ['plan.region.', () => ({ text: 'Studio couldn’t arrange the page that way.' })],
   ['plan.board.', () => ({ text: 'Studio couldn’t set up the board that way.' })],
   ['plan.summary.', () => ({ text: 'Studio couldn’t set up those totals that way.' })],
   ['plan.compute.', () => ({ text: 'Studio couldn’t set up that calculated value.' })],
@@ -180,6 +225,14 @@ function said(code: string, words: TenantWords): Said {
 /** One problem as a plain sentence for an administrator. */
 export function problemText(code: string, words: TenantWords = DEFAULT_TENANT_WORDS): string {
   return said(code, words).text;
+}
+
+/** The one thing to do next about a problem, when there is a specific one. */
+export function problemNext(
+  code: string,
+  words: TenantWords = DEFAULT_TENANT_WORDS,
+): string | undefined {
+  return said(code, words).next;
 }
 
 const isError = (problem: TenantProblem): boolean => problem.severity !== 'warning';

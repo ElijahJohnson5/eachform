@@ -13,6 +13,8 @@
  * - Resource views: the source is the data source `{ resource, input }`, with literal inputs as
  *   literals and route context inputs as `slot.<path>` bindings. `list`: a `list` node over
  *   `data.<key>.<items>`; each element renders its fields. `detail`: the fields of `data.<key>`.
+ *   A shown output field that is a host choice (a string `enum`, or `oneOf` of `const` with
+ *   `title`) gets a `choice` format labelled by the provider, else in words (`host-choices.ts`).
  * - Collection views: `list` reads `{ query: { collection, where, limit } }` (limit 50 unless
  *   given) and lists `data.<key>.items`; `detail` and `edit` read `{ record: { collection, id } }`.
  *   Record body fields bind as `item.body.<path>` / `data.<key>.body.<path>`, system fields as
@@ -25,8 +27,8 @@
  *   aggregate query and a `summary` node (`lower-summary.ts`). `board` views (ADR-0038): a
  *   list query and a `board` node (`lower-board.ts`).
  * - Field kinds (ADR-0035): a displayed record field with a `kind` gets a `format` (only those,
- *   and shown choices with `options`, so plans without either lower to the same bytes as
- *   before); a reference field, edited or shown, makes the page read the resource that lists
+ *   shown choices with `options` and shown host choices, so plans without any lower to the
+ *   same bytes as before); a reference field, edited or shown, makes the page read the resource that lists
  *   its entity (`references.ts`) under data key `ref<Entity>`. A list's `sort` becomes its
  *   query's `orderBy`.
  * - Fields: `text` fields form one `keyValue`; each `badge` field is a muted label and a badge.
@@ -62,6 +64,7 @@ import type {
 
 import { actionForm, stepActions } from './action-lower.ts';
 import { isBoardView, isResourceView, isSummaryView, pageViews } from './binding.ts';
+import { resourceFormats } from './host-choices.ts';
 import { boardView } from './lower-board.ts';
 import { formDone } from './lower-done.ts';
 import { fieldsNode, inputExpression, linkNode, withLinks } from './lower-fields.ts';
@@ -150,8 +153,11 @@ function resourceView(
     ),
   );
   const source = { resource: view.source.resource, input };
+  // Host choices read by the provider's labels (ADR-0035, "Host choices").
+  const hostFormat = resourceFormats(view, catalog);
+  const formats = hostFormat === undefined ? {} : { hostFormat };
   if (view.kind === 'list') {
-    const item: Scope = { prefix: 'item', record: false };
+    const item: Scope = { prefix: 'item', record: false, ...formats };
     return {
       source,
       node: {
@@ -163,7 +169,7 @@ function resourceView(
       },
     };
   }
-  const scope: Scope = { prefix: `data.${key}`, record: false };
+  const scope: Scope = { prefix: `data.${key}`, record: false, ...formats };
   return { source, node: withLinks(fieldsNode(view.fields, scope), view.links, scope, plan) };
 }
 

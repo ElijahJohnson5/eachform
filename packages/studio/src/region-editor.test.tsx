@@ -97,6 +97,16 @@ async function openRearrange(user = userEvent.setup()): Promise<void> {
   await user.click(within(card).getByRole('button', { name: 'Rearrange' }));
 }
 
+/**
+ * The region editor, once Studio has moved focus to its heading (a frame after it navigates):
+ * a test that focuses a card's handle earlier would lose that focus to the heading.
+ */
+async function regionEditor(): Promise<HTMLElement> {
+  const found = await screen.findByTestId('region-editor');
+  await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  return found;
+}
+
 const cards = () =>
   screen.getAllByTestId('region-card').map((card) => card.getAttribute('data-card'));
 
@@ -121,7 +131,7 @@ describe('rearranging a region', () => {
     render(<Host />);
     const user = userEvent.setup();
     await openRearrange(user);
-    await screen.findByTestId('region-editor');
+    await regionEditor();
     expect(screen.getByRole('heading', { name: 'Rearrange the job page' })).toBeDefined();
     expect(cards()).toEqual(['block:jobSummary', 'block:jobPhotos', 'block:jobChecklist']);
 
@@ -174,7 +184,7 @@ describe('rearranging a region', () => {
     render(<Host />);
     const user = userEvent.setup();
     await openRearrange(user);
-    await screen.findByTestId('region-editor');
+    await regionEditor();
     screen.getByRole('button', { name: /^Move Photos/ }).focus();
     await user.keyboard(' ');
     await user.keyboard('{ArrowDown}');
@@ -182,5 +192,79 @@ describe('rearranging a region', () => {
     await user.keyboard('{Escape}');
     expect(cards()).toEqual(['block:jobSummary', 'block:jobPhotos', 'block:jobChecklist']);
     expect(screen.getByTestId('region-announce').textContent).toBe('Photos put back.');
+  });
+
+  it('says why Studio did not save the layout, beside it, and keeps the arrangement to fix', async () => {
+    const refusal =
+      'Studio couldn’t make that change. The layout shows the same card twice. Your draft is unchanged.';
+    calls = stubRelay(
+      connectedRoutes({
+        [`GET ${BASE}`]: { body: withRegions() },
+        [`POST ${BASE}/ops`]: { status: 409, body: { code: 'edit_refused', message: refusal } },
+      }),
+    );
+    remember(true);
+    render(<Host />);
+    const user = userEvent.setup();
+    await openRearrange(user);
+    await regionEditor();
+    // Nothing to say before a save.
+    expect(screen.queryByTestId('region-refused')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Hide Summary' }));
+    await user.click(screen.getByTestId('region-save'));
+    const refused = await screen.findByTestId('region-refused');
+    expect(refused.getAttribute('role')).toBe('alert');
+    expect(refused.textContent).toBe(refusal);
+    // Inside the layout editor, focused (Save was disabled while saving), the layout kept.
+    expect(within(screen.getByTestId('region-editor')).getByTestId('region-refused')).toBe(refused);
+    expect(document.activeElement).toBe(refused);
+    expect(cards()).toEqual(['block:jobPhotos', 'block:jobChecklist']);
+    expect(screen.getByTestId('region-state').textContent).toBe('Not saved yet');
+    expect(screen.getByTestId('region-announce').textContent).not.toContain('Saved.');
+    // Back to the saved layout: nothing left to explain.
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByTestId('region-refused')).toBeNull();
+  });
+
+  it('says a lost connection saved nothing, and offers the latest draft after another window changed it', async () => {
+    let answer: 'offline' | 'conflict' = 'offline';
+    calls = stubRelay(
+      connectedRoutes({
+        [`GET ${BASE}`]: { body: withRegions() },
+        [`POST ${BASE}/ops`]: () => {
+          if (answer === 'offline') throw new TypeError('Failed to fetch');
+          return {
+            status: 409,
+            body: {
+              code: 'edit_conflict',
+              message: 'The draft changed in another window. Your edit was not saved.',
+            },
+          };
+        },
+      }),
+    );
+    remember(true);
+    render(<Host />);
+    const user = userEvent.setup();
+    await openRearrange(user);
+    await screen.findByTestId('region-editor');
+    await user.click(screen.getByRole('button', { name: 'Hide Photos' }));
+    await user.click(screen.getByTestId('region-save'));
+    expect((await screen.findByTestId('region-refused')).textContent).toBe(
+      'Studio can’t reach the service right now. Nothing was saved: try again in a moment.',
+    );
+    expect(cards()).toEqual(['block:jobSummary', 'block:jobChecklist']);
+
+    answer = 'conflict';
+    await user.click(screen.getByTestId('region-save'));
+    await waitFor(() =>
+      expect(screen.getByTestId('region-refused').textContent).toContain(
+        'The draft changed in another window. Your edit was not saved.',
+      ),
+    );
+    const reads = () => calls.filter((call) => call.method === 'GET' && call.path === BASE).length;
+    const before = reads();
+    await user.click(screen.getByRole('button', { name: 'Load the latest draft' }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 });
