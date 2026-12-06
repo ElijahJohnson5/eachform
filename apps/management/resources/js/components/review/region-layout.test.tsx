@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { ChangeList } from './change-list.tsx';
 import { RegionLayouts, describeRegion, isRegionFact } from './region-layout.tsx';
 import type { RegionFact } from './region-layout.tsx';
 
@@ -37,5 +38,12 @@ describe('a region layout in the review', () => {
     expect(within(sketch).getByText('Equipment')).toBeDefined();
     expect(within(sketch).queryByText('Summary')).toBeNull();
     expect(screen.getByText(/Hiding a card only changes the layout/)).toBeDefined();
+  });
+
+  it('does not say nothing changes when only the layout does', () => {
+    const summary = { changes: [], pageTitles: {}, permissions: {}, firstPublish: false };
+    render(<ChangeList summary={summary} rearranges />);
+    expect(screen.getByText(/only a page’s layout changes/)).toBeDefined();
+    expect(screen.queryByText(/Nothing people see changes/)).toBeNull();
   });
 });
