@@ -47,5 +47,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0039](0039-page-hierarchy-and-writable-anchors.md)               | Page hierarchy: a page opened from one page links back; nested routes, return after save, writable anchors | accepted                                           |
 | [0040](0040-plan-panels-on-host-pages.md)                         | Plan panels on host pages: a plan page on an authorable slot is a panel there, through slot access classes | tentative; implemented (Studio page home)          |
 | [0041](0041-navigation-profiles.md)                               | Navigation profiles: a host menu is a slot, a tenant's arrangement is a feature, visibility before profile | tentative; implemented (E6-n); floors proposed     |
+| [0042](0042-tenant-turn-off.md)                                   | Turning an own feature off and on: who turned it off decides, no review, enabled installations hold places | tentative; implemented (tenant turn-off)           |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
