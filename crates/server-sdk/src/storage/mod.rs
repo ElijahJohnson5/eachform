@@ -6,6 +6,7 @@
 
 mod adapter;
 mod collection;
+mod collection_ops;
 mod error;
 mod keys;
 mod memory;
@@ -22,7 +23,8 @@ pub use memory::MemoryStorage;
 #[cfg(feature = "postgres")]
 pub use postgres::{DEFAULT_SCHEMA, DEFAULT_TABLE, PostgresStorage, postgres_storage_sql};
 
+pub(crate) use collection_ops::{CollectionStore, RecordPage};
 pub(crate) use error::{StorageError, StorageErrorCode};
 pub(crate) use keys::hex;
 pub(crate) use record::{FeatureRecord, iso_instant};
-pub(crate) use store::{CollectionStore, FeatureStore, FeatureTarget, RecordPage, StorageService};
+pub(crate) use store::{FeatureStore, FeatureTarget, StorageService};
