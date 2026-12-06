@@ -210,6 +210,8 @@ describe('M5′ rehearsal', () => {
     const features = nav.getByRole('button', { name: 'Features' });
     await features.click();
     await nav.getByRole('link', { name: 'Equipment', exact: true }).waitFor();
+    // The open menu stays within the phone's width (no sideways scrolling).
+    expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(390);
     await shoot(page, 'member-nav-390');
     await page.context().close();
   });

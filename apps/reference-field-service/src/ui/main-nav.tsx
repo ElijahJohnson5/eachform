@@ -102,10 +102,11 @@ function More({
           <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.75" />
         </svg>
       </button>
+      {/* Narrow screens: the full width under the header, never wider than the viewport. */}
       <ul
         id={id}
         hidden={!open}
-        className="absolute left-0 z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-1 shadow-lg lg:right-0 lg:left-auto"
+        className="z-40 mt-2 rounded-lg border border-slate-200 bg-white p-1 shadow-lg max-lg:fixed max-lg:inset-x-4 lg:absolute lg:right-0 lg:w-64"
       >
         {inline.map((link) => (
           // Beside Jobs on a wide screen; here on a narrow one.
