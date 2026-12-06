@@ -65,7 +65,8 @@ async fn an_installed_artifact_reaches_the_runtime_as_a_signed_snapshot(app: App
     assert_eq!(snapshot["installations"][0]["grants"], json!(["jobs.read"]));
     assert_eq!(
         body["index"]["payload"]["tenants"],
-        json!({ "tenant-a": { "hooks": ["job.beforeComplete"] } })
+        // The UI slots too (ADR-0031): a host skips its region read for a tenant without one.
+        json!({ "tenant-a": { "hooks": ["job.beforeComplete"], "slots": ["job.details.sidebar"] } })
     );
     assert_eq!(body["index"]["payload"]["snapshot"], digest(&canonical(snapshot)));
 
