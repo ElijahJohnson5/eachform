@@ -10,6 +10,7 @@
 
 import type { FeaturePlan } from '@eachform/protocol';
 
+import { pageOf, viewCollection, viewOf } from './access.ts';
 import { applyOps } from './apply.ts';
 import { collectionName, fieldLabel, pageName, placeName, quote, words } from './describe.ts';
 import { elementOf } from './failures.ts';
@@ -94,11 +95,26 @@ export function changeNoun(op: PlanOp, plan: FeaturePlan): string {
       return `change to the numbers on ${quote(placeName(plan, op.page, op.view))}`;
     case 'setSummaryGroups':
       return `change to the breakdowns on ${quote(placeName(plan, op.page, op.view))}`;
+    case 'setFieldCondition':
+      return op.rule === 'visibleWhen'
+        ? `change to when ${quote(op.label ?? fieldLabel(plan, viewCollectionOf(plan, op.page, op.view), op.field ?? ''))} shows`
+        : `change to when ${quote(op.label ?? fieldLabel(plan, viewCollectionOf(plan, op.page, op.view), op.field ?? ''))} is required`;
+    case 'addComputedField':
+      return `new value ${quote(op.label)}`;
+    case 'removeComputedField':
+      return `removal of ${quote(op.label)}`;
     case 'replacePlan':
       return 'rewrite of the draft';
     default:
       return 'change';
   }
+}
+
+/** The collection of the record view `view` of page `page` (`''` if there is none). */
+function viewCollectionOf(plan: FeaturePlan, page: string, view: string): string {
+  const found = pageOf(plan, page);
+  const located = found === undefined ? undefined : viewOf(found, view);
+  return located === undefined ? '' : (viewCollection(located.view) ?? '');
 }
 
 const MISSING: Readonly<Record<Element, string>> = {

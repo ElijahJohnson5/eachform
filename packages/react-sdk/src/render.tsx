@@ -5,11 +5,13 @@
  * handlers on forms, fields and buttons are the SDK's own (`forms.tsx`).
  */
 
+import { Fragment, use } from 'react';
 import type { ReactNode } from 'react';
 
 import type { HostComponents, KeyValueItemProps } from './components.tsx';
 import { evaluate, test, toScalar } from './expressions.ts';
 import type { Scalar, Scope } from './expressions.ts';
+import { FormContext } from './form-fields.tsx';
 import { ActionButton, Field, FormView } from './forms.tsx';
 import { LIMITS } from './protocol.ts';
 import type { KeyValueItem, UiNode, UiTree } from './protocol.ts';
@@ -80,6 +82,30 @@ function rowParts(
   return { content, links };
 }
 
+/** Key-value rows whose `when` holds (ADR-0037); rows without one always show. */
+function shownRows(items: readonly KeyValueItem[], scope: Scope): KeyValueItem[] {
+  return items.filter((item) => item.when === undefined || test(item.when, scope));
+}
+
+/**
+ * A form's children, drawn with the form's current values as `form.*` (ADR-0037): computed
+ * values update and `when` branches open and close as the person types.
+ */
+function FormChildren({
+  nodes,
+  scope,
+  options,
+}: {
+  readonly nodes: readonly UiNode[];
+  readonly scope: Scope;
+  readonly options: RenderOptions;
+}): ReactNode {
+  const state = use(FormContext);
+  // Inside FormView, always; `{}` keeps a form drawn outside one (never) without values.
+  const live: Scope = { ...scope, form: state?.rules.values ?? {} };
+  return nodes.map((child, index) => renderNode(child, live, options, index));
+}
+
 function renderLinks(links: readonly UiNode[], scope: Scope, options: RenderOptions): ReactNode {
   return links.map((link, index) => renderNode(link, scope, options, index));
 }
@@ -118,12 +144,27 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
           {node.body}
         </Alert>
       );
-    case 'keyValue':
-      return (
-        <KeyValue key={key} items={node.items.map((item) => keyValueRow(item, scope, options))} />
-      );
+    case 'keyValue': {
+      const rows = shownRows(node.items, scope);
+      // A list whose rows are all hidden is left out, not drawn empty.
+      if (rows.length === 0) return null;
+      return <KeyValue key={key} items={rows.map((item) => keyValueRow(item, scope, options))} />;
+    }
     case 'when': {
-      const branch = test(node.test, scope) ? node.then : node.else;
+      const holds = test(node.test, scope);
+      if (scope.form !== undefined) {
+        // Inside a form, branches open and close as the form is filled in (ADR-0037).
+        const { Reveal } = components;
+        return (
+          <Fragment key={key}>
+            <Reveal shown={holds}>{renderNode(node.then, scope, options)}</Reveal>
+            {node.else === undefined ? null : (
+              <Reveal shown={!holds}>{renderNode(node.else, scope, options)}</Reveal>
+            )}
+          </Fragment>
+        );
+      }
+      const branch = holds ? node.then : node.else;
       return branch === undefined ? null : renderNode(branch, scope, options, key);
     }
     case 'list': {
@@ -153,7 +194,7 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
     case 'form':
       return (
         <FormView key={key} form={node} scope={scope} components={components}>
-          {node.children.map((child, index) => renderNode(child, scope, options, index))}
+          <FormChildren nodes={node.children} scope={scope} options={options} />
         </FormView>
       );
     case 'checkbox':

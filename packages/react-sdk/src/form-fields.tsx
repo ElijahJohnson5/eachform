@@ -3,6 +3,8 @@
 // Form fields: collecting and initialising them, checking their values, the submitter of a
 // form and the `Field` node.
 
+import { walkFormRules } from '@eachform/protocol/values';
+import type { FormRules } from '@eachform/protocol/values';
 import { createContext, use } from 'react';
 import type { Context, ReactNode } from 'react';
 
@@ -146,6 +148,28 @@ export function checkValues(
 }
 
 /**
+ * A field's current value as the form's conditions and computed values read it (ADR-0037): what
+ * the form would submit for it, `null` when it is empty or not a valid value yet.
+ */
+export function liveValue(field: FieldNode, raw: RawValue | undefined, scope: Scope): JsonValue {
+  if (field.type === 'checkbox') return raw === true;
+  return checkValues([field], { [field.name]: raw ?? '' }, scope).values[field.name] ?? null;
+}
+
+/**
+ * Which fields are shown and required with the form's current values (ADR-0037), by the same
+ * walk the host SDK checks submits with.
+ */
+export function formRules(
+  form: FormNode,
+  raw: Readonly<Record<string, RawValue>>,
+  scope: Scope,
+): FormRules {
+  const base = { data: scope.data, slot: scope.slot, ...(scope.now ? { now: scope.now } : {}) };
+  return walkFormRules(form.children, base, (field) => liveValue(field, raw[field.name], scope));
+}
+
+/**
  * `expectedVersion` for a submission: the `version` of the record bound by the record source
  * that the form's `saveRecord` equals, or `null` when it bound `null` (no record yet).
  * `undefined` when the form saves no record, including a form that creates one with
@@ -226,6 +250,8 @@ export interface FormState {
   readonly errors: Readonly<Record<string, string>>;
   readonly pending: boolean;
   readonly setValue: (name: string, value: RawValue) => void;
+  /** Shown, hidden and required fields, and `form.*` as displays read it (ADR-0037). */
+  readonly rules: FormRules;
 }
 
 export const FormContext: Context<FormState | null> = createContext<FormState | null>(null);
@@ -253,7 +279,7 @@ export function Field({
     name: field.name,
     label: field.label,
     disabled: form.pending,
-    required: false,
+    required: form.rules.required.has(field.name),
     errorId: `${id}-error`,
     ...(error === undefined ? {} : { error }),
   };

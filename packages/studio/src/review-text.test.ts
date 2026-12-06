@@ -22,12 +22,42 @@ const candidate: Review = {
   hostDecides: true,
 };
 
+/** The review sentence of a page's rule changes (ADR-0037). */
+const rules = (before: string[], after: string[]): string =>
+  changeText(
+    { kind: 'page_rules', subject: 'equipment-attention', before, after },
+    candidate,
+    words,
+  );
+
 describe('Studio review text', () => {
   it('names the audience and always says that FieldOps decides', () => {
     expect(audienceText(['supervisor', 'admin'], words)).toBe(
       `Meant for supervisors and administrators. ${HOST_DECIDES}`,
     );
     expect(audienceText(null, words)).toContain(HOST_DECIDES);
+  });
+
+  it('says when fields show, are required and what is computed (ADR-0037)', () => {
+    expect(
+      rules(
+        [],
+        ['“Reason” shows only when Status is Rejected', '“Total” is Quantity × Unit price'],
+      ),
+    ).toBe(
+      'On “Equipment to service”: “Reason” shows only when Status is Rejected; “Total” is Quantity × Unit price.',
+    );
+    expect(rules(['“Notes” is required when Status is Broken'], [])).toBe(
+      'On “Equipment to service”, no longer: “Notes” is required when Status is Broken.',
+    );
+    expect(
+      rules(
+        ['“Notes” shows only when Status is Broken'],
+        ['“Notes” shows only when Status is Lost'],
+      ),
+    ).toBe(
+      'On “Equipment to service”: “Notes” shows only when Status is Lost (was: “Notes” shows only when Status is Broken).',
+    );
   });
 
   it('phrases changes in product language', () => {

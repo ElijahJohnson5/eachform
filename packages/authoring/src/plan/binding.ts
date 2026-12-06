@@ -2,6 +2,7 @@ import type {
   CollectionView,
   FeaturePlan,
   PlanBinding,
+  PlanComputedValue,
   PlanView,
   RecordOperation,
   ResourceView,
@@ -21,6 +22,13 @@ export function bindingKind(binding: PlanBinding): BindingKind {
   if (binding.context !== undefined) return { kind: 'context', path: binding.context };
   if (binding.record !== undefined) return { kind: 'record', name: binding.record };
   return { kind: 'field', path: binding.field ?? '' };
+}
+
+/** Whether a shown value is computed (ADR-0037) rather than bound. */
+export function isComputedValue(
+  value: PlanBinding | PlanComputedValue,
+): value is PlanComputedValue {
+  return Object.hasOwn(value, 'compute');
 }
 
 /** Whether a view reads a host resource (`source`) rather than one of the plan's collections. */

@@ -1,0 +1,170 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "quote-tracking",
+    "version": "1.0.0",
+    "description": "Quotes per job, with totals and rejection reasons."
+  },
+  "pins": {
+    "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "contract": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "permissions": ["pages.show"],
+  "collections": {
+    "quotes": {
+      "access": "job-anchored",
+      "anchor": {
+        "field": "jobId",
+        "entity": "job"
+      },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "accepted", "rejected"]
+          },
+          "reason": {
+            "type": "string",
+            "kind": "longText",
+            "maxLength": 2000
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unitPrice": {
+            "type": "integer",
+            "kind": "money",
+            "currency": "USD"
+          },
+          "due": {
+            "type": "string",
+            "kind": "date"
+          }
+        },
+        "required": ["jobId", "status"]
+      },
+      "indexes": ["jobId", "status"],
+      "maxRecordBytes": 4096,
+      "maxRecordsPerTenant": 1000
+    }
+  },
+  "pages": {
+    "quote": {
+      "surface": "custom.page",
+      "slug": "quote",
+      "title": "Quote",
+      "views": [
+        {
+          "id": "detail",
+          "kind": "detail",
+          "collection": "quotes",
+          "record": {
+            "context": "recordId"
+          },
+          "fields": [
+            {
+              "label": "Days open",
+              "value": {
+                "compute": {
+                  "daysBetween": [
+                    {
+                      "record": "createdAt"
+                    },
+                    {
+                      "today": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "label": "Overdue",
+              "value": {
+                "const": "Overdue"
+              },
+              "display": "badge",
+              "visibleWhen": {
+                "all": [
+                  {
+                    "field": "due",
+                    "before": "today"
+                  },
+                  {
+                    "field": "status",
+                    "oneOf": ["open"]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "edit",
+          "kind": "edit",
+          "collection": "quotes",
+          "record": {
+            "context": "recordId"
+          },
+          "fields": [
+            {
+              "field": "status",
+              "label": "Status",
+              "options": {
+                "open": "Open",
+                "accepted": "Accepted",
+                "rejected": "Rejected"
+              }
+            },
+            {
+              "field": "reason",
+              "label": "Reason",
+              "visibleWhen": {
+                "field": "status",
+                "equals": "rejected"
+              },
+              "requiredWhen": {
+                "field": "status",
+                "equals": "rejected"
+              }
+            },
+            {
+              "field": "quantity",
+              "label": "Quantity"
+            },
+            {
+              "field": "unitPrice",
+              "label": "Unit price",
+              "requiredWhen": {
+                "field": "quantity",
+                "greaterThan": 0
+              }
+            },
+            {
+              "label": "Total",
+              "value": {
+                "compute": {
+                  "multiply": [
+                    {
+                      "field": "quantity"
+                    },
+                    {
+                      "field": "unitPrice"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -5,8 +5,14 @@ import { createHash } from 'node:crypto';
 
 import { canonicalize, isKindField } from '@eachform/protocol';
 import type { FieldError, FormNode } from '@eachform/protocol';
-import { kindValueProblem, referenceChoices } from '@eachform/protocol/values';
-import type { ReferenceChoice } from '@eachform/protocol/values';
+import {
+  VALUE_TEXT,
+  isFilled,
+  kindValueProblem,
+  referenceChoices,
+  walkFormRules,
+} from '@eachform/protocol/values';
+import type { EvalValue, ReferenceChoice, RequestDay } from '@eachform/protocol/values';
 
 import { RouteError } from './browser-route.ts';
 import type { JsonObject, JsonValue } from './json-data.ts';
@@ -69,6 +75,17 @@ const CLEARABLE: ReadonlySet<FieldNode['type']> = new Set([
 export interface CheckedSubmission {
   readonly values: JsonObject;
   readonly cleared: readonly string[];
+  /** Fields that were hidden (ADR-0037): any value sent for them was ignored. */
+  readonly hidden: readonly string[];
+}
+
+/**
+ * What a form's conditions read besides its own values (ADR-0037): the validated slot or route
+ * context and the request's day this server computed for the panel. Never the browser's.
+ */
+export interface RuleScope {
+  readonly slot: Readonly<Record<string, unknown>>;
+  readonly now?: RequestDay | undefined;
 }
 
 /**
@@ -78,34 +95,59 @@ export interface CheckedSubmission {
  * date-time, amount or reference field; the record schema then decides whether it may be empty
  * (a required field may not).
  *
+ * The form's rules (ADR-0037) are applied exactly as the renderer applies them
+ * (`walkFormRules`): a value sent for a field that is hidden is ignored (not checked, not
+ * written, so a stored value stays), and a shown field whose `requiredWhen` holds must be filled
+ * in ("This field is required.").
+ *
  * @throws {RouteError} `invalid_values` (with field errors)
  */
 export function checkSubmission(
   form: FormNode,
   values: Readonly<Record<string, JsonValue | undefined>>,
   data: Readonly<Record<string, unknown>> = {},
+  rules: RuleScope = { slot: {} },
 ): CheckedSubmission {
-  const fields = new Map(formFields(form).map((field) => [field.name, field]));
+  const names = new Set(formFields(form).map((field) => field.name));
+  for (const name of Object.keys(values)) {
+    // A name the form does not have: refuse the whole submit without naming it back.
+    if (!names.has(name))
+      throw new RouteError('invalid_values', `${name} is not a field of form ${form.id}`);
+  }
   const accepted: JsonObject = {};
   const cleared: string[] = [];
   const errors: FieldError[] = [];
-  for (const [name, value] of Object.entries(values)) {
-    if (value === undefined) continue; // parsed JSON never holds undefined
-    const field = fields.get(name);
-    // A name the form does not have: refuse the whole submit without naming it back.
-    if (!field) throw new RouteError('invalid_values', `${name} is not a field of form ${form.id}`);
-    if (value === null && CLEARABLE.has(field.type)) {
-      cleared.push(name);
-      continue;
+  const walked = walkFormRules(
+    form.children,
+    // Server-resolved data and the validated context only, never the browser's.
+    { data, slot: rules.slot, ...(rules.now ? { now: rules.now } : {}) },
+    (field): EvalValue => {
+      const value = values[field.name];
+      if (value === undefined) return null; // parsed JSON never holds undefined
+      if (value === null && CLEARABLE.has(field.type)) {
+        cleared.push(field.name);
+        return null;
+      }
+      const message = fieldProblem(field, value, data);
+      if (message) {
+        errors.push({ field: field.name, message });
+        return null;
+      }
+      accepted[field.name] = value;
+      return value;
+    },
+  );
+  for (const name of walked.required) {
+    if (!isFilled(walked.values[name]) && !errors.some((error) => error.field === name)) {
+      errors.push({ field: name, message: VALUE_TEXT.required });
     }
-    const message = fieldProblem(field, value, data);
-    if (message) errors.push({ field: name, message });
-    else accepted[name] = value;
   }
   if (errors.length > 0) {
+    const order = walked.shown;
+    errors.sort((a, b) => order.indexOf(a.field) - order.indexOf(b.field));
     throw new InvalidValues(`fields ${errors.map((error) => error.field).join(', ')}`, errors);
   }
-  return { values: accepted, cleared };
+  return { values: accepted, cleared, hidden: [...walked.hidden] };
 }
 
 /**
@@ -118,8 +160,9 @@ export function checkValues(
   form: FormNode,
   values: Readonly<Record<string, JsonValue | undefined>>,
   data: Readonly<Record<string, unknown>> = {},
+  rules: RuleScope = { slot: {} },
 ): JsonObject {
-  return checkSubmission(form, values, data).values;
+  return checkSubmission(form, values, data, rules).values;
 }
 
 const FIELD_PATH = /^\/([a-z][a-zA-Z0-9]{0,31})(?:\/|$)/;

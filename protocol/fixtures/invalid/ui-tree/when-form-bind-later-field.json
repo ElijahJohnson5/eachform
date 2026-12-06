@@ -1,0 +1,171 @@
+{
+  "protocol": 1,
+  "data": {
+    "quote": {
+      "record": {
+        "collection": "quotes",
+        "id": {
+          "bind": "slot.recordId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "gap": "lg",
+    "children": [
+      {
+        "type": "keyValue",
+        "items": [
+          {
+            "label": "Days open",
+            "value": {
+              "days": [
+                {
+                  "bind": "data.quote.createdAt"
+                },
+                {
+                  "bind": "now.today"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Status",
+            "value": "Overdue",
+            "when": {
+              "gt": [
+                {
+                  "days": [
+                    {
+                      "bind": "data.quote.body.due"
+                    },
+                    {
+                      "bind": "now.today"
+                    }
+                  ]
+                },
+                0
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "type": "form",
+        "id": "edit",
+        "submit": {
+          "saveRecord": {
+            "collection": "quotes",
+            "id": {
+              "bind": "slot.recordId"
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "select",
+            "name": "status",
+            "label": "Status",
+            "value": {
+              "bind": "data.quote.body.status"
+            },
+            "options": [
+              {
+                "value": "open",
+                "label": "Open"
+              },
+              {
+                "value": "rejected",
+                "label": "Rejected"
+              }
+            ]
+          },
+          {
+            "type": "when",
+            "test": {
+              "eq": [
+                {
+                  "bind": "form.quantity"
+                },
+                0
+              ]
+            },
+            "then": {
+              "type": "textArea",
+              "name": "reason",
+              "label": "Reason",
+              "value": {
+                "bind": "data.quote.body.reason"
+              },
+              "requiredWhen": {
+                "eq": [
+                  {
+                    "bind": "form.status"
+                  },
+                  "rejected"
+                ]
+              }
+            }
+          },
+          {
+            "type": "input",
+            "inputType": "number",
+            "name": "quantity",
+            "label": "Quantity",
+            "min": 0,
+            "value": {
+              "bind": "data.quote.body.quantity"
+            }
+          },
+          {
+            "type": "moneyInput",
+            "name": "unitPrice",
+            "label": "Unit price",
+            "currency": "USD",
+            "value": {
+              "bind": "data.quote.body.unitPrice"
+            },
+            "requiredWhen": {
+              "gt": [
+                {
+                  "bind": "form.quantity"
+                },
+                0
+              ]
+            }
+          },
+          {
+            "type": "keyValue",
+            "items": [
+              {
+                "label": "Total",
+                "value": {
+                  "round": {
+                    "mul": [
+                      {
+                        "bind": "form.quantity"
+                      },
+                      {
+                        "bind": "form.unitPrice"
+                      }
+                    ]
+                  }
+                },
+                "format": {
+                  "kind": "money",
+                  "currency": "USD"
+                },
+                "when": {
+                  "truthy": {
+                    "bind": "form.quantity"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

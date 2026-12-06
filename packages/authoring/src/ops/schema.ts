@@ -52,6 +52,9 @@ const KIND_SCHEMAS: Readonly<Record<MemberKind, Json>> = {
   viewRefs: { type: 'array', minItems: 1, maxItems: 8, items: ref('viewRef') },
   summaryTiles: ref('summaryView/properties/tiles'),
   summaryGroups: ref('summaryView/properties/groups'),
+  conditionRule: { enum: ['visibleWhen', 'requiredWhen'] },
+  condition: ref('recordCondition'),
+  computation: ref('computation'),
 };
 
 function memberSchema(spec: MemberSpec): Json {

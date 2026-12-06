@@ -85,6 +85,9 @@
     "valid/capability-catalog/storage-v2.json": {
       "digest": "sha256:6a5cf45f95d72d7c509adeb32ef75348b71126c161cae5d26a18e11e1ec7c8fb"
     },
+    "valid/change-facts/added-choice.json": {
+      "digest": "sha256:d3179a396ae55ff08ec24bd1d66f601868707994440d649ec6f9dc73d319a635"
+    },
     "valid/change-facts/first-publish.json": {
       "digest": "sha256:2829b239784227e89926cf40e246cd8caacf8aef8d87f421784ffc23a3262266"
     },
@@ -199,6 +202,9 @@
     "valid/feature-plan/collections.json": {
       "digest": "sha256:834f3f9723f8aadff370e9919673050e0efa127975d1b21950ac3f28677e09be"
     },
+    "valid/feature-plan/conditions-computed.json": {
+      "digest": "sha256:4fd2c21c08701800f7643b26d835192c38fe751741414a70ed38df00072ff2d0"
+    },
     "valid/feature-plan/create-set.json": {
       "digest": "sha256:9307d5e6ef87d1d8394636366232569297c097027f3807485bda348b1a198dc4"
     },
@@ -225,6 +231,9 @@
     },
     "valid/feature-storage/every-field-type.json": {
       "digest": "sha256:7d37d659433b5e95b30ad5c46842104c4328a08f4f42da12e20c8964b9c36260"
+    },
+    "valid/feature-storage/field-kinds.json": {
+      "digest": "sha256:b1775e04f33be2a50f1b456cd71f0cd79e7eb9adeb1993e48157f98fd66daa3e"
     },
     "valid/feature-storage/inspections.json": {
       "digest": "sha256:f8905f7ec703b8c267451c856b9721e8d92582d993953920ae70a9156ca7ff89"
@@ -559,6 +568,9 @@
     "valid/slot-response/record-missing.json": {
       "digest": "sha256:31f8dbe4c9f9c407da4b1324ed1a6ae4a6be485b6ec75509783d65e7bd39bf65"
     },
+    "valid/slot-response/request-day.json": {
+      "digest": "sha256:754b08097eb8cf7545e1cdd6a16878217b7e292156b06fe1a32b5098170b7740"
+    },
     "valid/slot-response/two-panels.json": {
       "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
     },
@@ -616,8 +628,14 @@
     "valid/submit-request/form-32-values.json": {
       "digest": "sha256:3d2ffd0f29f3089c5d74450140987387e24610d60583544eba914a0d820cd212"
     },
+    "valid/submit-request/form-clear-field.json": {
+      "digest": "sha256:67c3332971ba62dc6469bec911167d6209efa05011c0a56988bf4cef3148e3ae"
+    },
     "valid/submit-request/form-inspection.json": {
       "digest": "sha256:4a749e3a53538dcd5275e8699fe0cf467d936adef52491b8ebd0b1af0ccf872f"
+    },
+    "valid/submit-request/form-long-text.json": {
+      "digest": "sha256:02adc329667b11dfc5f209901ab98af455c45f36610dbb8f2c7404578919fa75"
     },
     "valid/submit-request/form-new-record.json": {
       "digest": "sha256:722df3ccf8e42bff2419f21679f497e65873d29bcd3ff0fd5bcbecd867624c6b"
@@ -643,11 +661,17 @@
     "valid/ui-tree/button-at-root.json": {
       "digest": "sha256:b03c9466deb04d884ca9071ff6a127898ebfc066806d83f030222f0078f487a7"
     },
+    "valid/ui-tree/conditions-and-computed.json": {
+      "digest": "sha256:e123fc18326e5e8dd593a521ed69618f6d15297d181826d2da8f3048d577c612"
+    },
     "valid/ui-tree/depth-12-condition-depth-4.json": {
       "digest": "sha256:698c05133c1564306db38272f5c9e6f125f41bda6c71ee4bfd1967e098ba90e5"
     },
     "valid/ui-tree/every-field-option.json": {
       "digest": "sha256:80aeff966bf755e02b8c28fff269be5d181c3e25a91b4c610f9f845be0800a35"
+    },
+    "valid/ui-tree/field-kinds.json": {
+      "digest": "sha256:1b723f162b891b419e50aef8a7c6cf201a8c4481a18f213f334ff05ad2d20e42"
     },
     "valid/ui-tree/form-32-fields.json": {
       "digest": "sha256:cefd5fa051cd8676143905b34ce452ecc9c1c6e0366f7efaa3c206908d6b2018"
@@ -669,6 +693,9 @@
     },
     "valid/ui-tree/json-depth-31.json": {
       "digest": "sha256:f2fc28222fb47ce6eab0e1a5ecc2d05ca65425ba1dc02282ebc7d35a54c8e107"
+    },
+    "valid/ui-tree/key-value-choice.json": {
+      "digest": "sha256:0d830112746df6009766cfbf0afe52b12a3c3b96506b490ad591b36ba034043a"
     },
     "valid/ui-tree/list-items.json": {
       "digest": "sha256:245237d390d2dcf4cc3582fe810605572fe21a9cb4d11b065d89bdcd4f1ebe5a"
@@ -693,24 +720,6 @@
     },
     "valid/ui-tree/summary.json": {
       "digest": "sha256:14270c4fab1ee5cbb640acf8b5e7ea99032a046a0c9655aea2987f2db973375d"
-    },
-    "valid/change-facts/added-choice.json": {
-      "digest": "sha256:d3179a396ae55ff08ec24bd1d66f601868707994440d649ec6f9dc73d319a635"
-    },
-    "valid/feature-storage/field-kinds.json": {
-      "digest": "sha256:b1775e04f33be2a50f1b456cd71f0cd79e7eb9adeb1993e48157f98fd66daa3e"
-    },
-    "valid/submit-request/form-clear-field.json": {
-      "digest": "sha256:67c3332971ba62dc6469bec911167d6209efa05011c0a56988bf4cef3148e3ae"
-    },
-    "valid/submit-request/form-long-text.json": {
-      "digest": "sha256:02adc329667b11dfc5f209901ab98af455c45f36610dbb8f2c7404578919fa75"
-    },
-    "valid/ui-tree/field-kinds.json": {
-      "digest": "sha256:1b723f162b891b419e50aef8a7c6cf201a8c4481a18f213f334ff05ad2d20e42"
-    },
-    "valid/ui-tree/key-value-choice.json": {
-      "digest": "sha256:0d830112746df6009766cfbf0afe52b12a3c3b96506b490ad591b36ba034043a"
     }
   },
   "invalid": {
@@ -3383,8 +3392,8 @@
       "reason": "form.* only in thenAction.input"
     },
     "invalid/ui-tree/form-bind-in-text.json": {
-      "stage": "schema",
-      "reason": "form.* only in thenAction.input"
+      "stage": "semantic",
+      "reason": "form.* only inside a form (thenAction, its fields and displays)"
     },
     "invalid/ui-tree/form-bind-other-form-field.json": {
       "stage": "semantic",
@@ -4005,6 +4014,66 @@
     "invalid/submit-request/value-string-10001.json": {
       "stage": "schema",
       "reason": "strings at most 10,000 code points (a text area)"
+    },
+    "invalid/ui-tree/form-bind-outside-form.json": {
+      "stage": "semantic",
+      "reason": "form.* binds only inside a form"
+    },
+    "invalid/ui-tree/when-form-bind-later-field.json": {
+      "stage": "semantic",
+      "reason": "a when test reads only fields before it"
+    },
+    "invalid/ui-tree/when-form-bind-own-branch.json": {
+      "stage": "semantic",
+      "reason": "a when test cannot read a field it shows"
+    },
+    "invalid/ui-tree/required-when-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "requiredWhen names a field of its form"
+    },
+    "invalid/ui-tree/computed-unknown-form-field.json": {
+      "stage": "semantic",
+      "reason": "a displayed form value names a field of its form"
+    },
+    "invalid/ui-tree/link-context-form-bind.json": {
+      "stage": "semantic",
+      "reason": "links never read form values"
+    },
+    "invalid/ui-tree/computation-depth-7.json": {
+      "stage": "semantic",
+      "reason": "computations nest at most 6 deep"
+    },
+    "invalid/ui-tree/add-one-operand.json": {
+      "stage": "schema",
+      "reason": "add takes 2-8 operands"
+    },
+    "invalid/ui-tree/add-nine-operands.json": {
+      "stage": "schema",
+      "reason": "add takes 2-8 operands"
+    },
+    "invalid/ui-tree/computation-two-operators.json": {
+      "stage": "schema",
+      "reason": "a computation has one operator"
+    },
+    "invalid/ui-tree/now-binding-time-zone.json": {
+      "stage": "schema",
+      "reason": "only now.today is a binding"
+    },
+    "invalid/ui-tree/field-value-form-bind.json": {
+      "stage": "schema",
+      "reason": "a field starts from data or slot, never form"
+    },
+    "invalid/ui-tree/required-when-not-condition.json": {
+      "stage": "schema",
+      "reason": "requiredWhen is a condition"
+    },
+    "invalid/slot-response/now-not-a-day.json": {
+      "stage": "semantic",
+      "reason": "now.today is a real calendar day"
+    },
+    "invalid/slot-response/now-without-time-zone.json": {
+      "stage": "schema",
+      "reason": "now has today and timeZone"
     }
   }
 }

@@ -20,8 +20,10 @@ import type {
   NavigationEntry,
   PlanBinding,
   PlanCollection,
+  PlanComputation,
   PlanLink,
   PlanPage,
+  PlanRecordCondition,
   PlanSort,
   PlanSummaryGroup,
   PlanSummaryTile,
@@ -277,6 +279,43 @@ export interface SetSummaryGroupsOp {
   readonly groups: readonly PlanSummaryGroup[];
 }
 
+/**
+ * Conditional UI (ADR-0037): when a view entry shows (`visibleWhen`) or a form field is required
+ * (`requiredWhen`), depending on other fields of the record; `null` removes the condition. The
+ * entry is the one showing or asking for record field `field`, or (for a computed or fixed value)
+ * the one labelled `label`: exactly one of the two.
+ */
+export interface SetFieldConditionOp {
+  readonly op: 'setFieldCondition';
+  readonly page: string;
+  readonly view: string;
+  readonly field?: string;
+  readonly label?: string;
+  readonly rule: 'visibleWhen' | 'requiredWhen';
+  readonly condition: PlanRecordCondition | null;
+}
+
+/**
+ * Computed values (ADR-0037): a value computed from the record's fields, shown with `label`
+ * before the entry for record field (or labelled) `before`, or last.
+ */
+export interface AddComputedFieldOp {
+  readonly op: 'addComputedField';
+  readonly page: string;
+  readonly view: string;
+  readonly label: string;
+  readonly compute: PlanComputation;
+  readonly before?: string;
+}
+
+/** Removes the computed value labelled `label`. */
+export interface RemoveComputedFieldOp {
+  readonly op: 'removeComputedField';
+  readonly page: string;
+  readonly view: string;
+  readonly label: string;
+}
+
 /** Escape hatch: the whole plan (the single-shot fallback adapter, repairs). */
 export interface ReplacePlanOp {
   readonly op: 'replacePlan';
@@ -311,6 +350,9 @@ export type PlanOp =
   | RemoveActionStepOp
   | SetSummaryTilesOp
   | SetSummaryGroupsOp
+  | SetFieldConditionOp
+  | AddComputedFieldOp
+  | RemoveComputedFieldOp
   | ReplacePlanOp;
 
 export type PlanOpKind = PlanOp['op'];
@@ -344,6 +386,9 @@ export const PLAN_OP_KINDS: readonly PlanOpKind[] = [
   'removeActionStep',
   'setSummaryTiles',
   'setSummaryGroups',
+  'setFieldCondition',
+  'addComputedField',
+  'removeComputedField',
   'replacePlan',
 ];
 

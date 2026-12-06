@@ -16,6 +16,9 @@
  * stable `code` and a JSON-pointer-like `path`, never data values.
  */
 
+import { isCalendarDate } from '@eachform/protocol/values';
+import type { RequestDay } from '@eachform/protocol/values';
+
 import {
   DIAGNOSTIC_ID_PATTERN,
   FEATURE_ID_PATTERN,
@@ -114,7 +117,7 @@ function panelData(
 /** A slot-response panel (closed: no `forms`, `collections` or other members). */
 function panel(value: unknown, path: string): ValidPanel {
   const raw = object(value, path, 'panel');
-  keys(raw, path, ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], []);
+  keys(raw, path, ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], ['now']);
   const feature = patterned(
     raw['feature'],
     `${path}/feature`,
@@ -135,7 +138,23 @@ function panel(value: unknown, path: string): ValidPanel {
   );
   const validTree = tree(raw['tree'], `${path}/tree`);
   const data = panelData(raw['data'], validTree.data, path);
-  return { feature, panelId, diagnosticId, tree: validTree, data };
+  const panelInfo = { feature, panelId, diagnosticId, tree: validTree, data };
+  return raw['now'] === undefined ? panelInfo : { ...panelInfo, now: panelNow(raw['now'], path) };
+}
+
+const TIME_ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+/-]*$/;
+
+/** A panel's `now` (ADR-0037): a real calendar day and an IANA time-zone name. */
+function panelNow(value: unknown, path: string): RequestDay {
+  const at = `${path}/now`;
+  const raw = object(value, at, 'now');
+  keys(raw, at, ['today', 'timeZone'], []);
+  const today = raw['today'];
+  if (typeof today !== 'string' || !isCalendarDate(today)) {
+    throw new Invalid('bad_type', `${at}/today`, 'must be a calendar day YYYY-MM-DD');
+  }
+  const timeZone = patterned(raw['timeZone'], `${at}/timeZone`, TIME_ZONE_PATTERN, 64);
+  return { today, timeZone };
 }
 
 /** Validates one panel of a slot response, including its tree and its data. */

@@ -21,7 +21,12 @@ import {
   routeFiles,
   unmappedComponents,
 } from './doctor-files.ts';
-import { catalogKinds, unstyledKinds } from './doctor-kinds.ts';
+import {
+  catalogConditions,
+  catalogKinds,
+  unmappedNextToInput,
+  unstyledKinds,
+} from './doctor-kinds.ts';
 import { compareExport } from './exports.ts';
 import type { ProbeResult } from './probe.ts';
 import { projectPaths } from './project.ts';
@@ -329,6 +334,20 @@ export function serverChecks(
         1,
         'EF0155',
         `field kinds use the SDK's default controls while your inputs are styled: map ${unstyled.join(', ')}`,
+      ),
+    );
+  }
+  if (
+    catalogConditions(loaded.catalog?.document) &&
+    unmappedNextToInput(project.root, ['Reveal']).length > 0
+  ) {
+    findings.push(
+      problem(
+        'warn',
+        'components',
+        1,
+        'EF0156',
+        "conditional fields open with the SDK's default Reveal while your inputs are styled: map Reveal",
       ),
     );
   }

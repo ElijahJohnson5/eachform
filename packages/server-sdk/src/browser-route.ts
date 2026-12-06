@@ -358,9 +358,12 @@ export function splitResolvedContext(resolved: unknown): {
     throw new RouteError('internal', 'resolveContext returned a malformed context', 'error');
   }
   // Patterns, lengths and uniqueness are checked when the slot-request is validated.
+  // The request's time zone (ADR-0037) stays in the process; only the day it gives is sent.
+  const timeZone = resolved['timeZone'];
   const trusted: TrustedContext = Object.freeze({
     tenantId,
     actor: Object.freeze({ id, roles: Object.freeze([...roles]) }),
+    ...(typeof timeZone === 'string' ? { timeZone } : {}),
   });
   return { trusted, host: resolved['host'] };
 }

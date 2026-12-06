@@ -33,6 +33,18 @@ const mentions = (source: string, name: string): boolean =>
   new RegExp(`\\b${name}\\s*[:,}]`, 'u').test(source);
 
 /**
+ * Whether a catalog lets Studio author conditional fields (`storage.expressions` has
+ * `conditions`, ADR-0037): their branches open and close through the `Reveal` component.
+ */
+export function catalogConditions(catalog: unknown): boolean {
+  if (typeof catalog !== 'object' || catalog === null) return false;
+  const storage: unknown = Reflect.get(catalog, 'storage');
+  const expressions: unknown =
+    typeof storage === 'object' && storage !== null ? Reflect.get(storage, 'expressions') : null;
+  return Array.isArray(expressions) && expressions.includes('conditions');
+}
+
+/**
  * Kind components of `kinds` that no client module maps, when some client module maps `Input`;
  * empty when the app maps no form controls (it uses the defaults throughout).
  */
@@ -41,6 +53,14 @@ export function unstyledKinds(root: string, kinds: readonly string[]): string[] 
     const name = KIND_COMPONENTS[kind];
     return name === undefined ? [] : [name];
   });
+  return unmappedNextToInput(root, wanted);
+}
+
+/**
+ * Components of `wanted` that no client module maps, when some client module maps `Input`;
+ * empty when the app maps no form controls.
+ */
+export function unmappedNextToInput(root: string, wanted: readonly string[]): string[] {
   if (wanted.length === 0) return [];
   let stylesInputs = false;
   const mapped = new Set<string>();

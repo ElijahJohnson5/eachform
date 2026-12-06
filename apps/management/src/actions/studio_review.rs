@@ -450,4 +450,47 @@ mod tests {
             ]
         );
     }
+
+    /// ADR-0037: a field shown only under a condition and a computed row are named by their
+    /// labels like any other, so adding one reads as a page-content change.
+    #[test]
+    fn conditional_fields_and_computed_rows_show_their_labels() {
+        let root = json!({
+            "type": "form",
+            "id": "visit",
+            "submitLabel": "Save",
+            "submit": { "saveRecord": { "collection": "visits", "id": { "bind": "slot.recordId" } } },
+            "children": [
+                { "type": "checkbox", "name": "followUp", "label": "Follow-up needed" },
+                {
+                    "type": "when",
+                    "test": { "eq": [{ "bind": "form.followUp" }, true] },
+                    "then": {
+                        "type": "dateInput", "name": "followUpOn", "label": "Follow up on",
+                        "requiredWhen": { "eq": [{ "bind": "form.followUp" }, true] }
+                    },
+                    "else": { "type": "text", "value": "No follow-up" }
+                },
+                {
+                    "type": "keyValue",
+                    "items": [{
+                        "label": "Days until follow-up",
+                        "value": { "days": [{ "bind": "now.today" }, { "bind": "form.followUpOn" }] },
+                        "when": { "eq": [{ "bind": "form.followUp" }, true] }
+                    }]
+                }
+            ]
+        });
+        let mut labels = Vec::new();
+        collect_labels(&root, &mut labels);
+        assert_eq!(
+            labels,
+            [
+                "Follow-up needed",
+                "Follow up on",
+                "No follow-up",
+                "Days until follow-up"
+            ]
+        );
+    }
 }

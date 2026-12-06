@@ -21,6 +21,7 @@ import {
   viewOf,
   viewsOver,
 } from './access.ts';
+import { expressionLines } from './changelog-expressions.ts';
 import { summaryAddedLine, summaryLines } from './changelog-summary.ts';
 import { viewFieldLines } from './changelog-views.ts';
 import {
@@ -183,6 +184,10 @@ export function changeLines(
     }
     case 'setViewFields':
       return viewFieldLines(before, after, op);
+    case 'setFieldCondition':
+    case 'addComputedField':
+    case 'removeComputedField':
+      return expressionLines(op, before, after);
     case 'setViewFilter': {
       const place = placeName(after, op.page, op.view);
       const collection = collectionOfView(viewIn(after, op.page, op.view));

@@ -206,7 +206,8 @@ describe('validateTree: shape', () => {
   });
 
   it('rejects an object expression, array expression and non-finite number', () => {
-    expect(codeOf(treeWith(text({ value: 'x' })))).toBe('unknown_key');
+    // An object without `bind` is a computation (ADR-0037): `value` is no operator.
+    expect(codeOf(treeWith(text({ value: 'x' })))).toBe('bad_enum');
     expect(codeOf(treeWith(text(['x'])))).toBe('bad_type');
     expect(codeOf(treeWith(text(Number.POSITIVE_INFINITY)))).toBe('bad_number');
   });

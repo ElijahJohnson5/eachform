@@ -6,8 +6,9 @@ use serde_json::{Map, Value};
 
 use super::summary;
 use super::{
-    MAX_BUTTONS, MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_RECORD_SOURCES,
-    MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, array, bind_path, object, same_json, str_of,
+    MAX_BUTTONS, MAX_COMPUTATION_DEPTH, MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS,
+    MAX_RECORD_SOURCES, MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, array, bind_path, object, same_json,
+    str_of,
 };
 use crate::sequence;
 
@@ -15,6 +16,18 @@ use crate::sequence;
 struct FormScope {
     id: String,
     fields: BTreeSet<String>,
+    /// `form.<field>` reads that may name any field of the form (checked when it ends).
+    reads: BTreeSet<String>,
+}
+
+/// Which `form.<field>` reads an expression may make (ADR-0037): none (outside forms, links,
+/// buttons), only fields before it (a `when` test inside a form) or any field of the form
+/// (displayed values, key-value `when`, `requiredWhen`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FormReads {
+    None,
+    Before,
+    Any,
 }
 
 struct TreeWalk<'a> {
@@ -30,8 +43,44 @@ struct TreeWalk<'a> {
 }
 
 impl TreeWalk<'_> {
-    /// A `data.<key>` binding names a declared key; `item.*` appears only inside list items.
-    fn check_expression(&self, expression: Option<&Value>) -> Result<(), String> {
+    /// A `data.<key>` binding names a declared key; `item.*` appears only inside list items;
+    /// `form.<field>` only inside a form, as `reads` allows; computations nest at most
+    /// [`MAX_COMPUTATION_DEPTH`] deep.
+    fn check_expression(
+        &mut self,
+        expression: Option<&Value>,
+        reads: FormReads,
+    ) -> Result<(), String> {
+        self.check_expression_at(expression, reads, 0)
+    }
+
+    fn check_expression_at(
+        &mut self,
+        expression: Option<&Value>,
+        reads: FormReads,
+        depth: usize,
+    ) -> Result<(), String> {
+        if let Some(computation) = expression
+            .and_then(Value::as_object)
+            .filter(|object| !object.contains_key("bind"))
+        {
+            if depth + 1 > MAX_COMPUTATION_DEPTH {
+                return Err(format!(
+                    "computation nesting exceeds {MAX_COMPUTATION_DEPTH}"
+                ));
+            }
+            for operand in computation.values() {
+                match operand.as_array() {
+                    Some(items) => {
+                        for item in items {
+                            self.check_expression_at(Some(item), reads, depth + 1)?;
+                        }
+                    }
+                    None => self.check_expression_at(Some(operand), reads, depth + 1)?,
+                }
+            }
+            return Ok(());
+        }
         let Some(path) = bind_path(expression) else {
             return Ok(());
         };
@@ -48,12 +97,39 @@ impl TreeWalk<'_> {
             Some("item") if !self.in_list_item => {
                 return Err(format!("binding `{path}` is outside a list item"));
             }
+            Some("form") => {
+                let field = segments.next().unwrap_or("");
+                self.check_form_read(path, field, reads)?;
+            }
             _ => {}
         }
         Ok(())
     }
 
-    fn check_condition(&self, condition: &Value, depth: usize) -> Result<(), String> {
+    /// A `form.<field>` read in an expression (ADR-0037).
+    fn check_form_read(&mut self, path: &str, field: &str, reads: FormReads) -> Result<(), String> {
+        let Some(form) = self.form.as_mut().filter(|_| reads != FormReads::None) else {
+            return Err(format!(
+                "binding `{path}` is outside a form's fields and displays"
+            ));
+        };
+        if reads == FormReads::Any {
+            form.reads.insert(field.to_owned());
+        } else if !form.fields.contains(field) {
+            return Err(format!(
+                "a `when` test in form `{}` binds `{path}`, which is not a field before it",
+                form.id
+            ));
+        }
+        Ok(())
+    }
+
+    fn check_condition(
+        &mut self,
+        condition: &Value,
+        depth: usize,
+        reads: FormReads,
+    ) -> Result<(), String> {
         if depth > MAX_CONDITION_DEPTH {
             return Err(format!("condition nesting exceeds {MAX_CONDITION_DEPTH}"));
         }
@@ -62,21 +138,30 @@ impl TreeWalk<'_> {
         };
         for (operator, operand) in condition {
             match operator.as_str() {
-                "not" => self.check_condition(operand, depth + 1)?,
+                "not" => self.check_condition(operand, depth + 1, reads)?,
                 "all" | "any" => {
                     for item in array(Some(operand)) {
-                        self.check_condition(item, depth + 1)?;
+                        self.check_condition(item, depth + 1, reads)?;
                     }
                 }
-                "truthy" => self.check_expression(Some(operand))?,
+                "truthy" => self.check_expression(Some(operand), reads)?,
                 _ => {
                     for item in array(Some(operand)) {
-                        self.check_expression(Some(item))?;
+                        self.check_expression(Some(item), reads)?;
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    /// `form.*` reads a condition here may make: `inside` a form, else none.
+    fn reads_in_form(&self, inside: FormReads) -> FormReads {
+        if self.form.is_some() {
+            inside
+        } else {
+            FormReads::None
+        }
     }
 
     fn add_trigger(&mut self, id: &str) -> Result<(), String> {
@@ -95,20 +180,29 @@ impl TreeWalk<'_> {
         if depth > MAX_UI_TREE_DEPTH {
             return Err(format!("node depth exceeds {MAX_UI_TREE_DEPTH}"));
         }
-        self.check_expression(node.get("value"))?;
+        self.check_expression(node.get("value"), FormReads::Any)?;
         for item in array(node.get("items")) {
-            self.check_expression(item.get("value"))?;
+            self.check_expression(item.get("value"), FormReads::Any)?;
+            if let Some(when) = item.get("when") {
+                let reads = self.reads_in_form(FormReads::Any);
+                self.check_condition(when, 1, reads)?;
+            }
             self.check_expression(
                 item.get("format")
                     .and_then(|format| format.get("options"))
                     .and_then(|options| options.get("items")),
+                FormReads::Any,
             )?;
         }
-        self.check_expression(node.get("options").and_then(|options| options.get("items")))?;
+        self.check_expression(
+            node.get("options").and_then(|options| options.get("items")),
+            FormReads::Any,
+        )?;
         match str_of(node, "type") {
             "when" => {
                 if let Some(test) = node.get("test") {
-                    self.check_condition(test, 1)?;
+                    let reads = self.reads_in_form(FormReads::Before);
+                    self.check_condition(test, 1, reads)?;
                 }
             }
             "form" => return self.visit_form(node, depth),
@@ -118,7 +212,7 @@ impl TreeWalk<'_> {
                 if self.in_list_item {
                     return Err("lists cannot nest".to_owned());
                 }
-                self.check_expression(node.get("items"))?;
+                self.check_expression(node.get("items"), FormReads::Any)?;
                 self.in_list_item = true;
                 self.visit(node.get("item").unwrap_or(&Value::Null), depth + 1)?;
                 self.in_list_item = false;
@@ -133,7 +227,7 @@ impl TreeWalk<'_> {
             "link" => {
                 if let Some(context) = node.get("context").and_then(Value::as_object) {
                     for value in context.values() {
-                        self.check_expression(Some(value))?;
+                        self.check_expression(Some(value), FormReads::None)?;
                     }
                 }
             }
@@ -151,7 +245,7 @@ impl TreeWalk<'_> {
                 self.add_trigger(str_of(node, "id"))?;
                 if let Some(input) = node.get("input").and_then(Value::as_object) {
                     for value in input.values() {
-                        self.check_expression(Some(value))?;
+                        self.check_expression(Some(value), FormReads::None)?;
                     }
                 }
             }
@@ -184,11 +278,21 @@ impl TreeWalk<'_> {
         self.form = Some(FormScope {
             id: id.to_owned(),
             fields: BTreeSet::new(),
+            reads: BTreeSet::new(),
         });
         for child in array(node.get("children")) {
             self.visit(child, depth + 1)?;
         }
-        let fields = self.form.take().map(|form| form.fields).unwrap_or_default();
+        let (fields, reads) = self
+            .form
+            .take()
+            .map(|form| (form.fields, form.reads))
+            .unwrap_or_default();
+        if let Some(field) = reads.iter().find(|field| !fields.contains(field.as_str())) {
+            return Err(format!(
+                "form `{id}` binds `form.{field}`, which is not one of its fields"
+            ));
+        }
         let submit = node.get("submit").unwrap_or(&Value::Null);
         if submit.get("saveRecord").is_some() && submit.get("createRecord").is_some() {
             return Err(format!("form `{id}` both saves and creates a record"));
@@ -247,6 +351,9 @@ impl TreeWalk<'_> {
                 "form `{}` has more than {MAX_FORM_FIELDS} fields",
                 form.id
             ));
+        }
+        if let Some(required_when) = node.get("requiredWhen") {
+            self.check_condition(required_when, 1, FormReads::Any)?;
         }
         if str_of(node, "type") == "select" {
             let mut values = BTreeSet::new();

@@ -10,6 +10,7 @@
 import { canonicalize } from '@eachform/protocol';
 import type { FeaturePlan, PlanView } from '@eachform/protocol';
 
+import { viewRuleSentences } from './ops/describe-expressions.ts';
 import { choiceLabel, fieldLabel } from './ops/describe.ts';
 import {
   isCollectionView,
@@ -87,6 +88,24 @@ function labels(page: NonNullable<FeaturePlan['pages'][string]>): string[] {
     for (const link of view.links ?? []) out.push(link.label);
   }
   return sorted(out);
+}
+
+/** A plan's pages and collections as the label helpers read them. */
+const asPlan = (given: Plan): FeaturePlan => ({
+  planVersion: 1,
+  pins: { catalog: '', contract: '' },
+  ...given,
+});
+
+/**
+ * The computed values and conditions of page `id` as sentences (ADR-0037): "“Reason” shows only
+ * when Status is Rejected", "“Total” is Quantity × Unit price".
+ */
+function rules(given: Plan, id: string): string[] {
+  const plan = asPlan(given);
+  const page = plan.pages[id];
+  if (page === undefined) return [];
+  return pageViews(page, '').flatMap(({ view }) => viewRuleSentences({ plan, view }));
 }
 
 /** The review facts of a plan. */
@@ -176,12 +195,20 @@ export function changesOf(base: Plan, draft: Plan): DraftChange[] {
     if (!same(before.audience?.roles ?? null, after.audience?.roles ?? null)) {
       add('audience', id, before.audience?.roles ?? null, after.audience?.roles ?? null);
     }
+    const rulesBefore = rules(base, id);
+    const rulesAfter = rules(draft, id);
+    const ruled = rulesAfter.filter((rule) => !rulesBefore.includes(rule));
+    const unruled = rulesBefore.filter((rule) => !rulesAfter.includes(rule));
+    // What shows or is required when, and what is computed (ADR-0037), in sentences.
+    if (ruled.length > 0 || unruled.length > 0) add('page_rules', id, unruled, ruled);
     const labelsBefore = labels(before);
     const labelsAfter = labels(after);
     const added = labelsAfter.filter((label) => !labelsBefore.includes(label));
     const removed = labelsBefore.filter((label) => !labelsAfter.includes(label));
     if (added.length > 0 || removed.length > 0) add('page_content', id, removed, added);
-    else if (!same(before, after)) add('page_layout', id, null, null);
+    else if (!same(before, after) && ruled.length === 0 && unruled.length === 0) {
+      add('page_layout', id, null, null);
+    }
   }
   const collectionNames = sorted([
     ...Object.keys(base.collections ?? {}),
@@ -224,7 +251,7 @@ function addedChoices(
   name: string,
 ): { readonly field: string; readonly values: readonly string[] }[] {
   // The label helpers read only pages and collections.
-  const draft: FeaturePlan = { planVersion: 1, pins: { catalog: '', contract: '' }, ...given };
+  const draft = asPlan(given);
   const before = base.collections?.[name]?.record.properties ?? {};
   const after = draft.collections?.[name]?.record.properties ?? {};
   return Object.entries(after).flatMap(([field, schema]) => {

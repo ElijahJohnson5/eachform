@@ -29,13 +29,26 @@ import {
 } from './ops/access.ts';
 import { choiceLabel, choiceOptions, fieldLabel, sortWords, words } from './ops/describe.ts';
 import type { ViewField } from './ops/types.ts';
+import { conditionFields, entryRules } from './outline-expressions.ts';
+import type { ConditionField, OutlineFieldRules } from './outline-expressions.ts';
 
-export interface OutlineField {
-  /** Stable within its view (`field:serial`, `input:note`). */
+export type {
+  Comparator,
+  ConditionField,
+  OutlineComputed,
+  OutlineFieldRules,
+  OutlineRule,
+} from './outline-expressions.ts';
+
+export interface OutlineField extends OutlineFieldRules {
+  /** Stable within its view (`field:serial`, `input:note`, `computed:Total`). */
   readonly key: string;
   readonly label: string;
-  /** `display` (a shown value), `control` (a form input) or `input` (an action input). */
-  readonly kind: 'display' | 'control' | 'input';
+  /**
+   * `display` (a shown value), `control` (a form input), `input` (an action input) or `computed`
+   * (a value computed from the record's fields, ADR-0037; removed by label).
+   */
+  readonly kind: 'display' | 'control' | 'input' | 'computed';
   /** The record field, for a collection view's entry. */
   readonly field: string | null;
   /** The entry as it is in the plan (sent back whole in `setViewFields`). */
@@ -57,6 +70,12 @@ export interface OutlineView {
   readonly canAddField: boolean;
   /** Whether a new field may be required (its collection was never published). */
   readonly requiredAllowed: boolean;
+  /**
+   * The fields a condition or computed value of this view may read (ADR-0037): in a form its
+   * controls in order (a `visibleWhen` reads only those above its entry), else the record's fields.
+   * Empty for host data, summaries and actions.
+   */
+  readonly conditionFields: readonly ConditionField[];
   /**
    * A list of records: its filter (sent back whole when its order changes), its order (`null`:
    * by creation time) and the fields it may be sorted by, with each direction in words.
@@ -107,18 +126,31 @@ export interface DraftOutline {
   readonly fieldTypes: readonly string[];
   /** Entities a reference field may name, with what to call them ("Person", "Job"). */
   readonly references: readonly { readonly entity: string; readonly label: string }[];
+  /** What the host evaluates in pages (its catalog's `storage.expressions`, ADR-0037). */
+  readonly expressions: readonly ('conditions' | 'computed')[];
 }
 
 const FIELD_VIEW_KINDS: ReadonlySet<string> = new Set(['list', 'detail', 'edit', 'create']);
 const isForm = (kind: string): boolean => kind === 'edit' || kind === 'create';
 
-function fieldOf(entry: ViewField, kind: PlanView['kind']): OutlineField {
+function kindOf(entry: ViewField, kind: PlanView['kind']): OutlineField['kind'] {
+  if (isInputField(entry)) return 'input';
+  if ('value' in entry && 'compute' in entry.value) return 'computed';
+  return isForm(kind) || 'field' in entry ? 'control' : 'display';
+}
+
+function fieldOf(
+  entry: ViewField,
+  kind: PlanView['kind'],
+  rules: OutlineFieldRules = {},
+): OutlineField {
   return {
     key: entryKey(entry),
     label: entry.label,
-    kind: isInputField(entry) ? 'input' : isForm(kind) || 'field' in entry ? 'control' : 'display',
+    kind: kindOf(entry, kind),
     field: recordFieldOf(entry) ?? null,
     entry,
+    ...rules,
   };
 }
 
@@ -143,7 +175,12 @@ function viewOutline(
   const collection = isCollectionView(view) || isSummaryView(view) ? view.collection : null;
   const definition = collection === null ? undefined : collectionOf(plan, collection);
   const fields = entriesOf(view).map((entry) =>
-    withChoices(plan, collection, definition, fieldOf(entry, view.kind)),
+    withChoices(
+      plan,
+      collection,
+      definition,
+      fieldOf(entry, view.kind, entryRules(plan, view, entry)),
+    ),
   );
   const shown = new Set(fields.map((field) => field.field).filter((name) => name !== null));
   const hidden =
@@ -175,6 +212,7 @@ function viewOutline(
     hidden,
     canAddField: definition !== undefined && FIELD_VIEW_KINDS.has(view.kind),
     requiredAllowed: collection !== null && published?.collections?.[collection] === undefined,
+    conditionFields: definition === undefined ? [] : conditionFields(plan, view, definition),
     ...(view.kind === 'list' && isCollectionView(view) && definition && collection !== null
       ? { order: listOrder(plan, view, collection, definition) }
       : {}),
@@ -293,6 +331,7 @@ export function outlineOf(
     pages,
     roles: roleChoices(catalog),
     fieldTypes: catalog.storage?.fieldTypes ?? [],
+    expressions: catalog.storage?.expressions ?? [],
     references: Object.keys(referableEntities(catalog)).map((entity) => ({
       entity,
       label: entityLabel(entity),

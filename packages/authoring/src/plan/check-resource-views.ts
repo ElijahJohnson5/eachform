@@ -7,7 +7,8 @@
 
 import type { PlanBinding, ResourceView } from '@eachform/protocol';
 
-import { bindingKind } from './binding.ts';
+import { bindingKind, isComputedValue } from './binding.ts';
+import { checkResourceExpressions } from './check-expressions.ts';
 import { checkLinks } from './check-links.ts';
 import type { Capability, CheckContext, PageScope, Report, ValueTypes } from './check-support.ts';
 import { SCALARS, checkLiteral, list, pointerSegment } from './check-support.ts';
@@ -186,7 +187,9 @@ export function checkResourceView(
     surface: page.surface,
     report,
   };
+  checkResourceExpressions(ctx, view.fields, vat);
   for (const [index, displayed] of view.fields.entries()) {
+    if (isComputedValue(displayed.value)) continue;
     checkDisplayed(displayed.value, `${vat}/fields/${index}/value`, scope);
     if (displayed.options !== undefined) {
       report(

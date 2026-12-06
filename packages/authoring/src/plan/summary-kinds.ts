@@ -67,7 +67,11 @@ export function choiceLabelsOf(
         continue;
       for (const entry of view.fields) {
         const shown =
-          'field' in entry ? entry.field : 'value' in entry ? entry.value.field : undefined;
+          'field' in entry
+            ? entry.field
+            : 'value' in entry && !('compute' in entry.value)
+              ? entry.value.field
+              : undefined;
         if (shown !== field || !('options' in entry) || entry.options === undefined) continue;
         for (const [value, label] of Object.entries(entry.options)) {
           if (label !== undefined && values.has(value) && !Object.hasOwn(labels, value)) {

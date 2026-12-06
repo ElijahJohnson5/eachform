@@ -203,6 +203,7 @@ pub(super) fn check_servable(
             Expression::Literal(Literal::String(id)) => Ok(id.clone()),
             Expression::Literal(_) => Err("a record id literal is not a string".to_owned()),
             Expression::Bind(_) => Ok("probe".to_owned()),
+            Expression::Compute(_) => Err("a record id cannot be computed".to_owned()),
         },
         probe_scalar,
     )?;
@@ -224,6 +225,7 @@ fn probe_scalar(expression: &Expression) -> Result<Value, String> {
         Expression::Literal(Literal::Number(value)) => Ok(Value::Number(value.clone())),
         Expression::Literal(Literal::String(value)) => Ok(Value::String(value.clone())),
         Expression::Bind(_) => Ok(Value::String("probe".to_owned())),
+        Expression::Compute(_) => Err("a query or set value cannot be computed".to_owned()),
     }
 }
 
@@ -242,6 +244,7 @@ pub(super) fn check_servable_page(
             Expression::Literal(Literal::String(id)) => Ok(id.clone()),
             Expression::Literal(_) => Err("a record id literal is not a string".to_owned()),
             Expression::Bind(_) => Ok("probe".to_owned()),
+            Expression::Compute(_) => Err("a record id cannot be computed".to_owned()),
         },
         probe_scalar,
     )?;

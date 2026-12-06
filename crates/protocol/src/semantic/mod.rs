@@ -30,6 +30,8 @@ pub const MAX_UI_TREE_NODES: usize = 200;
 pub const MAX_UI_TREE_DEPTH: usize = 12;
 /// Deepest condition nesting in a `when` test; the test itself is depth 1.
 pub const MAX_CONDITION_DEPTH: usize = 4;
+/// Deepest computation nesting in one expression; the outermost computation is depth 1.
+pub const MAX_COMPUTATION_DEPTH: usize = 6;
 /// Largest canonical (RFC 8785) size of a UI tree embedded in a slot resolution or response.
 pub const MAX_UI_TREE_BYTES: usize = 16 * 1024;
 /// Most record sources in one UI tree.

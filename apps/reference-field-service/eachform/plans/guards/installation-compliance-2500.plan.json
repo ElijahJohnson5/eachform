@@ -6,7 +6,7 @@
     "description": "Installation compliance with a refined threshold, built from a plan: a commercial job of any value completes only with at least 3 verified photos and a complete inspection checklist, and one worth strictly more than $2,500.00 also needs an approving supervisor. Standard jobs are not checked. The guard only denies: who may complete a job is the app's own rule."
   },
   "pins": {
-    "catalog": "sha256:7c647ee62b2899d04fdb2b08d88a43dbb75a9817701a742516d95c7eb73423d2",
+    "catalog": "sha256:0710e71213c9c7ca414d5217ca77d70a0d1676a19b9c45591cbd5a5d24f69196",
     "contract": "sha256:c3e85da1458f7a8330fcc57300064d02a2133de9cc9393b3e96f94f50ca55093"
   },
   "permissions": [],
