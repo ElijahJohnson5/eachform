@@ -1,15 +1,15 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::LimitBody;
+use laravel::http::middleware::{LimitBody, PreventRequestForgery};
 use laravel::prelude::*;
 
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::{
     activity, applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
-    credentials, dashboard, decisions, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
-    fixture_checks, installation_disables, installation_enables, installation_rollbacks, installations,
-    integration_guides, invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members,
-    organizations, policies, policy_simulations, review_approvals, review_refusals, reviews, runtime_credentials,
-    sessions, studio_eligibility, tenant_names, tenants, tokens, welcome,
+    credentials, dashboard, decisions, draft_diffs, draft_previews, drafts, eachform_host, environment_leases,
+    environments, features, fixture_checks, installation_disables, installation_enables, installation_rollbacks,
+    installations, integration_guides, invitation_acceptances, invitation_sign_ins, invitations, member_invitations,
+    members, organizations, policies, policy_simulations, review_approvals, review_refusals, reviews,
+    runtime_credentials, sessions, studio_eligibility, tenant_names, tenants, tokens, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -23,6 +23,13 @@ pub fn routes(route: &mut Router) {
 
     // An invitation's link works signed in or not (security review P3X-1).
     route.get("/invitations/{token}", invitations::show);
+
+    // The Console as an Eachform host (DF-1 spike, off unless EACHFORM_CONSOLE_FEATURES): one
+    // catch-all for the browser client's endpoints. It authenticates and checks CSRF itself, in
+    // the SDK's order (handlers/eachform_host.rs), so a guest gets a JSON 401, not a redirect.
+    route
+        .post("/api/eachform/orgs/{org}/{*rest}", eachform_host::store)
+        .without_middleware::<PreventRequestForgery>();
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);
