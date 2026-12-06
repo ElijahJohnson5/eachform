@@ -44,6 +44,26 @@ function nodes(value: unknown, type: string, out: Record<string, unknown>[] = []
   return out;
 }
 
+/** The checked plan with a list of jobs on the checkout page too, its form's `afterSave` set. */
+function withJobsList(afterSave?: unknown): ReturnType<typeof checked> {
+  return checked((pages) => {
+    const checkout = pages['equipment-checkout'];
+    if (!isObject(checkout) || !Array.isArray(checkout['views'])) throw new Error('no views');
+    const [form] = checkout['views'];
+    if (isObject(form) && afterSave !== undefined) form['afterSave'] = afterSave;
+    checkout['views'] = [
+      ...checkout['views'],
+      {
+        id: 'jobs',
+        kind: 'list',
+        source: { resource: 'jobs.list', input: {} },
+        items: 'items',
+        fields: [{ label: 'Job', value: { field: 'title' } }],
+      },
+    ];
+  });
+}
+
 describe('return after save', () => {
   it('returns a child page form to its parent and says what it added', () => {
     const { plan, catalog } = checked();
@@ -76,6 +96,23 @@ describe('return after save', () => {
     });
     const [edit] = nodes(pageTree(page(plan, 'checkout-status'), plan, catalog), 'form');
     expect(isObject(edit) && 'done' in edit).toBe(false);
+  });
+
+  it('stays on a child page that also lists records, unless the plan asks to return', () => {
+    const stays = withJobsList();
+    const [form] = nodes(
+      pageTree(page(stays.plan, 'equipment-checkout'), stays.plan, stays.catalog),
+      'form',
+    );
+    expect(isObject(form) && 'done' in form).toBe(false);
+    const named = withJobsList({ message: 'Checked out {equipment}' });
+    const [returning] = nodes(
+      pageTree(page(named.plan, 'equipment-checkout'), named.plan, named.catalog),
+      'form',
+    );
+    expect(returning).toMatchObject({
+      done: { page: 'equipment', message: 'Checked out {equipment}' },
+    });
   });
 
   it('carries the route context the page it returns to reads', () => {

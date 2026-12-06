@@ -4,15 +4,10 @@
 // ['completed'] }`); the lowering wraps such a link in a `when` over the row's own field. Only a
 // convenience: the host still decides every write. Without the metadata nothing changes.
 
-import type {
-  CapabilityCatalog,
-  FeaturePlan,
-  PlanLink,
-  PlanView,
-  ResourceView,
-} from '@eachform/protocol';
+import type { CapabilityCatalog, FeaturePlan, PlanLink, ResourceView } from '@eachform/protocol';
 
 import { bindingKind, isCollectionView, pageViews } from './binding.ts';
+import { formsOnly } from './lower-done.ts';
 
 /** A JSON pointer's member path as dotted (`/items/id` → `items.id`). */
 const dotted = (pointer: string): string => pointer.split('/').slice(1).join('.');
@@ -35,10 +30,6 @@ function rowsName(
   );
 }
 
-/** Whether `view` is a form that writes a record (edit or create). */
-const isForm = (view: PlanView): boolean =>
-  isCollectionView(view) && (view.kind === 'create' || view.kind === 'edit');
-
 /**
  * The `when` test that shows `link`, on a row of the resource list `view`, only where the host
  * lets its target page's form write; `undefined` when nothing limits it. Only for a target page
@@ -54,8 +45,8 @@ export function writableTest(
   if (target === undefined || catalog === undefined || catalog.catalogVersion !== 2) {
     return undefined;
   }
+  if (!formsOnly(target)) return undefined;
   const forms = pageViews(target, '').map(({ view: form }) => form);
-  if (!forms.every(isForm)) return undefined;
   const classes = catalog.storage?.surfaces[target.surface]?.accessClasses ?? {};
   for (const form of forms) {
     if (!isCollectionView(form)) continue;
