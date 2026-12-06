@@ -377,6 +377,14 @@ impl IndexCache {
         Ok(cached.index.generation)
     }
 
+    /// Whether the cached index proves `tenant` has no feature UI in `slot` (ADR-0031: a region
+    /// or menu render then skips the runtime). Only a usable index proves anything.
+    pub(crate) fn proves_no_panel(&self, tenant: &str, slot: &str) -> bool {
+        let state = self.state();
+        self.usable(&state)
+            .is_ok_and(|cached| !cached.index.has_panel(tenant, slot))
+    }
+
     pub(crate) fn status(&self) -> InstallationIndexStatus {
         let state = self.state();
         InstallationIndexStatus {

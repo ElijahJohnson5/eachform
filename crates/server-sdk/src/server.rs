@@ -18,7 +18,9 @@ use crate::guard_error::GuardBlocked;
 use crate::handler::{handle, handle_slot_request};
 use crate::health::{RuntimeHealth, runtime_health};
 use crate::index::{IndexCache, IndexRefresh, InstallationIndexStatus};
+use crate::menus::{NavigationMenu, resolve_navigation};
 use crate::pages::{NavigationItem, PageLookup, PageResult, list_navigation, resolve_page};
+use crate::regions::{RegionResolution, resolve_region};
 use crate::registry::Registry;
 use crate::runtime::ResolvedRuntime;
 use crate::storage::StorageService;
@@ -153,6 +155,43 @@ impl<H: Send + Sync + 'static> EachformServer<H> {
         H: Sync,
     {
         list_navigation(&self.inner, resolved, surface).await
+    }
+
+    /// A replaceable region for the signed-in actor: the tenant's layout, or the host's default
+    /// blocks for anything but a clean replacement.
+    ///
+    /// # Errors
+    ///
+    /// The region is not registered.
+    pub async fn resolve_region(
+        &self,
+        resolved: Option<&Resolved<H>>,
+        region: &str,
+        context: &serde_json::Map<String, Value>,
+    ) -> Result<RegionResolution, ConfigError>
+    where
+        H: Sync,
+    {
+        resolve_region(&self.inner, resolved, region, context).await
+    }
+
+    /// The menu for the signed-in actor: the host's links it would show this person, arranged
+    /// by the tenant's profile. `menu` may be left out when exactly one is registered;
+    /// `preview` adds what the arrangement started from.
+    ///
+    /// # Errors
+    ///
+    /// The menu is not registered.
+    pub async fn resolve_navigation(
+        &self,
+        resolved: Option<&Resolved<H>>,
+        menu: Option<&str>,
+        preview: bool,
+    ) -> Result<NavigationMenu, ConfigError>
+    where
+        H: Sync,
+    {
+        resolve_navigation(&self.inner, resolved, menu, preview).await
     }
 
     /// Evaluates the guards installed for `hook` against a host-built input snapshot. Call it

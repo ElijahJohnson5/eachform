@@ -1,5 +1,5 @@
 //! Registration of page surfaces, blocks, replaceable regions (ADR-0031) and host menus
-//! (ADR-0041). Regions and menus are slots with extras; serving them is later work (DF-5).
+//! (ADR-0041). Regions and menus are slots with extras, served by `regions.rs` and `menus.rs`.
 
 use serde_json::json;
 

@@ -390,7 +390,7 @@ pub struct NavPages {
     pub href: String,
 }
 
-/// A host menu (ADR-0041). Resolving menus is later work (DF-5).
+/// A host menu (ADR-0041), resolved by [`crate::EachformServer::resolve_navigation`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NavigationOptions {
     /// Contract version (semver).

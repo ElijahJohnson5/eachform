@@ -33,6 +33,7 @@ mod handler;
 mod health;
 mod index;
 mod json;
+mod menus;
 mod names;
 mod navigation_page;
 mod options;
@@ -43,6 +44,7 @@ mod panel_checks;
 mod panel_records;
 mod panels;
 mod protocol_refs;
+mod regions;
 mod register;
 mod register_access;
 mod register_surfaces;
@@ -71,6 +73,7 @@ pub use guard::GuardCall;
 pub use guard_error::GuardBlocked;
 pub use health::RuntimeHealth;
 pub use index::{IndexRefresh, InstallationIndexOptions, InstallationIndexStatus, LastRefresh};
+pub use menus::{ArrangedItem, ArrangedLink, MenuDefaultReason, NavigationMenu};
 pub use options::{
     AccessClassOptions, ActionOptions, Anchor, CatalogOptions, CatalogRelationship,
     ComponentOptions, GuardErrorCodes, HookOptions, NavEntry, NavPages, NavigationOptions,
@@ -79,6 +82,7 @@ pub use options::{
 };
 pub use pages::{NavigationItem, PageLookup, PageResult};
 pub use protocol_refs::protocol_schema;
+pub use regions::{RegionDefaultReason, RegionResolution};
 pub use resource::{Authorization, ResourceCall, ResourceHandler};
 pub use runtime::{
     HyperTransport, RuntimeConfig, Transport, TransportError, TransportRequest, TransportResponse,
