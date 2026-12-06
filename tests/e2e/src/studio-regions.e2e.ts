@@ -221,6 +221,11 @@ describe('E6-p: a tenant admin rearranges the job page from Studio', () => {
       .getByTestId('policy-outlook')
       .and(admin.locator('[data-outcome="review"]'))
       .waitFor(LONG);
+    // What changes is the page's layout, said as such (not "nothing your team sees changes").
+    expect(await dialog.getByTestId('review-changes').textContent()).toContain(
+      'Rearranges the job page.',
+    );
+    await shot(admin, 'after/studio-publish-dialog');
     await dialog.getByRole('button', { name: 'Publish', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
 
@@ -308,10 +313,12 @@ describe('E6-p: a tenant admin rearranges the job page from Studio', () => {
       .waitFor(LONG);
 
     const dialog = await openPublish(admin);
+    // The checked version's preview says why it cannot be published, and offers no Publish.
     await dialog
-      .getByTestId('studio-problem')
-      .getByText('already rearranges the job page', { exact: false })
+      .getByRole('alert')
+      .filter({ hasText: /^This version can’t be published: .*already rearranges the job page/ })
       .waitFor(LONG);
+    expect(await dialog.getByRole('button', { name: 'Publish', exact: true }).count()).toBe(0);
     await shot(admin, 'after/studio-second-layout-refused');
     await admin.keyboard.press('Escape');
     // Nothing was requested: the organization still runs the one layout.
