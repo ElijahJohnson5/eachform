@@ -185,15 +185,20 @@ async fn browser_checks_come_before_anything_else(app: Application) {
     let huge =
         json!({ "slot": "feature.details.sidebar", "slotContext": { "app": "x".repeat(20_000), "feature": "f" } });
     post(&app, &url, Some(&owner), &huge).await.assert_status(413);
-    // Unknown slot, a context that does not fit the slot, a route the SDK does not serve.
+    // Unknown slot, a context that does not fit the slot, a route the SDK does not serve, a malformed submit.
     let unknown = json!({ "slot": "nowhere.sidebar", "slotContext": {} });
     post(&app, &url, Some(&owner), &unknown).await.assert_status(404);
     let bad = json!({ "slot": "feature.details.sidebar", "slotContext": { "job": "1" } });
     post(&app, &url, Some(&owner), &bad).await.assert_status(400);
-    let other = format!("/api/eachform/orgs/{}/submit", acme.slug);
+    let other = format!("/api/eachform/orgs/{}/nowhere", acme.slug);
     post(&app, &other, Some(&owner), &slot_body("billing"))
         .await
         .assert_status(404);
+    // The SDK serves submit since DF-5: a slot's body there is malformed, and nothing reaches the runtime.
+    let submit = format!("/api/eachform/orgs/{}/submit", acme.slug);
+    post(&app, &submit, Some(&owner), &slot_body("billing"))
+        .await
+        .assert_status(400);
     assert!(fake_runtime::received().is_empty());
 }
 
