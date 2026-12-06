@@ -6,7 +6,7 @@
 mod schema_files;
 
 pub(crate) use schema_files::SCHEMA_FILES;
-pub use schema_files::{SCHEMA_BASE_URI, embedded_schema_files};
+pub use schema_files::{SCHEMA_BASE_URI, embedded_schema, embedded_schema_files};
 
 use crate::limits::Limits;
 

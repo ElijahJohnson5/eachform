@@ -242,3 +242,14 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 57] = [
 pub fn embedded_schema_files() -> Vec<&'static str> {
     SCHEMA_FILES.iter().map(|(path, _)| *path).collect()
 }
+
+/// The text of an embedded schema file by its path relative to `protocol/schemas` (as in
+/// [`embedded_schema_files`]), e.g. `common.schema.json`; `None` for any other path. Host SDKs use
+/// it to bundle protocol `$ref`s into their own schemas without a second copy of the files.
+#[must_use]
+pub fn embedded_schema(path: &str) -> Option<&'static str> {
+    SCHEMA_FILES
+        .iter()
+        .find(|(file, _)| *file == path)
+        .map(|(_, text)| *text)
+}

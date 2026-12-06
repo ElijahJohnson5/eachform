@@ -1668,6 +1668,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "eachform-server"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "eachform-protocol",
+ "getrandom 0.4.3",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jsonschema",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+]
+
+[[package]]
 name = "ecdsa"
 version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

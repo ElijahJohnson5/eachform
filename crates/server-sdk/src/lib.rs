@@ -1,0 +1,73 @@
+//! Eachform host SDK for Rust servers (`eachform-server`): the Rust counterpart of
+//! `@eachform/server` for the parts covered so far (DF-3).
+//!
+//! - **Contract and catalog**: register resources, actions, hooks, slots, page surfaces,
+//!   blocks, regions and menus with JSON Schemas; export the validated `contract-bundle` and
+//!   `capability-catalog`, byte for byte the TS SDK's.
+//! - **Slot route**: [`EachformServer::handle`] takes an `http::Request<Bytes>` and returns an
+//!   `http::Response<Bytes>`, so any framework can mount it. Same-origin checks, a signed
+//!   `resolve-slot` with the host's trusted context, then each panel's resources resolved by
+//!   the host's own [`ResourceHandler`].
+//! - **Guards**: [`EachformServer::evaluate_guard`] never errors and fails closed within the
+//!   hook's deadline (at most 100 ms); [`EachformServer::assert_allowed`] on top of it.
+//! - **Installation index**: the signed outage bypass (ADR-0026).
+//!
+//! Every runtime response is MAC-verified before it is parsed, and parsed strictly. The host
+//! derives tenant and actor from its own session ([`ResolveContext`]); nothing in a browser
+//! request names them. The SDK's effects (clock, ids, transport) are injectable.
+
+mod builder;
+mod catalog;
+mod catalog_checks;
+mod catalog_storage;
+mod context;
+mod contract;
+mod decision;
+mod effects;
+mod error;
+mod guard;
+mod guard_error;
+mod handler;
+mod health;
+mod index;
+mod json;
+mod names;
+mod navigation_page;
+mod options;
+mod panels;
+mod protocol_refs;
+mod register;
+mod register_access;
+mod register_surfaces;
+mod registry;
+mod resource;
+mod runtime;
+mod schema;
+mod server;
+
+pub use builder::EachformServerBuilder;
+pub use catalog::{CATALOG_VERSION, ExportedCatalog};
+pub use context::{Actor, ResolveContext, Resolved, TrustedContext, is_trace_id};
+pub use contract::ExportedContract;
+pub use decision::{GuardDecision, Outage, SdkUnavailableKind};
+pub use effects::{BoxFuture, Clock, Ids, RandomIds, SystemClock};
+pub use error::{ConfigError, HostError};
+pub use guard::GuardCall;
+pub use guard_error::GuardBlocked;
+pub use health::RuntimeHealth;
+pub use index::{IndexRefresh, InstallationIndexOptions, InstallationIndexStatus, LastRefresh};
+pub use options::{
+    AccessClassOptions, ActionOptions, Anchor, CatalogOptions, CatalogRelationship,
+    ComponentOptions, GuardErrorCodes, HookOptions, NavEntry, NavPages, NavigationOptions,
+    PageNavigation, PageSurfaceOptions, RegionOptions, ResourceOptions, SlotOptions, SlotRecords,
+    WritableAnchor,
+};
+pub use protocol_refs::protocol_schema;
+pub use resource::{Authorization, ResourceCall, ResourceHandler};
+pub use runtime::{
+    HyperTransport, RuntimeConfig, Transport, TransportError, TransportRequest, TransportResponse,
+};
+pub use server::{DEFAULT_BASE_PATH, EachformServer};
+
+/// The protocol crate this SDK speaks (trust roots, documents, signing).
+pub use eachform_protocol as protocol;
