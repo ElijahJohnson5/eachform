@@ -5,7 +5,7 @@
  * Packing follows the build worker's rules (`docs/phase3/build-worker.md`, "Packing a directory";
  * `SourceBundle::from_dir`): take the layout files (`feature.json` or, for a declarative bundle
  * such as `eachform plan build` writes, `manifest.json`; `storage.json`, `.json` files directly in
- * `ui/`, `pages/` or `regions/`, `.ts` files anywhere under `hooks/`, `tests/acceptance.json` and `.md` files
+ * `ui/`, `pages/`, `regions/` or `navigation/`, `.ts` files anywhere under `hooks/`, `tests/acceptance.json` and `.md` files
  * anywhere); skip hidden entries, `node_modules/`, `dist/`, `*.test.ts` and anything off the
  * layout (reported as skipped). A declarative bundle is pushed byte for byte: the build worker
  * passes its manifest through unchanged (ADR-0017).
@@ -54,7 +54,7 @@ const SEGMENT = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/u;
 /** Directories the packer never enters (as the build worker's). */
 const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist']);
 /** Directories that hold layout files: a symlink in their place is an error, not a skip. */
-const LAYOUT_DIRECTORIES = new Set(['ui', 'pages', 'regions', 'hooks', 'tests']);
+const LAYOUT_DIRECTORIES = new Set(['ui', 'pages', 'regions', 'navigation', 'hooks', 'tests']);
 
 /** Whether `segments` is a layout file (the build worker's `check_layout`). */
 function onLayout(segments: readonly string[]): boolean {
@@ -66,7 +66,7 @@ function onLayout(segments: readonly string[]): boolean {
   if (segments.length === 1) {
     return name === SOURCE_MANIFEST_PATH || name === BUILT_MANIFEST_PATH || name === 'storage.json';
   }
-  if (first === 'ui' || first === 'pages' || first === 'regions') {
+  if (first === 'ui' || first === 'pages' || first === 'regions' || first === 'navigation') {
     return segments.length === 2 && name.endsWith('.json');
   }
   if (first === 'hooks') return name.endsWith('.ts');
