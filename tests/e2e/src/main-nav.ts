@@ -1,6 +1,6 @@
-// FieldOps' main navigation: Jobs, a few feature pages beside it and the rest under More
-// (Features on a narrow screen). A test finds a feature page's link the way a person does:
-// beside Jobs, or by opening the menu.
+// FieldOps' main navigation: Jobs, a few links beside it and the rest under More (Menu on a
+// narrow screen). A test finds a page's link the way a person does: beside Jobs, or by opening
+// the menu.
 import type { Locator, Page } from 'playwright';
 
 export interface NavLinkOptions {
@@ -20,7 +20,7 @@ export async function navLink(
   timeoutMs = 30_000,
 ): Promise<Locator> {
   const link = nav(page).getByRole('link', options);
-  const menu = nav(page).getByRole('button', { name: /^(More|Features)$/ });
+  const menu = nav(page).getByRole('button', { name: /^(More|Menu)$/ });
   const until = Date.now() + timeoutMs;
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- polling the page
