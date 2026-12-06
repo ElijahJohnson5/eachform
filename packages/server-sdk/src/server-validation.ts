@@ -10,6 +10,7 @@ import type {
 import type { StorageAdapter } from './storage/adapter.ts';
 import { StorageService } from './storage/feature-store.ts';
 import { PATTERNS } from './storage/keys.ts';
+import { registerWritableAnchor } from './writable-anchor.ts';
 
 /**
  * Validates a slot's `records` option: an object with an `authorize` function and an optional
@@ -67,7 +68,9 @@ export function registerAccessClasses(
       throw new EachformConfigError(`${at}: options must be an object`);
     }
     for (const key of Object.keys(options)) {
-      if (!['description', 'anchor', 'operations', 'roles', 'authorize'].includes(key)) {
+      if (
+        !['description', 'anchor', 'operations', 'roles', 'writable', 'authorize'].includes(key)
+      ) {
         throw new EachformConfigError(`${at}: no option ${key}`);
       }
     }
@@ -124,6 +127,7 @@ export function registerAccessClasses(
       anchor: { entity, context: anchorContext },
       operations,
       roles,
+      writable: registerWritableAnchor(at, options.writable, operations),
       authorize: options.authorize,
     });
   }

@@ -71,7 +71,7 @@ import {
   verifySignature,
 } from './fake-runtime-auth.ts';
 import type { RecordedRequest } from './fake-runtime-auth.ts';
-import { resolveInstalledPanel } from './fake-runtime-panels.ts';
+import { fakePagePlace, resolveInstalledPanel } from './fake-runtime-panels.ts';
 import type { FakePanel } from './fake-runtime-panels.ts';
 
 export { decisions } from './fake-runtime-api.ts';
@@ -381,6 +381,7 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
                   title: found.title,
                   ...(found.navigation ? { navigation: found.navigation } : {}),
                   ...(found.audience ? { audience: found.audience } : {}),
+                  ...fakePagePlace(pages, found),
                   panel,
                 },
               }

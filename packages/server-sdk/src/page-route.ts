@@ -5,7 +5,8 @@
  *   `resolve-navigation` call lists the tenant's installed pages the runtime would serve; the SDK
  *   then keeps an entry only if the page's `audience` (when set) shares a role with the actor and
  *   the surface's `authorize` allows `navigate`. An outage lists nothing.
- * - {@link resolvePage}: one page by slug for a server-rendered route. A signed `resolve-page`
+ * - {@link resolvePage}: one page by path (ADR-0039: its parents' slugs, then its own) or slug
+ *   for a server-rendered route. A signed `resolve-page`
  *   call, the audience and `authorize` (`open`) checks, then the page's panel through exactly the
  *   slot panel checks and resolution (`panels.ts`: resource allowlist, resource `authorize` and
  *   `resolve`, record authorization, output schemas). No page, a denied page and a dropped panel
@@ -23,7 +24,11 @@ import {
   PROTOCOL_VERSION,
   canonicalBytes,
   checkLimits,
+  isPageSlug,
+  pagePath,
   parseDocument,
+  parsePagePath,
+  samePagePath,
   validateValue,
 } from '@eachform/protocol';
 import type {
@@ -46,6 +51,8 @@ import { deadlineClock } from './clock.ts';
 import { buildHostContext, newDiagnosticId, newTraceId } from './context.ts';
 import type { TrustedContext } from './context.ts';
 import { describeError } from './logger.ts';
+import { placeOf } from './page-place.ts';
+import type { PagePlace } from './page-place.ts';
 import { resolvePanels } from './panels.ts';
 import type { PanelScope } from './panels.ts';
 import type { RegisteredPageSurface } from './registry.ts';
@@ -72,14 +79,31 @@ export type ResolvedPageView = PageResponse['page'];
 
 /** Result of {@link resolvePage}. */
 export type PageResult =
-  | { readonly status: 'ok'; readonly page: ResolvedPageView }
+  | {
+      readonly status: 'ok';
+      readonly page: ResolvedPageView;
+      /** The page's own path (ADR-0039): its parents' slugs, top first, then its slug. */
+      readonly path: readonly string[];
+      /**
+       * Whether the request named the page by its own path. When not (an old flat URL naming
+       * only the slug of a page that now has parents), redirect to `path`.
+       */
+      readonly canonical: boolean;
+    }
   | { readonly status: 'not_found' }
   | { readonly status: 'unavailable'; readonly diagnosticId: string };
 
 /** Options of {@link resolvePage}. */
 export interface ResolvePageOptions {
   readonly surface: string;
-  readonly slug: string;
+  /**
+   * The requested path (ADR-0039): `equipment/equipment-checkout` or a catch-all route's
+   * segments. The page is its last slug; any path other than the page's own (or its slug alone,
+   * which the host should redirect) is `not_found`. Give `path` or `slug`.
+   */
+  readonly path?: string | readonly string[];
+  /** The page's slug alone (a flat route); `path` wins when both are given. */
+  readonly slug?: string;
   /** The route context hint (e.g. `{ jobId }` from the URL); validated against the surface. */
   readonly pageContext?: Readonly<Record<string, unknown>>;
   readonly signal?: AbortSignal;
@@ -91,8 +115,6 @@ export interface ListNavigationOptions {
   readonly surface?: string;
   readonly signal?: AbortSignal;
 }
-
-const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** A signed call of one of the page routes, with the response MAC and document checked. */
 async function callPageRoute<N extends 'resolve-navigation' | 'resolve-page'>(
@@ -214,6 +236,8 @@ export interface AdmittedPage {
   readonly slug: string;
   readonly title: string;
   readonly panel: ResolvedPanel;
+  /** The pages above it and its feature's parents (ADR-0039). */
+  readonly place: PagePlace;
 }
 
 /**
@@ -273,7 +297,7 @@ export async function admitPage(
     deps.logger.info('eachform.page.withheld', { ...subject, reason: 'unauthorized' });
     return undefined;
   }
-  return { slug: page.slug, title: page.title, panel };
+  return { slug: page.slug, title: page.title, panel, place: placeOf(page) };
 }
 
 /**
@@ -320,7 +344,7 @@ export async function resolvePageFor(
   const scope = pageScope(deps, surface, pageContext, context, host, traceId);
   const [served] = await resolvePanels(scope, [page.panel]);
   if (!served) return undefined;
-  return { slug: page.slug, title: page.title, panel: served };
+  return { slug: page.slug, title: page.title, ...page.place, panel: served };
 }
 
 /**
@@ -339,9 +363,9 @@ export async function resolvePage(
 ): Promise<PageResult> {
   const traceId = newTraceId();
   const pageContext = options.pageContext ?? {};
-  if (typeof options.slug !== 'string' || !SLUG.test(options.slug) || options.slug.length > 64) {
-    return { status: 'not_found' };
-  }
+  const requested = requestedPath(options);
+  const slug = requested?.at(-1);
+  if (requested === undefined || slug === undefined) return { status: 'not_found' };
   const surface = deps.pageSurfaces.get(options.surface);
   if (!surface)
     throw new RouteError('not_found', `page surface ${options.surface} is not registered`);
@@ -354,12 +378,17 @@ export async function resolvePage(
       trusted,
       host,
       surface,
-      options.slug,
+      slug,
       pageContext,
       traceId,
       options.signal,
     );
-    return page ? { status: 'ok', page } : { status: 'not_found' };
+    const path = page && pagePath(page.slug, page.parents);
+    if (!page || !path) return { status: 'not_found' };
+    // The page's own path, or its slug alone (a flat URL from before it had parents).
+    const canonical = samePagePath(requested, path);
+    if (!canonical && requested.length > 1) return { status: 'not_found' };
+    return { status: 'ok', page, path, canonical };
   } catch (error) {
     const diagnosticId = newDiagnosticId();
     deps.logger.warn('eachform.page.unavailable', {
@@ -370,6 +399,12 @@ export async function resolvePage(
     });
     return { status: 'unavailable', diagnosticId };
   }
+}
+
+/** The requested path's segments, or `undefined` when it cannot name a page. */
+function requestedPath(options: ResolvePageOptions): readonly string[] | undefined {
+  if (options.path !== undefined) return parsePagePath(options.path);
+  return isPageSlug(options.slug) ? [options.slug] : undefined;
 }
 
 /**

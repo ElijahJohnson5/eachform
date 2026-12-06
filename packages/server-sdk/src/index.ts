@@ -132,6 +132,7 @@ export type {
   SlotOptions,
   SlotRecordOptions,
 } from './registry.ts';
+export type { WritableAnchorOptions } from './writable-anchor.ts';
 export { jsonSchema } from './schema.ts';
 export { protocolSchema } from './protocol-refs.ts';
 export type {

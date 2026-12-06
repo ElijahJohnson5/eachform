@@ -46,6 +46,8 @@ export interface FakePage {
   readonly title: string;
   readonly navigation?: { readonly label: string; readonly order: number };
   readonly audience?: PageAudience;
+  /** The slug of the page this page belongs under (ADR-0039), among the same tenant's pages. */
+  readonly parent?: string;
   readonly panel: FakePanel;
 }
 

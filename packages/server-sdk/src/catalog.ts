@@ -517,7 +517,18 @@ function catalogAccessClass(accessClass: RegisteredAccessClass): AccessClass {
     },
     operations: [first, ...rest],
     ...(Object.keys(roles).length === 0 ? {} : { roles }),
+    ...(accessClass.writable === undefined ? {} : { writable: catalogWritable(accessClass) }),
   };
+}
+
+/** An access class's writable anchor (ADR-0039) as the catalog describes it. */
+function catalogWritable(accessClass: RegisteredAccessClass): NonNullable<AccessClass['writable']> {
+  const writable = accessClass.writable;
+  const [first, ...rest] = writable?.not ?? [];
+  if (writable === undefined || first === undefined) {
+    throw new Error(`access class ${accessClass.name} has no writable values`);
+  }
+  return { field: writable.field, not: [first, ...rest], description: writable.description };
 }
 
 /** The pointer to the object holding the member `pointer` names. */
