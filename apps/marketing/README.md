@@ -20,8 +20,9 @@ mise run marketing:launch-check  # fails until production configuration is compl
 ```
 
 Inside `apps/marketing`: `pnpm run dev | build | preview | check | test:e2e | check:launch`.
-`node scripts/screenshots.ts <dir>` writes full-page screenshots of the built site at 1440, 820
-and 390 px wide and reports console errors and horizontal overflow. `node scripts/og-image.ts`
+`node scripts/screenshots.ts <dir> [paths] [widths] [light,dark]` writes full-page screenshots of
+the built site (default 1440, 820 and 390 px wide, light) and reports console errors and
+horizontal overflow. `node scripts/og-image.ts`
 regenerates the committed social card `public/og/eachform.png`.
 
 ## What's here
@@ -30,22 +31,68 @@ regenerates the committed social card `public/og/eachform.png`.
 | ----------------------------------- | -------------------------------------------------------------------------------------------- |
 | `src/pages/`                        | `/`, `/product/`, `/developers/`, `/early-access/`, `/privacy/`, `404`, `robots.txt`         |
 | `src/components/demos/`             | FieldOps concept demo: the only React island (`client:visible`)                              |
-| `src/components/sections/`          | Hero illustration, capability list, integration diagram, guarantees, closing CTA             |
+| `src/components/sections/`          | Feature tour, integration diagram, guarantees, what's next, closing CTA                      |
+| `src/components/common/`            | Status pills, code tabs, the mark, the theme switch, `Shot` (a framed product screenshot)    |
+| `public/product/`                   | Real product screenshots (WebP) from the repository's end-to-end suites; see below           |
 | `src/lib/claims.ts`                 | Every capability and guarantee claim with its status. Change status here                     |
 | `src/lib/status.ts`                 | The four labels: Built, In development, Roadmap, Concept demo                                |
 | `src/lib/code-samples.ts`           | Code shown on the site: abbreviated from `apps/reference-field-service` and the quickstart   |
 | `src/lib/demo-data.ts`              | Synthetic FieldOps data, scripted Studio text and policy outcomes, the board's granted moves |
 | `src/lib/site-config.ts`            | Build-time configuration (below); refuses inconsistent settings                              |
-| `src/styles/global.css`             | Tokens (Tailwind v4 `@theme`) and the few shared component classes                           |
+| `src/styles/global.css`             | Light and dark tokens shared with the Console, and the few shared component classes          |
 | `public/_headers`, `wrangler.jsonc` | Cloudflare Workers static assets: response headers and assets-only config                    |
 | `tests/e2e/`                        | Vitest + Playwright against the built site, served like a static host                        |
 
+### Design
+
+The site wears the product's design: the Console's tokens (`apps/management/resources/css/app.css`)
+for paper, ink, rules and status colours, its type (Atkinson Hyperlegible Next and Mono, chosen
+there so ids and digests stay legible), its mark and its status pills. Colour means the same thing
+everywhere:
+
+- **ink** is the provider's app and the primary action;
+- **violet** (the Console's "seal") is Eachform's accent: links, focus, what Eachform checks;
+- **marker yellow** is what a customer built, the colour Studio gives a draft;
+- a diagonal **hatch** marks anything illustrative (the concept demo).
+
+Light and dark, like the Console and Studio: the site follows the system setting, and the theme
+switch in the header and footer pins one (`.light` / `.dark` on `<html>`, kept in localStorage and
+applied by an inline script before the first paint; `/privacy/` says so). Code panels and the
+architecture diagram's "your infrastructure" zone are dark in both themes. When you change a token,
+change it in both themes and run the axe tests, which check both.
+
+Studio is not restyled here on purpose: it renders inside each provider's app and takes the host's
+look through its `--ef-*` custom properties.
+
+### Product screenshots
+
+`public/product/*.webp` are real screens, never mock-ups: the pre-release build running against
+the reference app (FieldOps, fictional) with test data, captured by the repository's end-to-end
+suites. Studio's replies in them come from the scripted model, and the site says so. To refresh
+them (needs `infra:up`, `e2e:browsers` and Docker):
+
+```sh
+E2E_SCREENS=<dir> mise run e2e:managed -- src/studio-page-home.e2e.ts src/studio-board.e2e.ts \
+  src/studio-summary.e2e.ts src/studio-navigation.e2e.ts src/studio-nested-pages.e2e.ts
+```
+
+Then crop and convert to WebP (quality 84), keeping the names: `studio-board-draft` from
+`after/preview-live-dry-run`, `studio-page-home` from `after/job-page-home`, `studio-job-page` from
+`after/job-page-draft-in-place`, `studio-history` from `after/job-page-history`, `app-board` (top
+700 px) from `after/app-board-desktop`, `app-summary` (top 460 px) from `after/app-summary-desktop`,
+`studio-menu` and `studio-menu-dark` from `after/studio-menu-editor(-dark)`, `studio-publish` from
+`after/studio-publish-dialog` and `console-review` (top 560 px) from `after/console-review`. Update
+the alt text when a screen changes. Don't show a screen whose capability isn't Built.
+
 ### Honesty rules the site follows
 
-- Each capability shows **Built** (implemented and tested in the pre-release code; not generally
-  available), **In development** (in the current plan, not finished) or **Roadmap**.
-  Statuses were reviewed against `main` on 2026-12-06, after the E1–E7 work packages: the code
-  and tests behind each claim, and the scripted M5′ rehearsal (`docs/m5/rehearsal/report.md`).
+- Each capability is **Built** (implemented and tested in the pre-release code; not generally
+  available), **In development** (in the current plan, not finished) or **Roadmap**. Where a
+  section is all Built (the feature tour, the guarantees, the building blocks), it says so once
+  and only unfinished items carry a label; everything unfinished is gathered in "What's next".
+  Statuses were reviewed against `main` on 2026-12-06, after the E1–E7 work packages, E6-p
+  regions, navigation profiles and nested pages: the code and tests behind each claim, and the
+  scripted M5′ rehearsal (`docs/m5/rehearsal/report.md`).
   No recorded run with a real model has happened yet, and the site says Studio's tests use a
   scripted one. Re-review after the owner's M5′ run.
 - The demo, the hero illustration and target code are marked **Concept demo** or illustrative,
@@ -135,7 +182,7 @@ These are owner decisions; the site can't make them:
 
 ## Verification record
 
-2026-12-06 (content refresh), WSL2 Ubuntu, Node 26.14.0, Astro 7.4.14, Playwright 1.65.1
+2026-12-06 (product showcase, shared design and dark mode), WSL2 Ubuntu, Node 26.14.0, Astro 7.4.14, Playwright 1.65.1
 Chromium, axe-core 4.14.1. First recorded 2026-12-03 with pnpm 12.25.1 and TypeScript 6.0.3.
 
 | Command                                                        | Result                             |
@@ -143,7 +190,7 @@ Chromium, axe-core 4.14.1. First recorded 2026-12-03 with pnpm 12.25.1 and TypeS
 | `pnpm exec astro check`                                        | 0 errors, 0 warnings, 0 hints      |
 | `pnpm exec astro build`                                        | 7 routes + sitemap, no warnings    |
 | `pnpm exec oxlint --type-aware --deny-warnings apps/marketing` | clean                              |
-| `pnpm run test:e2e`                                            | 44 passed                          |
+| `pnpm run test:e2e`                                            | 60 passed                          |
 | `node scripts/check-launch.ts` (no production env)             | fails with 9 blockers, as intended |
 
 Browser tests cover: every route's status, single h1, unique title and description, canonical,
@@ -153,13 +200,16 @@ without JavaScript; reduced motion; all three demo scenarios (keyboard tabs, edi
 the issue board's granted moves and tiles, recording inspections and the declined rule,
 simulated live and review publishes and reset, phone stacking);
 the demo and code examples without JavaScript; the form's closed, invalid, failed, successful
-and spam-trap states; and axe (WCAG 2.0–2.2 A/AA plus best practices) on every page at desktop
-and mobile widths. Tests also fail on any console error, CSP violation or request to another
+and spam-trap states; the theme switch (system, pinned, kept across pages, hidden without
+JavaScript), the dark screenshot swap and every product screenshot loading with a description;
+and axe (WCAG 2.0–2.2 A/AA plus best practices) on every page at desktop and mobile widths, in
+light and dark. Tests also fail on any console error, CSP violation or request to another
 origin.
 
-Page weight of the home page, gzip -9: HTML 15.8 KB, CSS 9.2 KB, demo JavaScript 78.2 KB
-(React 65.4 KB, loaded only when the demo scrolls into view), Geist latin 29.4 KB. Other pages
-load no React.
+Page weight of the home page, gzip -9: HTML 18.6 KB, CSS 8.1 KB, demo JavaScript 78.2 KB
+(React 65.4 KB, loaded only when the demo scrolls into view), Atkinson Hyperlegible Next latin
+34.0 KB (Mono 17.8 KB, for code). Product screenshots 431 KB of WebP, all but the hero's 70 KB
+loaded lazily. Other pages load no React.
 
 Not yet done: Lighthouse lab runs (no Lighthouse in the toolchain; do it against the deployed
 site), manual screen-reader and 200% zoom passes, and anything that needs a deployment. Automated
