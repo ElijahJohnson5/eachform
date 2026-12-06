@@ -429,6 +429,7 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
                 "title": page.page.title,
                 "navigation": page.page.navigation.as_ref().map(|entry| &entry.label),
                 "audience": page.page.audience.as_ref().map(|audience| &audience.roles),
+                "parent": page.page.parent,
                 "tree": page.tree,
             })
         })

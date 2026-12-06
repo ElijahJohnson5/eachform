@@ -188,6 +188,23 @@ export function describeChange(
     }
     case 'audience':
       return `Shows ${page} to ${audience(change.after)} (was ${audience(change.before)})`;
+    case 'page_parent': {
+      // Child pages (ADR-0039): the page's address and breadcrumbs start under its parent.
+      const parent = text(change.after) ?? text(change.before) ?? '';
+      const under = `“${pageTitles[parent] ?? humanize(parent)}”`;
+      return change.after === null
+        ? `Takes ${page} out from under ${under}`
+        : `Puts ${page} under ${under}`;
+    }
+    case 'page_done': {
+      // Return after save (ADR-0039): where the page's forms go after saving.
+      const [first] = Array.isArray(change.after) ? change.after : [];
+      if (typeof first !== 'object' || first === null)
+        return `${page} stays on its form after saving`;
+      const target = text(Reflect.get(first, 'page'));
+      const message = text(Reflect.get(first, 'message'));
+      return `After saving, ${page} returns to “${humanize(target ?? '')}”${message === null ? '' : ` and says “${message}”`}`;
+    }
     case 'page_content': {
       const added = strings(change.after);
       const removed = strings(change.before);

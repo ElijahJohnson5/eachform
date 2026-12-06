@@ -1,5 +1,12 @@
-import { EachformPage } from '@eachform/react';
-import type { JsonObject, JsonValue, LinkProps } from '@eachform/react';
+import { EachformBreadcrumbs, EachformPage, EachformPageRoutes, pagePlace } from '@eachform/react';
+import type {
+  JsonObject,
+  JsonValue,
+  LinkProps,
+  PageHref,
+  PageNavigate,
+  PlacedPage,
+} from '@eachform/react';
 import {
   PreviewRecordStore,
   createPreviewPageClient,
@@ -78,6 +85,19 @@ function PreviewLink({ slug, context, children }: LinkProps) {
 
 const COMPONENTS = { Link: PreviewLink };
 
+/** Child pages (ADR-0039): each page with its parent's slug (the package names parents by id). */
+function placedPages(pages: readonly PreviewPageSpec[]): PlacedPage[] {
+  const slugs = new Map(pages.map((page) => [page.id, page.slug]));
+  return pages.map((page) => {
+    const parent = typeof page.parent === 'string' ? slugs.get(page.parent) : undefined;
+    const placed: PlacedPage = { slug: page.slug, title: page.title, tree: page.tree };
+    return parent === undefined ? placed : Object.assign(placed, { parent });
+  });
+}
+
+/** Links render as buttons here: the path only names the page. */
+const previewHref: PageHref = (path) => `#${path.join('/')}`;
+
 function describeWrite(write: PreviewWrite): string {
   const name = typeof write.values['name'] === 'string' ? ` “${write.values['name']}”` : '';
   const kind = humanize(write.collection).toLowerCase();
@@ -119,6 +139,12 @@ export function PagePreview({
   );
   const sample = fixtures.samples.find((candidate) => candidate.id === sampleId);
   const page = pages.find((candidate) => candidate.slug === location?.slug);
+  const placed = useMemo(() => placedPages(pages), [pages]);
+  // A form with a return (ADR-0039) moves the preview to that page.
+  const navigate = useMemo<PageNavigate>(
+    () => (_href, route) => setLocation({ slug: route.slug, context: { ...route.context } }),
+    [],
+  );
   const access =
     page !== undefined && sample !== undefined ? previewAudience(page, sample) : undefined;
   const panel =
@@ -138,18 +164,24 @@ export function PagePreview({
         </p>
       ) : (
         <Navigate value={setLocation}>
-          <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>{page.title}</h3>
-          <EachformPage
-            key={`${sampleId}:${page.slug}:${JSON.stringify(location?.context)}`}
-            page={{ slug: page.slug, title: page.title, panel }}
+          <EachformBreadcrumbs
+            page={{ title: page.title, ...pagePlace(placed, page.slug) }}
             pageContext={location?.context ?? {}}
-            surface="custom.page"
-            client={client}
-            components={COMPONENTS}
           />
+          <h3 style={{ margin: '0 0 12px', fontSize: 17 }}>{page.title}</h3>
+          <EachformPageRoutes href={previewHref} navigate={navigate}>
+            <EachformPage
+              key={`${sampleId}:${page.slug}:${JSON.stringify(location?.context)}`}
+              page={{ slug: page.slug, title: page.title, panel, ...pagePlace(placed, page.slug) }}
+              pageContext={location?.context ?? {}}
+              surface="custom.page"
+              client={client}
+              components={COMPONENTS}
+            />
+          </EachformPageRoutes>
         </Navigate>
       ),
-    [page, access, panel, sampleId, location, client],
+    [page, access, panel, sampleId, location, client, placed, navigate],
   );
 
   return (

@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::actions::page_returns;
 use crate::actions::revision_contents::{RevisionContents, RevisionPage};
 use crate::support::names::{CollectionOperations, Names};
 
@@ -22,6 +23,10 @@ pub struct PageFacts {
     pub audience: Option<Vec<String>>,
     /// The labels the page shows (columns, fields, links), in tree order.
     pub labels: Vec<String>,
+    /// The page it sits under (ADR-0039), by page id.
+    pub parent: Option<String>,
+    /// Where its forms go after saving (ADR-0039), in tree order.
+    pub returns: Vec<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -120,6 +125,8 @@ fn page_facts(page: &RevisionPage) -> PageFacts {
         navigation: page.page.navigation.as_ref().map(|entry| entry.label.clone()),
         audience: page.page.audience.as_ref().map(|audience| audience.roles.clone()),
         labels,
+        parent: page.page.parent.clone(),
+        returns: page_returns::form_returns(&page.tree),
     }
 }
 
@@ -319,6 +326,12 @@ pub fn changes(active: Option<&Review>, candidate: &Review) -> Vec<Change> {
         }
         if old.audience != page.audience {
             out.push(change("audience", id, json!(old.audience), json!(page.audience)));
+        }
+        if old.parent != page.parent {
+            out.push(change("page_parent", id, json!(old.parent), json!(page.parent)));
+        }
+        if old.returns != page.returns {
+            out.push(change("page_done", id, json!(old.returns), json!(page.returns)));
         }
         let old_labels: BTreeSet<&String> = old.labels.iter().collect();
         let new_labels: BTreeSet<&String> = page.labels.iter().collect();
