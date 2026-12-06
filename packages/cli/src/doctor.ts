@@ -26,12 +26,15 @@ import { ok, problem, skip } from './doctor-finding.ts';
 import type { Finding } from './doctor-finding.ts';
 import { ApiError, CliError, UsageError } from './errors.ts';
 import { listFlag, stringFlag } from './flags.ts';
+import type { ManagementClient } from './http.ts';
 import { probeServer, serverLabel, serverSource } from './probe-project.ts';
 import { probeFailureCode } from './probe-run.ts';
 import type { ProbeResult, ProbeUserRequest } from './probe.ts';
 import { requireProject } from './project.ts';
 import type { Project } from './project.ts';
 import { clientFor, whoAmI } from './session.ts';
+import { grantFlags, installedWarnings } from './unreachable-ui.ts';
+import type { TenantWarning } from './unreachable-ui.ts';
 
 const LABEL = { ok: 'ok  ', warn: 'warn', fail: 'FAIL', skip: '--  ' } as const;
 
@@ -197,7 +200,42 @@ async function controlPlaneChecks(invocation: Invocation, project: Project): Pro
     return findings;
   }
   findings.push(devTenantFinding(project, tenants, `${app}/${environment}`));
+  findings.push(...(await unreachableFindings(client, app, environment)));
   return findings;
+}
+
+/**
+ * Installed features with UI the runtime always withholds for a permission (DF-1): one warning
+ * each, with the control plane's remedy as the fix. Never a failure: grants can change later.
+ */
+export async function unreachableFindings(
+  client: ManagementClient,
+  app: string,
+  environment: string,
+): Promise<Finding[]> {
+  const id = 'UI permissions';
+  let warnings: readonly TenantWarning[];
+  try {
+    warnings = await installedWarnings(client, app, environment);
+  } catch (error) {
+    if (!(error instanceof CliError)) throw error;
+    return [skip(id, 1, `could not list installations: ${error.message}`, true)];
+  }
+  if (warnings.length === 0) {
+    return [ok(id, 1, `no installed feature in ${app}/${environment} has UI that never shows`)];
+  }
+  return warnings.map((warning) => {
+    const flags = grantFlags(warning);
+    return problem(
+      'warn',
+      id,
+      1,
+      'EF0165',
+      `${warning.feature} for ${warning.tenant}: ${warning.message}`,
+      `${warning.remedy}${flags === undefined ? '' : ` From here: eachform ship <dir> --to ${warning.tenant} ${flags}`}`,
+      true,
+    );
+  });
 }
 
 /** The project's `dev.tenant` is mapped in the linked environment (and opted in to Studio). */

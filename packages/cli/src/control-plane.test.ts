@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { run } from './cli.ts';
 import type { CliIo } from './cli.ts';
 import { mapDevTenant } from './dev-tenant.ts';
-import { devTenantFinding } from './doctor.ts';
+import { devTenantFinding, unreachableFindings } from './doctor.ts';
 import { ManagementClient } from './http.ts';
 
 const TOKEN = 'efm_u_' + 'T'.repeat(44);
@@ -384,5 +384,62 @@ describe('dev tenant', () => {
       status: 'ok',
       detail: 'acme-dev is mapped in shop/development (Studio on)',
     });
+  });
+});
+
+const client = () => new ManagementClient({ apiUrl, token: TOKEN });
+
+/** An `installations` warning: the sidebar needs `features.read`. */
+const warning = (cause: 'not_granted' | 'not_requested') => ({
+  code: 'unreachable_ui',
+  tenant: 'acme',
+  feature: 'notes',
+  kind: 'slot',
+  id: 'feature.details.sidebar',
+  label: 'feature.details.sidebar',
+  navigation: false,
+  missing: [{ permission: 'features.read', cause }],
+  message: `Its panel in feature.details.sidebar never shows: it needs features.read, which ${cause === 'not_granted' ? 'the installation does not grant' : 'the feature does not request'}.`,
+  remedy:
+    cause === 'not_granted'
+      ? 'Grant features.read.'
+      : 'Request features.read in the feature, then grant it.',
+});
+
+describe('doctor: installed UI that never shows (EF0165)', () => {
+  const installations = 'GET /apps/shop/environments/development/installations';
+
+  it('warns once per installed feature, with the remedy as the fix', async () => {
+    route(installations, {
+      status: 200,
+      body: { installations: [], warnings: [warning('not_granted'), warning('not_requested')] },
+    });
+    const findings = await unreachableFindings(client(), 'shop', 'development');
+    expect(findings).toEqual([
+      expect.objectContaining({
+        status: 'warn',
+        code: 'EF0165',
+        level: 1,
+        detail: `notes for acme: ${warning('not_granted').message}`,
+        fix: 'Grant features.read. From here: eachform ship <dir> --to acme --grant features.read',
+      }),
+      expect.objectContaining({
+        status: 'warn',
+        code: 'EF0165',
+        fix: 'Request features.read in the feature, then grant it.',
+      }),
+    ]);
+  });
+
+  it('passes when nothing is withheld, and skips when the list cannot be read', async () => {
+    route(installations, { status: 200, body: { installations: [], warnings: [] } });
+    expect(await unreachableFindings(client(), 'shop', 'development')).toMatchObject([
+      { status: 'ok' },
+    ]);
+    routes.clear();
+    route(installations, { status: 403, body: { message: 'Forbidden' } });
+    expect(await unreachableFindings(client(), 'shop', 'development')).toMatchObject([
+      { status: 'skip' },
+    ]);
   });
 });
