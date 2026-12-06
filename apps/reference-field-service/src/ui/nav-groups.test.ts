@@ -2,18 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import { isCurrent, navGroups } from './nav-groups.ts';
 
-const pages = (n: number) =>
-  Array.from({ length: n }, (_, i) => ({ href: `/custom/p${i}`, label: `Page ${i}` }));
+const pages = (...labels: string[]) =>
+  labels.map((label, i) => ({ href: `/custom/p${String(i)}`, label }));
 
 describe('the header navigation', () => {
-  it('keeps a few feature pages beside Jobs', () => {
-    expect(navGroups(pages(4))).toEqual({ inline: pages(4), more: [] });
+  it('keeps a few short feature pages beside Jobs', () => {
+    const three = pages('Equipment', 'Issue queue', 'Crews');
+    expect(navGroups(three)).toEqual({ inline: three, more: [] });
     expect(navGroups([])).toEqual({ inline: [], more: [] });
   });
 
-  it('puts the rest under More once there are many, in order', () => {
-    const seven = pages(7);
-    expect(navGroups(seven)).toEqual({ inline: seven.slice(0, 3), more: seven.slice(3) });
+  it('puts the rest under More, in order, by count and by label length', () => {
+    const five = pages('Equipment', 'Issue queue', 'Crews', 'Reviews', 'Inspections');
+    expect(navGroups(five)).toEqual({ inline: five.slice(0, 3), more: five.slice(3) });
+    // A long label goes under More rather than wrapping the header.
+    const long = pages('Equipment', 'Equipment needing attention', 'Issue queue');
+    expect(navGroups(long)).toEqual({ inline: long.slice(0, 1), more: long.slice(1) });
   });
 
   it('marks the page you are on, and pages under it', () => {

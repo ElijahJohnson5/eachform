@@ -1,15 +1,20 @@
-// How FieldOps' header fits any number of feature pages: a few sit beside Jobs, the rest go
-// under More. Pure, so the split is tested on its own (main-nav.tsx draws it).
+// How FieldOps' header fits any number of feature pages: the first few sit beside Jobs while
+// their labels fit, the rest go under More. Pure, so the split is tested on its own (main-nav.tsx
+// draws it).
 
 export interface NavLink {
   readonly href: string;
   readonly label: string;
 }
 
-/** Up to this many feature pages sit in the header itself on a wide screen. */
-export const ALL_INLINE_UP_TO = 4;
-/** With more than that, this many stay beside Jobs and the rest go under More. */
-export const INLINE_WITH_MORE = 3;
+/** At most this many feature pages sit beside Jobs on a wide screen. */
+export const MAX_INLINE = 3;
+/**
+ * Their labels together are at most this many characters (with the user, organization and
+ * Sign out, the header stays one row at 1024px). Feature pages name themselves, so a long label
+ * goes under More rather than wrapping the header.
+ */
+export const INLINE_CHARACTERS = 32;
 
 export interface NavGroups {
   /** Beside Jobs on a wide screen. */
@@ -19,11 +24,15 @@ export interface NavGroups {
 }
 
 export function navGroups(features: readonly NavLink[]): NavGroups {
-  if (features.length <= ALL_INLINE_UP_TO) return { inline: features, more: [] };
-  return {
-    inline: features.slice(0, INLINE_WITH_MORE),
-    more: features.slice(INLINE_WITH_MORE),
-  };
+  let used = 0;
+  let count = 0;
+  for (const link of features) {
+    const length = link.label.length;
+    if (count === MAX_INLINE || used + length > INLINE_CHARACTERS) break;
+    used += length;
+    count += 1;
+  }
+  return { inline: features.slice(0, count), more: features.slice(count) };
 }
 
 /** Whether `href` is the page at `pathname` (or a page under it). */

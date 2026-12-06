@@ -81,8 +81,8 @@ function More({
   return (
     <div
       ref={root}
-      // On a wide screen, More holds only the pages that don't fit; without any, it isn't there.
-      className={`relative ${more.length === 0 ? 'md:hidden' : ''}`}
+      // On a wide screen (lg), More holds only the pages that don't fit; without any, it isn't there.
+      className={`relative ${more.length === 0 ? 'lg:hidden' : ''}`}
     >
       <button
         ref={button}
@@ -90,10 +90,10 @@ function More({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((value) => !value)}
-        className={`${LINK} inline-flex items-center gap-1 ${here ? 'max-md:text-blue-800' : ''}`}
+        className={`${LINK} inline-flex items-center gap-1 ${here ? 'max-lg:text-blue-800' : ''}`}
       >
-        <span className="md:hidden">Features</span>
-        <span className="max-md:hidden">More</span>
+        <span className="lg:hidden">Features</span>
+        <span className="max-lg:hidden">More</span>
         <svg
           aria-hidden="true"
           viewBox="0 0 16 16"
@@ -105,11 +105,11 @@ function More({
       <ul
         id={id}
         hidden={!open}
-        className="absolute left-0 z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-1 shadow-lg md:right-0 md:left-auto"
+        className="absolute left-0 z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-1 shadow-lg lg:right-0 lg:left-auto"
       >
         {inline.map((link) => (
           // Beside Jobs on a wide screen; here on a narrow one.
-          <li key={link.href} className="md:hidden">
+          <li key={link.href} className="lg:hidden">
             <NavItem link={link} className="block px-3 py-2 hover:bg-slate-100" onOpen={close} />
           </li>
         ))}
@@ -135,7 +135,7 @@ export function MainNav({
     <nav aria-label="Main" className="flex items-center gap-x-3">
       <NavItem link={{ href: '/jobs', label: 'Jobs' }} />
       {inline.map((link) => (
-        <NavItem key={link.href} link={link} className="max-md:hidden" />
+        <NavItem key={link.href} link={link} className="max-lg:hidden" />
       ))}
       {features.length > 0 ? <More inline={inline} more={more} /> : null}
       {admin ? <NavItem link={{ href: '/settings/customize', label: 'Customize' }} /> : null}
