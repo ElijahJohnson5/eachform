@@ -1,0 +1,32 @@
+{
+  "protocolVersion": 1,
+  "appId": "console",
+  "environment": "development",
+  "schemas": {
+    "slot.feature.details.sidebar.context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature"],
+      "properties": {
+        "feature": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    }
+  },
+  "permissions": {
+    "features.read": {
+      "description": "Read a feature of the signed-in organization: its name and where it is live."
+    }
+  },
+  "slots": {
+    "feature.details.sidebar": {
+      "version": "1.0.0",
+      "context": "slot.feature.details.sidebar.context",
+      "description": "Beside a feature's page in the Console. The context names the feature; it is a hint, the Console re-resolves it.",
+      "permissions": ["features.read"]
+    }
+  },
+  "resources": {},
+  "actions": {},
+  "hooks": {},
+  "components": {}
+}

@@ -1,0 +1,21 @@
+{
+  "protocol": 1,
+  "id": "console-release-checklist",
+  "version": "1.0.1",
+  "description": "DF-1 spike fixture: a static release checklist beside a feature's page in the Console.",
+  "requires": {
+    "slots": { "feature.details.sidebar": "^1.0.0" },
+    "resources": {},
+    "actions": {},
+    "hooks": {},
+    "components": {}
+  },
+  "permissions": ["features.read"],
+  "ui": {
+    "feature.details.sidebar": {
+      "path": "ui/sidebar.json",
+      "digest": "sha256:fcf4584e4398552522787407dbabdea8e7682fb1a8d2ecbd4562556b55c74e85"
+    }
+  },
+  "logic": {}
+}
