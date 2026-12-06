@@ -3,16 +3,22 @@
 //! paths. The protocol's manifest checks already hold: parents are pages of the feature on the
 //! same surface, without cycles, at most three pages deep.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use eachform_protocol::{FeaturePage, PageTrailItem};
+use serde_json::Value;
 
 /// `trail` and `parents` of a resolved page: each `None` when empty.
 pub type PagePlace = (Option<Vec<PageTrailItem>>, Option<BTreeMap<String, String>>);
 
-/// The place of page `id` among `pages` (a manifest's pages).
+/// The place of page `id` among `pages` (a manifest's pages). `trees` gives a page's UI tree by
+/// page id, for the route-context fields a breadcrumb link to it carries.
 #[must_use]
-pub fn page_place(pages: &BTreeMap<String, FeaturePage>, id: &str) -> PagePlace {
+pub fn page_place(
+    pages: &BTreeMap<String, FeaturePage>,
+    id: &str,
+    trees: impl Fn(&str) -> Option<Value>,
+) -> PagePlace {
     let Some(page) = pages.get(id) else {
         return (None, None);
     };
@@ -23,9 +29,13 @@ pub fn page_place(pages: &BTreeMap<String, FeaturePage>, id: &str) -> PagePlace 
         let Some(above) = pages.get(parent) else {
             break;
         };
+        let reads = trees(parent)
+            .map(|tree| context_reads(&tree))
+            .unwrap_or_default();
         trail.push(PageTrailItem {
             slug: above.slug.clone(),
             title: above.title.clone(),
+            context: (!reads.is_empty()).then(|| reads.into_iter().take(8).collect()),
         });
         up = above.parent.as_deref();
     }
@@ -42,6 +52,30 @@ pub fn page_place(pages: &BTreeMap<String, FeaturePage>, id: &str) -> PagePlace 
         (!trail.is_empty()).then_some(trail),
         (!parents.is_empty()).then_some(parents),
     )
+}
+
+/// The route-context fields a tree reads: the first segment after `slot.` of every binding.
+fn context_reads(tree: &Value) -> BTreeSet<String> {
+    fn walk(value: &Value, out: &mut BTreeSet<String>) {
+        match value {
+            Value::Object(members) => {
+                if let Some(Value::String(path)) = members.get("bind")
+                    && let Some(rest) = path.strip_prefix("slot.")
+                {
+                    let key = rest.split('.').next().unwrap_or_default();
+                    if !key.is_empty() {
+                        out.insert(key.to_owned());
+                    }
+                }
+                members.values().for_each(|child| walk(child, out));
+            }
+            Value::Array(items) => items.iter().for_each(|child| walk(child, out)),
+            _ => {}
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk(tree, &mut out);
+    out
 }
 
 #[cfg(test)]
@@ -75,9 +109,16 @@ mod tests {
         ])
     }
 
+    /// `out` reads the route's `jobId`; `board` reads nothing from the route.
+    fn trees(id: &str) -> Option<Value> {
+        (id == "out").then(|| {
+            json!({ "data": { "job": { "resource": "jobs.get", "input": { "jobId": { "bind": "slot.jobId" } } } } })
+        })
+    }
+
     #[test]
     fn a_top_page_has_no_trail_and_lists_every_parent() {
-        let (trail, parents) = page_place(&pages(), "board");
+        let (trail, parents) = page_place(&pages(), "board", trees);
         assert!(trail.is_none());
         assert_eq!(
             parents.unwrap(),
@@ -92,12 +133,14 @@ mod tests {
     }
 
     #[test]
-    fn a_page_two_deep_has_its_trail_top_first() {
-        let (trail, _) = page_place(&pages(), "return");
+    fn a_page_two_deep_has_its_trail_top_first_with_what_each_reads() {
+        let (trail, _) = page_place(&pages(), "return", trees);
         let trail = trail.unwrap();
         let slugs: Vec<&str> = trail.iter().map(|item| item.slug.as_str()).collect();
         assert_eq!(slugs, ["equipment", "equipment-checkout"]);
         assert_eq!(trail[1].title, "Check out equipment");
+        assert_eq!(trail[0].context, None);
+        assert_eq!(trail[1].context, Some(vec!["jobId".to_owned()]));
     }
 
     #[test]
@@ -106,6 +149,6 @@ mod tests {
         for page in pages.values_mut() {
             page.parent = None;
         }
-        assert_eq!(page_place(&pages, "return"), (None, None));
+        assert_eq!(page_place(&pages, "return", trees), (None, None));
     }
 }

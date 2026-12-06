@@ -254,7 +254,8 @@ pub(super) fn check_servable_page(
         },
         probe_scalar,
     )?;
-    let (trail, parents) = super::page_place(pages, page_id);
+    // A probe: what a breadcrumb carries does not change whether the page can be served.
+    let (trail, parents) = super::page_place(pages, page_id, |_| None);
     let probe = PageResolution {
         generation,
         trace_id: "0".repeat(32),

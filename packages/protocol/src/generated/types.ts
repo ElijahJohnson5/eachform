@@ -3162,6 +3162,13 @@ export interface ResolvedPage {
 export interface PageTrailItem {
   slug: PageSlug;
   title: PageTitle;
+  /**
+   * The route-context fields the page reads (its `slot.*` bindings): a breadcrumb link to it carries these from the current page's route context, and no others.
+   *
+   * @minItems 1
+   * @maxItems 8
+   */
+  context?: [string, ...string[]];
 }
 /**
  * The parent's slug of every page of the same feature on the same surface that has a parent (ADR-0039), by slug, so links to those pages are built with their whole path. A page not listed is a top page (its path is its slug).

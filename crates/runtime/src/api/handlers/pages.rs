@@ -165,7 +165,13 @@ impl Runtime {
                         });
                 match resolved {
                     Ok(panel) => {
-                        let (trail, parents) = page_place(&install.manifest().pages, page_id);
+                        let tree = |id: &str| {
+                            install
+                                .pages_on(&request.surface)
+                                .find(|(other, _, _)| *other == id)
+                                .and_then(|(_, _, panel)| serde_json::to_value(&panel.tree).ok())
+                        };
+                        let (trail, parents) = page_place(&install.manifest().pages, page_id, tree);
                         page = Some(ResolvedPage {
                             slug: definition.slug.clone(),
                             title: definition.title.clone(),

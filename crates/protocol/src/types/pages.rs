@@ -165,4 +165,7 @@ pub struct PageTrailItem {
     pub slug: String,
     /// Page heading.
     pub title: String,
+    /// The route-context fields the page reads, carried by a breadcrumb link to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<Vec<String>>,
 }

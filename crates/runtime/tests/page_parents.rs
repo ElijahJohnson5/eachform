@@ -165,7 +165,7 @@ async fn a_page_resolves_with_its_trail_and_its_features_parents() {
         .await;
     assert_eq!(
         child["page"]["trail"],
-        json!([{ "slug": "items", "title": "Items" }])
+        json!([{ "slug": "items", "title": "Items", "context": ["jobId"] }])
     );
     assert_eq!(child["page"]["parents"], parents);
     // The tree keeps where the form goes after a save.

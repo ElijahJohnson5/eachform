@@ -151,7 +151,15 @@
         "required": ["slug", "title"],
         "properties": {
           "slug": { "$ref": "#/$defs/pageSlug" },
-          "title": { "$ref": "#/$defs/pageTitle" }
+          "title": { "$ref": "#/$defs/pageTitle" },
+          "context": {
+            "description": "The route-context fields the page reads (its `slot.*` bindings): a breadcrumb link to it carries these from the current page's route context, and no others.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": { "type": "string", "maxLength": 64, "pattern": "^[A-Za-z][A-Za-z0-9_]*$" }
+          }
         }
       }
     },

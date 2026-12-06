@@ -7,7 +7,8 @@
     "trail": [
       {
         "slug": "jobs-board",
-        "title": "Jobs board"
+        "title": "Jobs board",
+        "context": ["jobId"]
       }
     ],
     "parents": {
