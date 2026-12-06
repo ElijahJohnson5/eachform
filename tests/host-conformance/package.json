@@ -1,0 +1,17 @@
+{
+  "name": "@eachform/host-conformance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Host-SDK conformance suite runner: checks @eachform/server against the language-neutral cases in protocol/fixtures/host-sdk, and regenerates their expectations from it.",
+  "type": "module",
+  "scripts": {
+    "generate": "node --conditions=@eachform/source scripts/generate.ts"
+  },
+  "devDependencies": {
+    "@eachform/protocol": "workspace:*",
+    "@eachform/server": "workspace:*",
+    "@types/node": "catalog:",
+    "ajv": "catalog:",
+    "vitest": "catalog:"
+  }
+}

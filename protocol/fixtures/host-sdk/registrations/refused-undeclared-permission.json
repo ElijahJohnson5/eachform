@@ -1,0 +1,17 @@
+{
+  "description": "A resource that needs a permission the server's `permissions` do not declare: the SDK refuses it.",
+  "appId": "refused",
+  "environment": "development",
+  "permissions": { "jobs.read": { "description": "Read jobs" } },
+  "register": [
+    {
+      "kind": "resource",
+      "name": "jobs.get",
+      "version": "1.0.0",
+      "description": "One job by id.",
+      "input": { "type": "object", "additionalProperties": false, "properties": {} },
+      "output": { "type": "object", "additionalProperties": false, "properties": {} },
+      "permissions": ["jobs.delete"]
+    }
+  ]
+}

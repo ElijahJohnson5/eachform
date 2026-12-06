@@ -77,6 +77,7 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `fixtures/installations/index-for.json`                        | `installation_index_for` / `installationIndexFor` cases (Installations)            |
 | `fixtures/signatures/vectors.json`                             | Signed envelope vectors and their envelopes (`envelopes/`), see Signatures         |
 | `fixtures/signatures/acvp-slh-dsa-sha2-128s.json`              | NIST ACVP SLH-DSA-SHA2-128s subset (keyGen, sigGen, sigVer)                        |
+| `fixtures/host-sdk/`                                           | Host-SDK conformance suite: what every server SDK must do (see its README)         |
 
 ## Validation stages and limits
 

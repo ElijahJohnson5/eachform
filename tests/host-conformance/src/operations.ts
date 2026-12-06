@@ -1,0 +1,180 @@
+/**
+ * Runs one operation case (`runtime-calls.json`, `fail-closed.json`, `installation-index.json`,
+ * `handlers.json`) against `@eachform/server`: a server built from the case's registrations,
+ * talking to the scripted runtime, then one call (a browser request to `eachform.handler`, a
+ * guard evaluation, the health probe or an installation index refresh). Returns what was
+ * observed, unmasked: the runtime requests as received and the call's result.
+ */
+
+import type { EachformServer } from '@eachform/server';
+import { useManualDeadlines } from '@eachform/server/testing';
+
+import { FIXTURES_URL, readFixtureBytes, readJson, registrations } from './fixtures.ts';
+import type { OperationCase, OperationSuite } from './fixtures.ts';
+import { serverFor } from './registrations.ts';
+import { startScriptedRuntime } from './scripted-runtime.ts';
+import type { ReceivedRequest } from './scripted-runtime.ts';
+
+/** The origin the handler cases' browser requests are sent to. */
+export const APP_ORIGIN = 'https://app.example.test';
+
+/** How far the runner moves the SDK's deadline clock when a scripted answer never comes. */
+const NEVER_ADVANCE_MS = 60_000;
+
+export interface Observed {
+  readonly requests: readonly ReceivedRequest[];
+  /** Requests the script had no answer for. */
+  readonly unexpected: number;
+  readonly response?: {
+    readonly status: number;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly json: unknown;
+  };
+  readonly decision?: unknown;
+  readonly health?: unknown;
+  readonly refresh?: unknown;
+  /** What the SDK logged (event names and fields), to explain a failing case. Not compared. */
+  readonly logs?: readonly string[];
+}
+
+/** A logger that keeps each event as one line. */
+function recorder(lines: string[]) {
+  const record =
+    (level: string) =>
+    (event: string, fields?: Readonly<Record<string, unknown>>): void => {
+      lines.push(`${level} ${event} ${JSON.stringify(fields ?? {})}`);
+    };
+  return {
+    debug: record('debug'),
+    info: record('info'),
+    warn: record('warn'),
+    error: record('error'),
+  };
+}
+
+/** A JSON copy (drops `undefined` members, as the case files cannot hold them). */
+function plain(value: unknown): unknown {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+/** Waits in real time until `count` requests arrived; fails after 10 s. */
+async function untilRequests(requests: readonly unknown[], count: number): Promise<void> {
+  const started = performance.now();
+  while (requests.length < count) {
+    if (performance.now() - started > 10_000) {
+      throw new Error(`the scripted runtime got ${requests.length} requests, expected ${count}`);
+    }
+    // oxlint-disable-next-line no-await-in-loop -- polling in real time
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+}
+
+/** The trust root a case names: `<file below protocol/fixtures/>#<key of its trustRoots>`. */
+function trustRoot(reference: string): unknown {
+  const [file = '', key = ''] = reference.split('#');
+  const document = readJson<{ trustRoots: Record<string, unknown> }>(file, FIXTURES_URL);
+  return document.trustRoots[key];
+}
+
+async function call(server: EachformServer, test: OperationCase): Promise<Observed> {
+  const operation = test.call;
+  if ('handler' in operation) {
+    const { method, path, headers, json, text } = operation.handler;
+    const body = text ?? (json === undefined ? undefined : JSON.stringify(json));
+    const response = await server.handler(
+      new Request(`${APP_ORIGIN}${path}`, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body }),
+      }),
+    );
+    const raw = await response.text();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = raw;
+    }
+    return {
+      requests: [],
+      unexpected: 0,
+      response: {
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        json: parsed,
+      },
+    };
+  }
+  if ('guard' in operation) {
+    const { hook, input, traceId } = operation.guard;
+    const context = test.context;
+    if (context === null) throw new TypeError(`${test.name}: a guard call needs a context`);
+    const decision = await server.evaluateGuard(hook, input, {
+      context,
+      ...(traceId === undefined ? {} : { traceId }),
+    });
+    return { requests: [], unexpected: 0, decision: plain(decision) };
+  }
+  if ('health' in operation) {
+    return { requests: [], unexpected: 0, health: plain(await server.runtimeHealth()) };
+  }
+  return {
+    requests: [],
+    unexpected: 0,
+    refresh: plain(await server.refreshInstallationIndex()),
+  };
+}
+
+/** Runs `test` of `suite` and returns what happened. */
+export async function runOperation(suite: OperationSuite, test: OperationCase): Promise<Observed> {
+  const clock = useManualDeadlines();
+  const secret = Uint8Array.from(Buffer.from(suite.server.runtime.secret, 'hex'));
+  const runtime = await startScriptedRuntime({
+    keyId: suite.server.runtime.keyId,
+    secret,
+    script: test.runtime,
+    readFixture: readFixtureBytes,
+  });
+  const index = test.installationIndex;
+  const logs: string[] = [];
+  let server: EachformServer | undefined;
+  try {
+    server = serverFor(registrations(test.registrations), {
+      runtime: {
+        url: runtime.url,
+        keyId: suite.server.runtime.keyId,
+        secret: suite.server.runtime.secret,
+        // The construction-time health probe is not part of any case.
+        warmUp: false,
+      },
+      resolveContext: () => test.context,
+      slotRoute: { allowedOrigins: suite.server.allowedOrigins },
+      logger: recorder(logs),
+      ...(index === undefined
+        ? {}
+        : {
+            installationIndex: {
+              trustRoot: JSON.stringify(trustRoot(index.trustRoot)),
+              environmentId: index.environmentId,
+              clock: () => Date.parse(index.now),
+              refreshIntervalMs: 0,
+            },
+          }),
+    });
+    // With an index, the SDK fetches it at start; wait for that fetch (refresh joins it).
+    if (index !== undefined && !('refreshInstallationIndex' in test.call)) {
+      await server.refreshInstallationIndex();
+    }
+    const never = test.runtime.findIndex((answer) => answer.behavior === 'never');
+    const pending = call(server, test);
+    if (never >= 0) {
+      await untilRequests(runtime.requests, never + 1);
+      clock.advance(NEVER_ADVANCE_MS);
+    }
+    const observed = await pending;
+    return { ...observed, requests: [...runtime.requests], unexpected: runtime.unexpected, logs };
+  } finally {
+    server?.close();
+    await runtime.close();
+  }
+}

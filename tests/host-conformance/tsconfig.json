@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    "types": ["node"],
+    "emitDeclarationOnly": true
+  },
+  "include": ["src", "scripts"],
+  "references": [{ "path": "../../packages/protocol" }, { "path": "../../packages/server-sdk" }]
+}

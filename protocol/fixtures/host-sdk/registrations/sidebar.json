@@ -1,0 +1,106 @@
+{
+  "description": "One slot whose allowlist holds resources with every authorization outcome: allowed (jobs.get), refused (jobs.secret), throwing (jobs.broken) and allowed but not found (jobs.missing), and an action. For the handler and fail-closed cases.",
+  "appId": "sidebar",
+  "environment": "development",
+  "permissions": {
+    "jobs.read": { "description": "Read jobs" },
+    "notes.write": { "description": "Add notes to jobs" }
+  },
+  "register": [
+    {
+      "kind": "resource",
+      "name": "jobs.get",
+      "version": "1.0.0",
+      "description": "One job by id.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "maxLength": 64 } }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "valueCents"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "valueCents": { "type": "integer" }
+        }
+      },
+      "permissions": ["jobs.read"],
+      "authorize": "allow",
+      "resolve": { "id": "job_1", "title": "Replace boiler", "valueCents": 125050 }
+    },
+    {
+      "kind": "resource",
+      "name": "jobs.secret",
+      "version": "1.0.0",
+      "description": "A job's internal cost breakdown.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "maxLength": 64 } }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title"],
+        "properties": { "title": { "type": "string" } }
+      },
+      "permissions": ["jobs.read"],
+      "authorize": "deny",
+      "resolve": { "title": "must never be served" }
+    },
+    {
+      "kind": "resource",
+      "name": "jobs.broken",
+      "version": "1.0.0",
+      "description": "A resource whose authorization throws.",
+      "input": { "type": "object", "additionalProperties": false, "properties": {} },
+      "output": { "type": "object", "additionalProperties": false, "properties": {} },
+      "permissions": ["jobs.read"],
+      "authorize": "throw"
+    },
+    {
+      "kind": "resource",
+      "name": "jobs.missing",
+      "version": "1.0.0",
+      "description": "A resource that finds nothing.",
+      "input": { "type": "object", "additionalProperties": false, "properties": {} },
+      "output": { "type": "object", "additionalProperties": false, "properties": {} },
+      "permissions": ["jobs.read"],
+      "resolve": null
+    },
+    {
+      "kind": "action",
+      "name": "jobs.addNote",
+      "version": "1.0.0",
+      "description": "Adds an internal note to a job.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "maxLength": 64 } }
+      },
+      "output": { "type": "object", "additionalProperties": false, "properties": {} },
+      "permissions": ["notes.write"]
+    },
+    {
+      "kind": "slot",
+      "name": "job.details.sidebar",
+      "version": "1.0.0",
+      "description": "Sidebar of the job details page.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "permissions": ["jobs.read", "notes.write"],
+      "resources": ["jobs.get", "jobs.secret", "jobs.broken", "jobs.missing"],
+      "actions": ["jobs.addNote"]
+    }
+  ]
+}

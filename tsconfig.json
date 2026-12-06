@@ -12,6 +12,7 @@
     { "path": "examples/features/installation-compliance/hooks" },
     { "path": "apps/reference-field-service" },
     { "path": "tests/e2e" },
-    { "path": "tests/bench" }
+    { "path": "tests/bench" },
+    { "path": "tests/host-conformance" }
   ]
 }
