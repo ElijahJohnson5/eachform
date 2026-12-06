@@ -8,8 +8,6 @@
 //! caller says it is (the host SDK: the checked submitted value). After the walk, a shown field
 //! whose `requiredWhen` holds over all the shown values is required.
 
-use std::collections::BTreeSet;
-
 use serde_json::{Map, Value};
 
 use super::eval::{EvalScope, test};
@@ -20,10 +18,12 @@ use crate::{Condition, UiNode};
 pub struct FormRules {
     /// Names of the fields that are shown, in document order.
     pub shown: Vec<String>,
-    /// Names of the fields that are hidden (in a branch that is not shown).
-    pub hidden: BTreeSet<String>,
-    /// Shown fields that must have a value now (their `requiredWhen` holds).
-    pub required: BTreeSet<String>,
+    /// Names of the fields that are hidden (in a branch that is not shown), each once, in
+    /// document order (the iteration order of the TS `Set`).
+    pub hidden: Vec<String>,
+    /// Shown fields that must have a value now (their `requiredWhen` holds), each once, in
+    /// document order.
+    pub required: Vec<String>,
     /// `form.*` as conditions and displays read it: shown fields' values, hidden ones `null`.
     pub values: Map<String, Value>,
 }
@@ -77,6 +77,13 @@ pub fn form_field(node: &UiNode) -> Option<(&str, Option<&Condition>)> {
     }
 }
 
+/// Adds `name` unless it is there already, as `Set.prototype.add` does.
+fn insert_once(names: &mut Vec<String>, name: &str) {
+    if !names.iter().any(|known| known == name) {
+        names.push(name.to_owned());
+    }
+}
+
 struct Walk<'n, 's, 'a, F> {
     base: &'s EvalScope<'a>,
     value_of: F,
@@ -93,7 +100,7 @@ impl<'n, F: FnMut(&UiNode) -> Value> Walk<'n, '_, '_, F> {
                 let value = (self.value_of)(node);
                 self.rules.values.insert(name.to_owned(), value);
             } else {
-                self.rules.hidden.insert(name.to_owned());
+                insert_once(&mut self.rules.hidden, name);
                 self.rules.values.insert(name.to_owned(), Value::Null);
             }
             return;
@@ -144,11 +151,12 @@ pub fn walk_form_rules<F: FnMut(&UiNode) -> Value>(
         mut rules, fields, ..
     } = walk;
     let scope = base.clone().with_form(&rules.values);
-    let required: BTreeSet<String> = fields
-        .into_iter()
-        .filter(|(_, required_when)| required_when.is_some_and(|condition| test(condition, &scope)))
-        .map(|(name, _)| name.to_owned())
-        .collect();
+    let mut required = Vec::new();
+    for (name, required_when) in fields {
+        if required_when.is_some_and(|condition| test(condition, &scope)) {
+            insert_once(&mut required, name);
+        }
+    }
     rules.required = required;
     rules
 }

@@ -49,10 +49,15 @@ fn form_rule_cases() {
             let (name, _) = form_field(field).expect("a field");
             values.get(name).cloned().unwrap_or(Value::Null)
         });
+        // The fixtures list hidden and required fields sorted.
+        let sorted = |mut names: Vec<String>| {
+            names.sort();
+            names
+        };
         let actual = json!({
             "shown": rules.shown,
-            "hidden": rules.hidden,
-            "required": rules.required,
+            "hidden": sorted(rules.hidden),
+            "required": sorted(rules.required),
         });
         let expected = json!({
             "shown": case["shown"],
