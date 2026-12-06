@@ -10,6 +10,7 @@ import type {
 } from '@eachform/protocol';
 
 import { withTimeout } from './async.ts';
+import { Denied } from './denied.ts';
 import type { JsonObject } from './json-data.ts';
 import { movableBoards } from './panel-boards.ts';
 import { PanelDrop } from './panel-scope.ts';
@@ -242,8 +243,10 @@ export async function authorizeAccess(
     },
     () => new PanelDrop('record_authorize_timeout', { collection }),
   );
-  if (allowed !== true)
-    throw new PanelDrop('record_unauthorized', { collection, detail: operation });
+  if (allowed !== true) {
+    const said = Denied.is(allowed) ? allowed.reason : undefined;
+    throw new PanelDrop('record_unauthorized', { collection, detail: operation }, said);
+  }
 }
 
 /** The access of a collection a checked page panel uses (checkPanel recorded every one). */

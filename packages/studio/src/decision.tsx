@@ -9,6 +9,27 @@ import type { ReactNode } from 'react';
 import { isRecord, StudioRequestError } from './request.ts';
 import { decisionAlternatives, decisionReasons } from './status.ts';
 import type { DecisionReason, PublicationDecision } from './types.ts';
+import { TechnicalDetails } from './ui.tsx';
+
+/**
+ * The rules that decided, for provider staff only (the host's `showTechnicalDetails`): a tenant
+ * reads what the change does and what happens to it, never a rule's id.
+ */
+function DecidingRules({ decision }: { readonly decision: PublicationDecision }): ReactNode {
+  const rules = [
+    ...(decision.rules ?? []),
+    ...(decision.reasons ?? []).flatMap((reason) => (reason.rule ? [reason.rule] : [])),
+  ];
+  const codes = (decision.reasons ?? []).flatMap((reason) => (reason.code ? [reason.code] : []));
+  return (
+    <TechnicalDetails
+      rows={[
+        { label: 'Matched rules', value: rules.length > 0 ? [...new Set(rules)].join(', ') : null },
+        { label: 'Reason codes', value: codes.length > 0 ? [...new Set(codes)].join(', ') : null },
+      ]}
+    />
+  );
+}
 
 function readReasons(value: unknown): readonly DecisionReason[] {
   if (!Array.isArray(value)) return [];
@@ -61,6 +82,7 @@ export function PolicyDenied({
       <p className="ef-notice__title">{provider}’s rules don’t allow publishing this change.</p>
       {reasons ? <p>{reasons}</p> : null}
       <p>{alternatives ?? 'Change the draft, then publish again.'}</p>
+      <DecidingRules decision={decision} />
     </div>
   );
 }
@@ -79,10 +101,14 @@ export function PolicyOutlook({
   if (decision?.outcome === 'deny') return <PolicyDenied decision={decision} provider={provider} />;
   if (decision?.outcome === 'review') {
     const reasons = decisionReasons(decision);
+    // A supported way to publish without the review, when the policy names one.
+    const alternatives = decisionAlternatives(decision);
     return (
       <div className="ef-publish__outlook" data-testid="policy-outlook" data-outcome="review">
         <p>{provider} reviews this change before it goes live.</p>
         {reasons ? <p className="ef-publish__why">{reasons}</p> : null}
+        {alternatives ? <p className="ef-publish__why">{alternatives}</p> : null}
+        <DecidingRules decision={decision} />
       </div>
     );
   }

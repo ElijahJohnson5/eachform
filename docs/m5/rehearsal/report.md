@@ -1,6 +1,6 @@
 # M5′ rehearsal report (scripted model)
 
-Generated 2026-12-06T02:42:05.966Z from the control plane's records by the M5′ recorder (`tests/e2e/src/m5/recorder.ts`). Freeze: `docs/m5/rehearsal/freeze.md`. Model: scripted.
+Generated 2026-12-06T04:08:13.154Z from the control plane's records by the M5′ recorder (`tests/e2e/src/m5/recorder.ts`). Freeze: `docs/m5/rehearsal/freeze.md`. Model: scripted.
 
 ## §14 metrics
 
@@ -17,28 +17,28 @@ Generated 2026-12-06T02:42:05.966Z from the control plane's records by the M5′
 
 | Feature                 | Prompt → preview | Prompt → live | Admin turns | Provider actions (in policy) | Review actions | Host/policy/engine changes | Policy outcomes                                                                          |
 | ----------------------- | ---------------- | ------------- | ----------- | ---------------------------- | -------------- | -------------------------- | ---------------------------------------------------------------------------------------- |
-| Equipment               | 0.3 s (pass)     | 6.7 s (pass)  | 3           | 0                            | 0              | 0                          | publish 1.0.0: permit (policy); publish 1.1.0: permit (policy); restore: permit (policy) |
-| Customer issues         | 0.1 s (pass)     | 5.3 s (pass)  | 2           | 0                            | 3              | 0                          | publish 1.0.0: permit (policy); publish 1.1.0: review (approved by owner@acme.test)      |
-| Job quality             | 0.1 s (pass)     | 5.4 s (pass)  | 1           | 0                            | 0              | 0                          | publish 1.0.0: permit (policy)                                                           |
-| Crew workspace          | 0.1 s (pass)     | 4.2 s (pass)  | 1           | 0                            | 0              | 0                          | publish 1.0.0: permit (policy)                                                           |
-| Installation compliance | 0.1 s (pass)     | 8.1 s (pass)  | 2           | 0                            | 3              | 0                          | publish 1.0.0: review (approved by owner@acme.test)                                      |
+| Equipment               | 0.1 s (pass)     | 7.8 s (pass)  | 3           | 0                            | 0              | 0                          | publish 1.0.0: permit (policy); publish 1.1.0: permit (policy); restore: permit (policy) |
+| Customer issues         | 0.1 s (pass)     | 5.6 s (pass)  | 2           | 0                            | 3              | 0                          | publish 1.0.0: permit (policy); publish 1.1.0: review (approved by owner@acme.test)      |
+| Job quality             | 0.1 s (pass)     | 6.6 s (pass)  | 1           | 0                            | 0              | 0                          | publish 1.0.0: permit (policy)                                                           |
+| Crew workspace          | 0.1 s (pass)     | 5.7 s (pass)  | 1           | 0                            | 0              | 0                          | publish 1.0.0: permit (policy)                                                           |
+| Installation compliance | 0.1 s (pass)     | 7.6 s (pass)  | 2           | 0                            | 3              | 0                          | publish 1.0.0: review (approved by owner@acme.test)                                      |
 
 "Prompt → live" for a feature that needed review includes the time it waited for the provider.
 
 ## Recorded cases
 
-- **Rollback**: Equipment restore: permit (policy) at 2026-12-06T02:42:00.605Z.
-- **Routed to review**: Customer issues publish 1.1.0: review (approved by owner@acme.test) — rules default; request `01a2493a-a353-7db4-8bff-40bca2c6eb65`.
-- **Routed to review**: Installation compliance publish 1.0.0: review (approved by owner@acme.test) — rules new-features-and-pages, audience-within-surface, presentation, own-data, authorable-reads; request `01a2493a-79d8-7788-b9e0-9e95562e8965`.
-- **Refused by Studio**: Equipment at 2026-12-06T02:42:01.094Z: asked “Every piece of equipment must have an asset tag from now on.”; Studio: “Equipment you already recorded has no asset tag, so the tag can’t become required on saved records. I can add an optional asset tag to the form instead.”
-- **Refused by Studio**: Installation compliance at 2026-12-06T02:41:54.089Z: asked “Block completing commercial jobs without the checklist and three verified photos.”; Studio: “Studio's draft did not pass the final checks (Studio cannot build completion rules (guards) yet). Nothing was changed: your last valid preview is kept.”
+- **Rollback**: Equipment restore: permit (policy) at 2026-12-06T04:08:06.635Z.
+- **Routed to review**: Customer issues publish 1.1.0: review (approved by owner@acme.test) — rules default; request `01a24989-6eb9-727f-9ee6-a1af97cf92cb`.
+- **Routed to review**: Installation compliance publish 1.0.0: review (approved by owner@acme.test) — rules new-features-and-pages, audience-within-surface, presentation, own-data, authorable-reads; request `01a24989-4a92-7bd7-8f2e-bf88c75309ee`.
+- **Refused by Studio**: Equipment at 2026-12-06T04:08:07.153Z: asked “Every piece of equipment must have an asset tag from now on.”; Studio: “Equipment you already recorded has no asset tag, so the tag can’t become required on saved records. I can add an optional asset tag to the form instead.”
+- **Refused by Studio**: Installation compliance at 2026-12-06T04:07:58.191Z: asked “Block completing commercial jobs without the checklist and three verified photos.”; Studio: “Studio can’t add rules that block an action in the app yet. Your draft is unchanged. Ask FieldOps to add this rule for you, or ask Studio for a page or a list that tracks it instead.”
 
 ## Provider actions
 
 Provider person actions not tied to a tenant feature (expected: the reshape fixture install and disable):
 
-- 2026-12-06T02:42:01.477Z installation.created on installation `01a2493a-d281-7a78-b064-dfed743db2e3` by user_token 3:01a24939-cde4-7397-b3c2-4d53de89e692
-- 2026-12-06T02:42:03.502Z installation.disabled on installation `01a2493a-d281-7a78-b064-dfed743db2e3` by user_token 3:01a24939-cde4-7397-b3c2-4d53de89e692
+- 2026-12-06T04:08:07.547Z installation.created on installation `01a24989-a676-726a-94cf-59032e9d5c68` by user_token 3:01a24988-80bc-765a-89f7-10829b6b782c
+- 2026-12-06T04:08:09.585Z installation.disabled on installation `01a24989-a676-726a-94cf-59032e9d5c68` by user_token 3:01a24988-80bc-765a-89f7-10829b6b782c
 
 ## Frozen host, policy and engine
 
@@ -52,11 +52,11 @@ No request was sealed (`docs/m5/sealed/held-out.seal.json` is missing).
 
 ## Evidence
 
-- Equipment (`studio-tenant-01a2493a02957f3e9a051e70698737e4`): first prompt 2026-12-06T02:41:08.252Z, first draft 2026-12-06T02:41:08.512Z, live 2026-12-06T02:41:14.957Z; 2 conversation(s), 1 turn(s) without a draft, 0 failed turn(s).
-- Customer issues (`studio-tenant-01a2493a225970858c2c5dd3802be654`): first prompt 2026-12-06T02:41:16.381Z, first draft 2026-12-06T02:41:16.502Z, live 2026-12-06T02:41:21.643Z; 2 conversation(s), 0 turn(s) without a draft, 0 failed turn(s).
-- Job quality (`studio-tenant-01a2493a395c7c62b912cf3fa300c479`): first prompt 2026-12-06T02:41:22.273Z, first draft 2026-12-06T02:41:22.410Z, live 2026-12-06T02:41:27.694Z; 1 conversation(s), 0 turn(s) without a draft, 0 failed turn(s).
-- Crew workspace (`studio-tenant-01a2493a565678ad9f3643b5316df72f`): first prompt 2026-12-06T02:41:29.690Z, first draft 2026-12-06T02:41:29.813Z, live 2026-12-06T02:41:33.901Z; 1 conversation(s), 0 turn(s) without a draft, 0 failed turn(s).
-- Installation compliance (`studio-tenant-01a2493a6d6277e2a14c3da653ae1a98`): first prompt 2026-12-06T02:41:35.591Z, first draft 2026-12-06T02:41:35.724Z, live 2026-12-06T02:41:43.721Z; 2 conversation(s), 1 turn(s) without a draft, 0 failed turn(s).
+- Equipment (`studio-tenant-01a24988b26e768688e53c9876da8585`): first prompt 2026-12-06T04:07:05.075Z, first draft 2026-12-06T04:07:05.223Z, live 2026-12-06T04:07:12.864Z; 2 conversation(s), 1 turn(s) without a draft, 0 failed turn(s).
+- Customer issues (`studio-tenant-01a24988dd7377b0926ea7c619d2d808`): first prompt 2026-12-06T04:07:16.086Z, first draft 2026-12-06T04:07:16.207Z, live 2026-12-06T04:07:21.671Z; 2 conversation(s), 0 turn(s) without a draft, 0 failed turn(s).
+- Job quality (`studio-tenant-01a24988fe317514b1f4be3934790b51`): first prompt 2026-12-06T04:07:24.469Z, first draft 2026-12-06T04:07:24.594Z, live 2026-12-06T04:07:31.064Z; 1 conversation(s), 0 turn(s) without a draft, 0 failed turn(s).
+- Crew workspace (`studio-tenant-01a249891b1a7e5f99bea82b04789f67`): first prompt 2026-12-06T04:07:31.869Z, first draft 2026-12-06T04:07:31.982Z, live 2026-12-06T04:07:37.534Z; 1 conversation(s), 0 turn(s) without a draft, 0 failed turn(s).
+- Installation compliance (`studio-tenant-01a249893829751d87637484c506b91d`): first prompt 2026-12-06T04:07:39.311Z, first draft 2026-12-06T04:07:39.427Z, live 2026-12-06T04:07:46.949Z; 2 conversation(s), 1 turn(s) without a draft, 0 failed turn(s).
 
 Times are row timestamps: `studio_conversations.created_at` (first prompt), `studio_conversation_drafts.created_at` (preview), the first `runtime.acknowledged` audit event (state active) at or above the first snapshot generation that installs the feature (live). Decisions are `publication_decisions`; person actions are `audit_events` by `user`, `user_token` or `operator` actors.
 
@@ -118,16 +118,25 @@ a real model meets the same limits.
 - New permissions read as identifiers (“jobs.notes.write”); they now say what they let the
   feature do, from the contract.
 
-### Rough edges left (not fixed: host-owned or larger)
+### Experience polish before the freeze (`wp/m5-polish`, each its own commit, with tests)
 
-- Home reopens the conversation a version was published from and says “You have a draft in
-  progress”; it is closed, so changing a live feature takes “Start a new conversation” first.
-- Policy reasons in the publish dialog are raw: rule ids (`audience-outside-surface`), page ids
-  and “your provider’s review” instead of FieldOps.
-- A page that needs a job (`?jobId=`) previews as an empty card in Studio, and the Console’s
-  preview of a tenant page reading `jobs.get` fails (“This section could not be displayed”):
-  FieldOps’s committed sample data has `jobs.list` output only.
-- With five features the host’s header navigation wraps the signed-in user onto a second line
-  (host layout).
+- A change Studio refuses reads in the administrator’s words: what happened, that the draft is
+  unchanged and one next step in FieldOps’s name, said once; the checker’s own words stay
+  under Technical details for provider staff.
+- Home no longer reopens a conversation a published version closed: Change opens a new
+  conversation from the live version.
+- Policy reasons say what the change does and what happens to it, with page titles and what an
+  action does; rule ids stay under Technical details, and Studio names FieldOps.
+- A page about one job previews a sample job that exists and says which, with a control to
+  show another; a missing item resource (`jobs.get`) answers from the list sample
+  (`jobs.list`), in Studio and in the Console’s review preview.
+- FieldOps’s header keeps many feature pages on one row: a few beside Jobs, the rest under
+  More (Features on a phone).
+
+### Rough edges left (not fixed: larger)
+
+- The live preview of a page about one job opened from Customize has no job to show: it says
+  so and switches to sample data in one click, but cannot list the admin’s own jobs (that
+  needs a relay read the draft does not make).
 - The scripted model always reports “Rewrote the whole draft”, so turn-by-turn change lines
   are only meaningful with a real model.

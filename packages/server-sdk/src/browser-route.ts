@@ -169,12 +169,20 @@ export class RouteError extends Error {
   readonly code: RouteErrorCode;
   readonly log: string;
   readonly level: 'info' | 'warn' | 'error';
+  /** The host's reason for a refusal ({@link denied}): the problem's `detail` instead of the code's. */
+  said: string | undefined;
 
   constructor(code: RouteErrorCode, log: string, level: 'info' | 'warn' | 'error' = 'info') {
     super(log);
     this.code = code;
     this.log = log;
     this.level = level;
+  }
+
+  /** This error, with the host's reason as the problem's `detail` (when there is one). */
+  saying(said: string | undefined): this {
+    this.said = said;
+    return this;
   }
 }
 

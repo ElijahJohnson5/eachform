@@ -19,6 +19,7 @@ import type { Mock } from 'vitest';
 import { z } from 'zod';
 
 import type { TrustedContext } from './context.ts';
+import { denied, MAX_DENIED_REASON } from './denied.ts';
 import { resolveInstalledPanel, startFakeRuntime } from './fake-runtime.ts';
 import type { FakeInstalledPanel, FakePage, FakeRuntime, PageCall } from './fake-runtime.ts';
 import type { AccessAuthorizeArgs } from './registry.ts';
@@ -554,6 +555,16 @@ describe('invalid and forged input', () => {
   });
 });
 
+describe('a reason the host gives', () => {
+  it('is one line, cut at a word when long, and never empty', () => {
+    expect(denied(' a\tb ').reason).toBe('a b');
+    const long = denied('word '.repeat(80)).reason;
+    expect(long.length).toBeLessThanOrEqual(MAX_DENIED_REASON);
+    expect(long.endsWith('word…')).toBe(true);
+    expect(() => denied(' \n ')).toThrow(TypeError);
+  });
+});
+
 describe('access class decisions', () => {
   it('refuses an actor without a role for the operation', async () => {
     session = VIEWER;
@@ -576,6 +587,28 @@ describe('access class decisions', () => {
     expect(await page('items', { jobId: 'job_3' })).toBeDefined();
     const write = await submit('items', { jobId: 'job_3' }, 'add', { name: 'x', state: 'ok' });
     expect(write.status).toBe(403);
+    expect(write.body['detail']).toBe('This request is not allowed.');
+  });
+
+  it('says the host’s reason for a refusal it explained', async () => {
+    session = TECHNICIAN;
+    authorize.mockImplementation((args) =>
+      args.anchor === 'job_3' && args.operation === 'create'
+        ? denied('This job is  completed,\nso nothing new can be added to it.')
+        : canAccessJob(args),
+    );
+    const write = await submit('items', { jobId: 'job_3' }, 'add', { name: 'x', state: 'ok' });
+    expect(write.status).toBe(403);
+    expect(write.body).toMatchObject({
+      code: 'forbidden',
+      detail: 'This job is completed, so nothing new can be added to it.',
+    });
+    // A plain object is not a reason: still the generic refusal.
+    authorize.mockImplementation((args) =>
+      args.operation === 'create' ? { reason: 'not branded' } : canAccessJob(args),
+    );
+    const plain = await submit('items', { jobId: 'job_1' }, 'add', { name: 'x', state: 'ok' });
+    expect(plain.body['detail']).toBe('This request is not allowed.');
   });
 
   it('keeps another tenant out of the records', async () => {

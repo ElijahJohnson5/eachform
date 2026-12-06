@@ -44,11 +44,14 @@ interface DropSubject {
 export class PanelDrop extends Error {
   readonly reason: DropReason;
   readonly subject: DropSubject;
+  /** The host's reason for a refusal ({@link denied}), shown to the person who asked. */
+  readonly said: string | undefined;
 
-  constructor(reason: DropReason, subject: DropSubject = {}) {
+  constructor(reason: DropReason, subject: DropSubject = {}, said?: string) {
     super(reason);
     this.reason = reason;
     this.subject = subject;
+    this.said = said;
   }
 }
 

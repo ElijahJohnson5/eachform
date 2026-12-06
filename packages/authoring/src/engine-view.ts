@@ -18,6 +18,8 @@ import { normalizePlan } from './ops/normalize.ts';
 import { outlineOf } from './outline.ts';
 import { previewOf } from './preview.ts';
 import { changesOf, reviewOf } from './review.ts';
+import { pageTitles, tenantNotes } from './tenant-text.ts';
+import type { TenantWords } from './tenant-text.ts';
 import { turnView } from './turn-records.ts';
 
 /** The turn Undo takes back: the newest change not undone yet, if it can be. */
@@ -54,6 +56,7 @@ export function conversationView(
   plans: EnginePlans,
   catalog: CapabilityCatalog,
   permissionText: (name: string) => string | null,
+  words: TenantWords,
 ): JsonObject {
   const blank = conversation.start === 'blank';
   const begun = plans.startOf(conversation);
@@ -85,7 +88,8 @@ export function conversationView(
         changes: blank
           ? navigationFirst(after, changesOf(before, after))
           : changesOf(before, after),
-        warnings: evaluation.draft.warnings.map((warning) => warning.message),
+        // Notes in the administrator's words; developer-only warnings are left out.
+        warnings: tenantNotes(evaluation.draft.warnings, pageTitles(plan.pages), words),
         outline: outlineOf(plan, catalog, start.published),
       };
     } else {
@@ -108,7 +112,7 @@ export function conversationView(
       pins: conversation.pins,
     },
     notice: notice ?? draftNotice,
-    turns: conversation.turns.map(turnView),
+    turns: conversation.turns.map((turn) => turnView(turn, words)),
     installed:
       start?.base && !blank
         ? {

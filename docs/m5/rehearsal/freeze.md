@@ -1,23 +1,23 @@
 # M5′ freeze manifest (rehearsal)
 
-Recorded 2026-12-06T02:41:04.245Z by the M5′ rehearsal (`tests/e2e/src/m5-rehearsal.e2e.ts`), before the first prompt. Nothing below may change during the run (adaptive experience plan §14; self-service plan §8). `scripts/m5.sh report` re-measures it and flags any difference.
+Recorded 2026-12-06T04:07:01.500Z by the M5′ rehearsal (`tests/e2e/src/m5-rehearsal.e2e.ts`), before the first prompt. Nothing below may change during the run (adaptive experience plan §14; self-service plan §8). `scripts/m5.sh report` re-measures it and flags any difference.
 
 ## Source
 
 | What                                                                               | Value                                                                     |
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| commit                                                                             | `6cf19f20c4f0abe48b814e758b3414709363a28e`                                |
-| branch                                                                             | `wp/m5-breadth-proof`                                                     |
+| commit                                                                             | `fac860c8e6ffaed074fc649d65d4f82e2f118116`                                |
+| branch                                                                             | `wp/m5-polish`                                                            |
 | uncommitted changes in frozen paths                                                | none                                                                      |
-| host (apps/reference-field-service)                                                | `sha256:9a55955cba97ae3e58695df63d0e40c96319dbac817e6f3d1c9d133265b93099` |
-| engine (packages/authoring)                                                        | `sha256:eaf2bfe4e35ac956dae7a1374abdb74ac034d1147175880efab43148f80c5629` |
-| sdks (packages/studio, packages/server-sdk, packages/react-sdk, packages/protocol) | `sha256:74c8bea0386584a0c7a69b75f2866680f18887f70d66afdb1bd8642eb926a317` |
-| platform (protocol, crates, apps/management)                                       | `sha256:b4aca0226e8b156e42691bd71d0f9fb3b239e5de507da9e7ae5b7c8e66e2a713` |
-| model-facing prompts and tools (6 files)                                           | `sha256:a89726c1c2e26d6cb5dbed06518e099bbc6eec0876a0baa3f16084a645c7a5c3` |
-| reference app build (next BUILD_ID)                                                | `dLjZLQpYdhxnE7J10RobG`                                                   |
-| management binary                                                                  | `sha256:57c9883a2b1544b1d54e48be4c7020b0a9588272bca84ac681576ac9f1ca1c8f` |
-| runtime binary                                                                     | `sha256:55b90ca097dbea64478ddfb4c4f64ae6cd049152aa1b0c7647e113431080f30b` |
-| build-worker binary                                                                | `sha256:4aa799ca8892ecc6fa8195148998ed4698a98f2f4e25dd7a9b7b17ae8bd167eb` |
+| host (apps/reference-field-service)                                                | `sha256:b48dd6549c1d0b919c93259c8aa40c567267a169dcb93d95428a3886f0185738` |
+| engine (packages/authoring)                                                        | `sha256:d5402c3d2d0b8c7e56ae3a4cd011c149f47ceffc08bede70a83f1ca076ab2ecf` |
+| sdks (packages/studio, packages/server-sdk, packages/react-sdk, packages/protocol) | `sha256:0ce7d42df45d531ddda1e443c28c9ecdecce6983adca51602f1560e2b28481c8` |
+| platform (protocol, crates, apps/management)                                       | `sha256:dc0e23952f945d1956f657c5c42deaddf94263ca683356a54227b1089cb92853` |
+| model-facing prompts and tools (6 files)                                           | `sha256:2a27fb99531019c2bf1776331cd54339bb81c4273051da1ef8b50e5256e3b04d` |
+| reference app build (next BUILD_ID)                                                | `1DlYJNv8j9HdNHdyiaPY-`                                                   |
+| management binary                                                                  | `sha256:178645820f56b6c62d5a4302f8e91d6ddf5001d3a8414be8a9930dd1d5e0ccea` |
+| runtime binary                                                                     | `sha256:96c39cc3e9fd8132c439a0dce7cb53f1502b63cd3080575d578363f1668e0463` |
+| build-worker binary                                                                | `sha256:b3b28a9ae935abfdf4a4b9e2ac78f815017bb23d8f7d278532aa8a7db5c995f8` |
 | build-worker image                                                                 | `sha256:ac2d9cb0b0f95de4cbdb37057769a993743fe86220fd6aed2c24336fece866c8` |
 | node                                                                               | `v26.14.0`                                                                |
 | rustc                                                                              | `rustc 1.100.1 (20ddd0171 2026-11-25)`                                    |
@@ -37,18 +37,18 @@ Recorded 2026-12-06T02:41:04.245Z by the M5′ rehearsal (`tests/e2e/src/m5-rehe
 | publish policy digest                  | `sha256:a551f5638e508fefb20832ca4b5b41afb0d0cbc0212d56214d70552d40a339fe`                                  |
 | actions tenants may use without review | `jobs.addInternalNote`                                                                                     |
 | model                                  | `scripted: scripted`                                                                                       |
-| reshape fixture                        | `job-workbench sha256:94d10964b484282063afaae7d016e95d16d7312fd52561edc6386e866b10420f (installed: false)` |
+| reshape fixture                        | `job-workbench sha256:a54e2384e927d238e6558e7e49113b46ef47a4b53b3588e66254bf2244038d5a (installed: false)` |
 
 ## Stack
 
 | What                 | Value                                                                                               |
 | -------------------- | --------------------------------------------------------------------------------------------------- |
-| reference app        | `http://localhost:45237`                                                                            |
-| Console (management) | `http://127.0.0.1:45349`                                                                            |
-| runtime              | `http://127.0.0.1:46163`                                                                            |
+| reference app        | `http://localhost:44675`                                                                            |
+| Console (management) | `http://127.0.0.1:45485`                                                                            |
+| runtime              | `http://127.0.0.1:45061`                                                                            |
 | control database     | `eachform_control_e2e_m5`                                                                           |
-| app database         | `fieldservice_m5_test`                                                                              |
-| environment id       | `01a24939-cdba-78ba-add6-07caaaab6091`                                                              |
+| app database         | `fieldservice_m5p_test`                                                                             |
+| environment id       | `01a24988-8098-78c7-8207-046c6f72bf17`                                                              |
 | tenants              | Acme Solar Installations (`tenant-a`, Studio on), Birch Mechanical Services (`tenant-b`, Studio on) |
 
 ## Machine-readable
@@ -56,25 +56,25 @@ Recorded 2026-12-06T02:41:04.245Z by the M5′ rehearsal (`tests/e2e/src/m5-rehe
 ```json freeze
 {
   "freeze": 1,
-  "recordedAt": "2026-12-06T02:41:04.245Z",
+  "recordedAt": "2026-12-06T04:07:01.500Z",
   "purpose": "rehearsal",
   "git": {
-    "commit": "6cf19f20c4f0abe48b814e758b3414709363a28e",
-    "branch": "wp/m5-breadth-proof",
+    "commit": "fac860c8e6ffaed074fc649d65d4f82e2f118116",
+    "branch": "wp/m5-polish",
     "dirty": []
   },
   "parts": {
-    "host": "sha256:9a55955cba97ae3e58695df63d0e40c96319dbac817e6f3d1c9d133265b93099",
-    "engine": "sha256:eaf2bfe4e35ac956dae7a1374abdb74ac034d1147175880efab43148f80c5629",
-    "sdks": "sha256:74c8bea0386584a0c7a69b75f2866680f18887f70d66afdb1bd8642eb926a317",
-    "platform": "sha256:b4aca0226e8b156e42691bd71d0f9fb3b239e5de507da9e7ae5b7c8e66e2a713"
+    "host": "sha256:b48dd6549c1d0b919c93259c8aa40c567267a169dcb93d95428a3886f0185738",
+    "engine": "sha256:d5402c3d2d0b8c7e56ae3a4cd011c149f47ceffc08bede70a83f1ca076ab2ecf",
+    "sdks": "sha256:0ce7d42df45d531ddda1e443c28c9ecdecce6983adca51602f1560e2b28481c8",
+    "platform": "sha256:dc0e23952f945d1956f657c5c42deaddf94263ca683356a54227b1089cb92853"
   },
-  "modelFacing": "sha256:a89726c1c2e26d6cb5dbed06518e099bbc6eec0876a0baa3f16084a645c7a5c3",
+  "modelFacing": "sha256:2a27fb99531019c2bf1776331cd54339bb81c4273051da1ef8b50e5256e3b04d",
   "built": {
-    "reference app build (next BUILD_ID)": "dLjZLQpYdhxnE7J10RobG",
-    "management binary": "sha256:57c9883a2b1544b1d54e48be4c7020b0a9588272bca84ac681576ac9f1ca1c8f",
-    "runtime binary": "sha256:55b90ca097dbea64478ddfb4c4f64ae6cd049152aa1b0c7647e113431080f30b",
-    "build-worker binary": "sha256:4aa799ca8892ecc6fa8195148998ed4698a98f2f4e25dd7a9b7b17ae8bd167eb",
+    "reference app build (next BUILD_ID)": "1DlYJNv8j9HdNHdyiaPY-",
+    "management binary": "sha256:178645820f56b6c62d5a4302f8e91d6ddf5001d3a8414be8a9930dd1d5e0ccea",
+    "runtime binary": "sha256:96c39cc3e9fd8132c439a0dce7cb53f1502b63cd3080575d578363f1668e0463",
+    "build-worker binary": "sha256:b3b28a9ae935abfdf4a4b9e2ac78f815017bb23d8f7d278532aa8a7db5c995f8",
     "build-worker image": "sha256:ac2d9cb0b0f95de4cbdb37057769a993743fe86220fd6aed2c24336fece866c8"
   },
   "versions": {
@@ -100,12 +100,12 @@ Recorded 2026-12-06T02:41:04.245Z by the M5′ rehearsal (`tests/e2e/src/m5-rehe
     "id": "scripted"
   },
   "stack": {
-    "app": "http://localhost:45237",
-    "management": "http://127.0.0.1:45349",
-    "runtime": "http://127.0.0.1:46163",
+    "app": "http://localhost:44675",
+    "management": "http://127.0.0.1:45485",
+    "runtime": "http://127.0.0.1:45061",
     "controlDatabase": "eachform_control_e2e_m5",
-    "appDatabase": "fieldservice_m5_test",
-    "environmentId": "01a24939-cdba-78ba-add6-07caaaab6091"
+    "appDatabase": "fieldservice_m5p_test",
+    "environmentId": "01a24988-8098-78c7-8207-046c6f72bf17"
   },
   "tenants": [
     {
@@ -121,7 +121,7 @@ Recorded 2026-12-06T02:41:04.245Z by the M5′ rehearsal (`tests/e2e/src/m5-rehe
   ],
   "reshape": {
     "feature": "job-workbench",
-    "artifact": "sha256:94d10964b484282063afaae7d016e95d16d7312fd52561edc6386e866b10420f",
+    "artifact": "sha256:a54e2384e927d238e6558e7e49113b46ef47a4b53b3588e66254bf2244038d5a",
     "installed": false
   }
 }

@@ -200,10 +200,7 @@ async fn review_everything_keeps_every_request_waiting(app: Application) -> lara
     let view = published.json();
     assert_eq!(view["decision"]["outcome"], "review", "{view}");
     assert!(
-        view["reason"]
-            .as_str()
-            .unwrap()
-            .starts_with("Waiting for your provider's review."),
+        view["reason"].as_str().unwrap().starts_with("Waiting for review."),
         "{view}"
     );
     assert_eq!(generation().await, before);

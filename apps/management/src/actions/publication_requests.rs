@@ -286,7 +286,7 @@ pub async fn ask(
             },
             tenant_actor_id: principal.actor_id.as_str(),
             decided_at: permitted.then_some(now),
-            decision_reason: permitted.then(|| "Published under your provider's publish policy.".to_owned()),
+            decision_reason: permitted.then(|| "Published under the publish policy.".to_owned()),
         })
         .await?;
         policy_decisions::record(

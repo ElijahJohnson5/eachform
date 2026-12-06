@@ -36,6 +36,8 @@ import { OPS_VERSION } from './ops/types.ts';
 import { lowerPlan } from './plan/lower.ts';
 import { previewOf } from './preview.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
+import { DEFAULT_TENANT_WORDS } from './tenant-text.ts';
+import type { TenantWords } from './tenant-text.ts';
 import { catalogTools } from './tool-catalog.ts';
 import { runToolLoop } from './tool-loop.ts';
 import { buildToolBrief, TOOL_SYSTEM_PROMPT } from './tool-prompt.ts';
@@ -67,6 +69,11 @@ export interface AuthoringEngineOptions {
   readonly mode?: 'tools' | 'single-shot';
   readonly maxRepairs?: number;
   readonly maxToolCalls?: number;
+  /**
+   * The host's product name (`FieldOps`), for what Studio tells the administrator when it can't
+   * use a change ("Ask FieldOps to add this rule"). Defaults to "your provider".
+   */
+  readonly provider?: string;
   /** Turn facts for operators (codes, counts and digests only; never messages or plans). */
   readonly log?: (event: string, fields: Readonly<Record<string, string | number>>) => void;
 }
@@ -84,7 +91,9 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
     fixtures: options.fixtures ?? [],
   });
   const { pins } = plans;
-  const context = { catalog, contract, plans };
+  const words: TenantWords =
+    options.provider === undefined ? DEFAULT_TENANT_WORDS : { provider: options.provider };
+  const context = { catalog, contract, plans, words };
   const tools = catalogTools(catalog);
   const declaredRoles = new Set(Object.keys(catalog.roles ?? {}));
   const permissionText = (name: string): string | null =>
@@ -201,7 +210,7 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
   return {
     pins,
 
-    view: (conversation) => conversationView(conversation, plans, catalog, permissionText),
+    view: (conversation) => conversationView(conversation, plans, catalog, permissionText, words),
 
     prepareCandidate({ conversation, draftVersion }) {
       const begun = plans.startOf(conversation);
@@ -309,7 +318,11 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
 /** The conversation as plain lines for the adapter (most recent ones). */
 function lines(turns: readonly AuthoringTurnRecord[]): ConversationLine[] {
   return turns.slice(-MAX_CONVERSATION_LINES).map((turn) => {
-    const { text } = turnView(turn);
+    // The model reads what it was told in its own terms: a refusal's stored explanation.
+    const text =
+      turn.kind === 'invalid' && typeof turn.body['explanation'] === 'string'
+        ? turn.body['explanation']
+        : turnView(turn).text;
     return {
       from: turn.author,
       text: turn.kind === 'edit' ? `(edited the draft directly in the preview) ${text}` : text,

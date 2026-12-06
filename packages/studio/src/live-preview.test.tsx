@@ -264,7 +264,69 @@ describe('a live page about a record, opened from nowhere', () => {
     );
     // No context to read a job with: the relay answers 404 and the page says what to do.
     await waitFor(() =>
-      expect(screen.getByTestId('preview-none').textContent).toContain('Open Studio from one'),
+      expect(screen.getByTestId('preview-none').textContent).toContain(
+        'This page shows one record at a time. Open Studio from a record',
+      ),
     );
+  });
+
+  it('switches to sample data in one click when the host has samples', async () => {
+    stubRelay({});
+    render(
+      <PreviewCanvas
+        feature="job-notes"
+        pages={PAGES}
+        fixtures={FIXTURES}
+        draft
+        caption="Draft 2"
+        live={{
+          client: CLIENT,
+          conversation: CONVERSATION,
+          source: { kind: 'draft' },
+          context: {},
+        }}
+      />,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'See it with sample data' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-page').textContent).toContain('Sample job'),
+    );
+  });
+});
+
+describe('a sample page about a record', () => {
+  // Host samples with a list only: the page reads one job, the preview picks one the list has.
+  const listed: PreviewFixtureData = {
+    pageContext: { jobId: 'not-in-the-samples' },
+    resources: {
+      'jobs.list': {
+        items: [
+          { id: 'sample-job-1', title: 'Sample rooftop inverter swap' },
+          { id: 'sample-job-2', title: 'Sample panel inspection' },
+        ],
+      },
+    },
+    records: {},
+    samples: [{ id: 'supervisor', label: 'A supervisor', roles: ['supervisor'] }],
+  };
+
+  it('shows a job the sample data has, says which, and switches to another', async () => {
+    render(
+      <PreviewCanvas feature="job-notes" pages={PAGES} fixtures={listed} draft caption="Draft 2" />,
+    );
+    const line = await screen.findByText(/^Showing job/);
+    expect(line.textContent).toBe(
+      'Showing job “Sample rooftop inverter swap” from the sample data.',
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-page').textContent).toContain(
+        'Sample rooftop inverter swap',
+      ),
+    );
+    await userEvent.selectOptions(screen.getByLabelText('Show another job'), 'sample-job-2');
+    await waitFor(() =>
+      expect(screen.getByTestId('preview-page').textContent).toContain('Sample panel inspection'),
+    );
+    expect(screen.getByText(/^Showing job/).textContent).toContain('“Sample panel inspection”');
   });
 });

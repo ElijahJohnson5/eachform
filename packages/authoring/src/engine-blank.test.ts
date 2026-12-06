@@ -253,7 +253,13 @@ describe('a new feature from blank', () => {
     expect(JSON.stringify(answer.save.reply)).toContain(
       'final checks (Studio cannot build completion rules (guards) yet)',
     );
-    expect(view(guarded, applySave(first.next, answer.save)).draft?.version).toBe(1);
+    const shown = view(guarded, applySave(first.next, answer.save));
+    expect(shown.draft?.version).toBe(1);
+    // The administrator reads what happened, that the draft is kept and what to do instead: once.
+    expect(shown.turns.at(-1)).toMatchObject({
+      text: 'Studio can’t add rules that block an action in the app yet. Your draft is unchanged. Ask your provider to add this rule for you, or ask Studio for a page or a list that tracks it instead.',
+      details: [],
+    });
   });
 
   it('admits a turn only on the version the browser saw, and builds nothing without a draft', async () => {

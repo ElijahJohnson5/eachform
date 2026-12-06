@@ -7,7 +7,7 @@
 // looks the way the published change will, and nothing a form does is saved or run: writes stay
 // in this browser and actions are dry runs, listed under the page.
 
-import { EachformPage } from '@eachform/react';
+import { EachformPage, ServerStateProvider } from '@eachform/react';
 import type {
   EachformBrowserClient,
   HostComponents,
@@ -19,8 +19,10 @@ import {
   describePreviewAction,
   describePreviewWrite,
   previewAudience,
+  previewContextChoices,
+  previewContextFor,
 } from '@eachform/react/preview';
-import type { PreviewPageSpec, PreviewSample } from '@eachform/react/preview';
+import type { PreviewContextChoice, PreviewPageSpec, PreviewSample } from '@eachform/react/preview';
 import { createContext, use, useEffect, useId, useMemo, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
@@ -30,6 +32,9 @@ import type { DraftSource } from './draft-client.ts';
 import { problemText } from './request.ts';
 import type { StudioClient } from './request.ts';
 import type { PreviewFixtureData } from './types.ts';
+
+/** A preview's or draft's writes are never saved: nothing to tell the host. */
+const NO_CHANGE = (): void => {};
 
 interface Location {
   readonly slug: string;
@@ -143,6 +148,75 @@ function usePage(
   return loaded?.key === key ? loaded : null;
 }
 
+/** Why a page about a record shows nothing, and what to do. */
+function noneText(
+  real: boolean,
+  choices: readonly PreviewContextChoice[],
+  context: JsonObject,
+): string {
+  const empty = choices.find((choice) => choice.options.length === 0);
+  const noun = choices[0]?.noun ?? 'record';
+  if (real) {
+    return Object.keys(context).length === 0
+      ? `This page shows one ${noun} at a time. Open Studio from a ${noun} to see it with your data, or see it with sample data.`
+      : `This page doesn’t show for you here, or that ${noun} isn’t there.`;
+  }
+  if (empty) {
+    return `This page shows one ${empty.noun} at a time, and the sample data has none yet. Add one on another page of the preview, then open it from there.`;
+  }
+  return `This page shows one ${noun} at a time, and the sample data doesn’t have the one it was opened with.`;
+}
+
+/** “Showing job “…” from the sample data”, with a compact way to show another one. */
+function SampleRecords({
+  choices,
+  context,
+  onPick,
+}: {
+  readonly choices: readonly PreviewContextChoice[];
+  readonly context: JsonObject;
+  readonly onPick: (choice: PreviewContextChoice, id: string) => void;
+}): ReactNode {
+  const id = useId();
+  const named = choices.flatMap((choice) => {
+    const current = choice.options.find((option) => option.id === context[choice.key]);
+    return current ? [{ choice, current }] : [];
+  });
+  if (named.length === 0) return null;
+  return (
+    <div className="ef-preview__record" data-testid="preview-record">
+      {named.map(({ choice, current }) => (
+        <p key={choice.key} className="ef-preview__record-line">
+          <span>
+            Showing {choice.noun}{' '}
+            <strong className="ef-preview__record-name">“{current.label}”</strong> from the sample
+            data.
+          </span>
+          {choice.options.length > 1 ? (
+            <>
+              <label className="ef-visually-hidden" htmlFor={`${id}-${choice.key}`}>
+                Show another {choice.noun}
+              </label>
+              <select
+                id={`${id}-${choice.key}`}
+                className="ef-select ef-preview__record-select"
+                value={current.id}
+                onChange={(event) => onPick(choice, event.target.value)}
+              >
+                {choice.options.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function PreviewCanvas({
   feature,
   pages,
@@ -190,13 +264,27 @@ export function PreviewCanvas({
   );
   const sample = samples.find((candidate) => candidate.id === who);
   const page = pages.find((candidate) => candidate.slug === location?.slug);
+  // The records this page is about (a job, a checklist), as the sample data has them.
+  const choices = useMemo(
+    () =>
+      page && fixtures ? previewContextChoices(page, fixtures.records, fixtures.resources) : [],
+    [page, fixtures],
+  );
+  // With sample data, a page about a record shows one the sample data has (and says which).
+  const shown: Location | null =
+    location && !real
+      ? { ...location, context: previewContextFor(choices, location.context) }
+      : location;
   const access = real
     ? ({ allowed: true } as const)
     : page && sample
       ? previewAudience(page, sample)
       : undefined;
-  const key = `${who}:${location?.slug ?? ''}:${JSON.stringify(location?.context ?? {})}`;
-  const loaded = usePage(access?.allowed ? client : null, location, key);
+  const key = `${who}:${shown?.slug ?? ''}:${JSON.stringify(shown?.context ?? {})}`;
+  const loaded = usePage(access?.allowed ? client : null, shown, key);
+  const pick = (choice: PreviewContextChoice, id: string) => {
+    if (shown) setLocation({ slug: shown.slug, context: { ...shown.context, [choice.key]: id } });
+  };
   const choose = (next: string) => {
     setWho(next);
     if (location) setLocation({ slug: location.slug, context: startContext(next === YOU) });
@@ -242,6 +330,10 @@ export function PreviewCanvas({
         </nav>
       </div>
 
+      {!real && access?.allowed ? (
+        <SampleRecords choices={choices} context={shown?.context ?? {}} onPick={pick} />
+      ) : null}
+
       {live ? (
         <p
           className={`ef-preview__data${real ? ' ef-preview__data--live' : ''}`}
@@ -279,26 +371,34 @@ export function PreviewCanvas({
               {loaded.message}
             </output>
           ) : loaded.state === 'none' ? (
-            <output className="ef-empty" data-testid="preview-none">
-              {real
-                ? Object.keys(location?.context ?? {}).length === 0
-                  ? 'This page is about a record. Open Studio from one (a job, say) to see it with your data, or see it as a sample role.'
-                  : 'This page doesn’t show for you here, or the record isn’t there.'
-                : 'This page is about a record the sample data doesn’t have.'}
-            </output>
+            <div className="ef-empty" data-testid="preview-none">
+              <output>{noneText(real, choices, shown?.context ?? {})}</output>
+              {real && samples[0] ? (
+                <button
+                  type="button"
+                  className="ef-button"
+                  onClick={() => choose(samples[0]?.id ?? '')}
+                >
+                  See it with sample data
+                </button>
+              ) : null}
+            </div>
           ) : (
             <>
               <h3 className="ef-sheet__title">{page.title}</h3>
               <Navigate value={setLocation}>
                 <HostLink value={hostComponents.Link ?? null}>
-                  <EachformPage
-                    key={key}
-                    page={{ slug: page.slug, title: page.title, panel: loaded.panel }}
-                    pageContext={location?.context ?? {}}
-                    surface="custom.page"
-                    client={client}
-                    components={components}
-                  />
+                  {/* Nothing in a preview is saved: the host is never told the server changed. */}
+                  <ServerStateProvider onChange={NO_CHANGE}>
+                    <EachformPage
+                      key={key}
+                      page={{ slug: page.slug, title: page.title, panel: loaded.panel }}
+                      pageContext={shown?.context ?? {}}
+                      surface="custom.page"
+                      client={client}
+                      components={components}
+                    />
+                  </ServerStateProvider>
                 </HostLink>
               </Navigate>
             </>

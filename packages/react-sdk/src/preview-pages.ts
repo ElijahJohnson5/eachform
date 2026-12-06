@@ -31,6 +31,7 @@ import {
 } from './preview-bind.ts';
 import type { PreviewAction, PreviewRecord, PreviewScope, PreviewWrite } from './preview-bind.ts';
 import { applyPreviewMove } from './preview-board.ts';
+import { previewResource, resourceInput } from './preview-context.ts';
 import { ordered, previewOrder } from './preview-order.ts';
 import type { PreviewChoices } from './preview-order.ts';
 import type { ValidPanel } from './protocol.ts';
@@ -47,6 +48,8 @@ export {
 } from './preview-bind.ts';
 export type { PreviewAction, PreviewRecord, PreviewWrite } from './preview-bind.ts';
 export { createLivePreviewPageClient } from './preview-live.ts';
+export { previewContextChoices, previewContextFor, previewResource } from './preview-context.ts';
+export type { PreviewContextChoice, PreviewContextOption } from './preview-context.ts';
 export type { PreviewChoices } from './preview-order.ts';
 export type { LivePreviewPageClientOptions } from './preview-live.ts';
 
@@ -175,7 +178,12 @@ export function previewPagePanel(
         truncated: matching.length > limit,
       };
     } else if (typeof source['resource'] === 'string') {
-      data[key] = resources[source['resource']] ?? null;
+      // Its own sample, else the matching item of a list sample (`jobs.get` from `jobs.list`).
+      data[key] = previewResource(
+        source['resource'],
+        resourceInput(source, pageContext),
+        resources,
+      );
     }
   }
   // The request's day (ADR-0037) from this browser's clock and time zone: a preview only, where

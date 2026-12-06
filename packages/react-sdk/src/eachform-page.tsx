@@ -17,9 +17,13 @@ import { EachformProvider, useEachformConfig } from './provider.tsx';
 import type { EachformConfig, EachformErrorEvent, PanelErrorDisplay } from './provider.tsx';
 import { renderTree } from './render.tsx';
 import type { ValueFormatter } from './render.tsx';
+import { ServerStateProvider, useServerStateChange } from './server-state.tsx';
 import { diagnosticIdOf, validatePanel } from './validate.ts';
 import type { ValidationResult } from './validate.ts';
 import type { EntityHref } from './value-format.ts';
+
+/** A preview's or draft's writes are never saved: nothing to tell the host. */
+const NO_CHANGE = (): void => {};
 
 /** A page as the host's server resolved it (`resolvePage`), passed down as a plain prop. */
 export interface EachformPageData {
@@ -201,31 +205,34 @@ export function EachformDraftPage({
   onError,
   panelErrors,
 }: EachformDraftPageProps): ReactNode {
+  // Nothing a draft does is saved: the host is never told the server changed.
   return (
-    <EachformProvider
-      client={override.client}
-      {...(components === undefined ? {} : { components })}
-      {...(formatValue === undefined ? {} : { formatValue })}
-      {...(entityHref === undefined ? {} : { entityHref })}
-      {...(onError === undefined ? {} : { onError })}
-      {...(panelErrors === undefined ? {} : { panelErrors })}
-    >
-      <DraftPage
-        override={override}
-        slug={slug}
-        surface={surface}
-        pageContext={pageContext}
+    <ServerStateProvider onChange={NO_CHANGE}>
+      <EachformProvider
+        client={override.client}
+        {...(components === undefined ? {} : { components })}
+        {...(formatValue === undefined ? {} : { formatValue })}
+        {...(entityHref === undefined ? {} : { entityHref })}
         {...(onError === undefined ? {} : { onError })}
-        render={(panel) => (
-          <PageBody
-            page={{ slug, title, panel }}
-            pageContext={pageContext}
-            surface={surface}
-            client={override.client}
-          />
-        )}
-      />
-    </EachformProvider>
+        {...(panelErrors === undefined ? {} : { panelErrors })}
+      >
+        <DraftPage
+          override={override}
+          slug={slug}
+          surface={surface}
+          pageContext={pageContext}
+          {...(onError === undefined ? {} : { onError })}
+          render={(panel) => (
+            <PageBody
+              page={{ slug, title, panel }}
+              pageContext={pageContext}
+              surface={surface}
+              client={override.client}
+            />
+          )}
+        />
+      </EachformProvider>
+    </ServerStateProvider>
   );
 }
 
@@ -379,6 +386,7 @@ function PageTree({
   readonly replacePanel: (panel: ValidPanel) => void;
   readonly reload: () => void;
 }): ReactNode {
+  const changed = useServerStateChange();
   const scope = { data: panel.data, slot: pageContext, ...(panel.now ? { now: panel.now } : {}) };
   const tree = renderTree(panel.tree, scope, config);
   // Without the surface a form cannot name its page: forms then say they cannot submit.
@@ -391,6 +399,7 @@ function PageTree({
     panel,
     replacePanel,
     reload,
+    changed: () => changed({ kind: 'write', feature: panel.feature }),
     onError: config.onError,
   };
   return <PanelRuntimeContext value={runtime}>{tree}</PanelRuntimeContext>;

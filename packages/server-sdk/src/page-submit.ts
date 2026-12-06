@@ -144,7 +144,7 @@ async function authorizeWrite(
   } catch (error) {
     if (!(error instanceof PanelDrop)) throw error;
     if (error.reason === 'record_unauthorized') {
-      throw new RouteError('forbidden', `access class refused ${operation}`);
+      throw new RouteError('forbidden', `access class refused ${operation}`).saying(error.said);
     }
     throw new RouteError('unavailable', `access class: ${error.reason}`, 'error');
   }
@@ -437,6 +437,6 @@ export async function handlePageSubmitRequest(
     else if (routeError instanceof InvalidValues && routeError.errors.length > 0) {
       extra = { errors: routeError.errors.slice(0, 32) };
     }
-    return problem(routeError.code, traceId, diagnosticId, extra);
+    return problem(routeError.code, traceId, diagnosticId, extra, routeError.said);
   }
 }

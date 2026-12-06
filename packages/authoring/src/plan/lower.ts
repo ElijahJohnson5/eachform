@@ -65,6 +65,7 @@ import { boardView } from './lower-board.ts';
 import { fieldsNode, inputExpression, withLinks } from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
 import { summaryView } from './lower-summary.ts';
+import { pageParents, parentLink } from './page-parents.ts';
 import { referenceSource } from './references.ts';
 import type { ReferenceSource } from './references.ts';
 
@@ -90,6 +91,12 @@ export const STORAGE_PATH = 'storage.json';
 export const DEFAULT_LIST_LIMIT = 50;
 
 type PlanPage = NonNullable<FeaturePlan['pages'][string]>;
+
+/** The id of `page`'s parent page in `plan` ({@link pageParents}), if it has one. */
+function parentOf(plan: FeaturePlan, page: PlanPage): string | undefined {
+  const id = Object.entries(plan.pages).find(([, candidate]) => candidate === page)?.[0];
+  return id === undefined ? undefined : pageParents(plan).get(id);
+}
 
 /** Pretty JSON in canonical member order, with a final newline. */
 export function stableJson(value: unknown): string {
@@ -326,6 +333,10 @@ function collectionView(
 export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: CapabilityCatalog): UiTree {
   const data: Record<string, unknown> = {};
   const nodes: unknown[] = [];
+  // A page opened only from one other page starts with the way back to it.
+  const parentId = plan === undefined ? undefined : parentOf(plan, page);
+  const parent = parentId === undefined ? undefined : plan?.pages[parentId];
+  if (parent !== undefined) nodes.push(parentLink(parent));
   // The resources reference fields read their entities through, by data key (ADR-0035).
   const references = new Map<string, ReferenceSource>();
   const reference =

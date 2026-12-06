@@ -139,6 +139,18 @@ export async function canAccessJobEvidence(
   jobId: string,
   access: 'read' | 'write',
 ): Promise<boolean> {
+  return (await jobEvidenceAccess(actor, jobId, access)) === 'allowed';
+}
+
+/**
+ * {@link canAccessJobEvidence}, saying why not: `hidden` when the job is not visible to the actor
+ * (or does not exist), `completed` when it is visible but completed and `access` is `write`.
+ */
+export async function jobEvidenceAccess(
+  actor: Actor,
+  jobId: string,
+  access: 'read' | 'write',
+): Promise<'allowed' | 'hidden' | 'completed'> {
   const [job] = await getDb()
     .select({
       tenantId: jobs.tenantId,
@@ -147,8 +159,8 @@ export async function canAccessJobEvidence(
     })
     .from(jobs)
     .where(and(eq(jobs.tenantId, actor.tenantId), eq(jobs.id, jobId)));
-  if (job === undefined || !canAccessJob(actor, job)) return false;
-  return access === 'read' || job.status !== 'completed';
+  if (job === undefined || !canAccessJob(actor, job)) return 'hidden';
+  return access === 'read' || job.status !== 'completed' ? 'allowed' : 'completed';
 }
 
 async function insertChecklist(tx: Transaction, actor: Actor, job: Job): Promise<void> {

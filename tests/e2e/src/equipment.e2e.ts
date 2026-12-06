@@ -10,11 +10,12 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getPool } from '../../../apps/reference-field-service/src/server/db/client.ts';
 import { call, e2e, JOBS, sessionCookie, storedRecords, USERS, useFreshData } from './harness.ts';
+import { navLink, navCount } from './main-nav.ts';
 import { signIn as signInAs, waitForSaved } from './pages.ts';
 
 useFreshData();
@@ -117,10 +118,6 @@ async function jobEquipment(cookie: string, jobId: string, base = e2e().app): Pr
   return listed(response.body, 'items');
 }
 
-function mainNav(page: Page) {
-  return page.getByRole('navigation').first();
-}
-
 /** Every request went to the app's origin; none to the runtime. */
 function expectAppOnly(requests: readonly string[]): void {
   const origins = new Set(requests.map((url) => new URL(url).origin));
@@ -131,8 +128,8 @@ function expectAppOnly(requests: readonly string[]): void {
 describe('authorized members (tenant A supervisor and admin)', () => {
   it('adds and edits a job’s equipment through the feature’s pages', async () => {
     const { page, requests } = await signIn(USERS.acmeSupervisor.email);
-    await mainNav(page).getByRole('link', { name: 'Equipment needing attention' }).waitFor();
-    await mainNav(page).getByRole('link', { name: 'Equipment', exact: true }).click();
+    await navLink(page, { name: 'Equipment needing attention' });
+    await (await navLink(page, { name: 'Equipment', exact: true })).click();
     await page.waitForURL('**/custom/equipment');
     await page.getByRole('heading', { name: 'Equipment', exact: true }).waitFor();
     await page.getByText(JOB.title, { exact: true }).waitFor();
@@ -190,7 +187,7 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     });
 
     const { page, requests } = await signIn(USERS.acmeAdmin.email);
-    await mainNav(page).getByRole('link', { name: 'Equipment needing attention' }).click();
+    await (await navLink(page, { name: 'Equipment needing attention' })).click();
     await page.waitForURL('**/custom/equipment-attention');
     await page.getByText('Ladder', { exact: true }).waitFor();
     await page.getByText('Multimeter', { exact: true }).waitFor();
@@ -283,7 +280,7 @@ describe('everyone else gets the uniform 404', () => {
     const { page, requests } = await signIn(email);
     for (const name of ['Equipment', 'Equipment needing attention']) {
       // oxlint-disable-next-line no-await-in-loop -- two links
-      expect(await mainNav(page).getByRole('link', { name, exact: true }).count()).toBe(0);
+      expect(await navCount(page, { name, exact: true })).toBe(0);
     }
     for (const url of [
       '/custom/equipment',

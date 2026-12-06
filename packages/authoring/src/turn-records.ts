@@ -7,6 +7,8 @@
 import type { JsonObject } from '@eachform/server';
 import type { AuthoringTurnRecord } from '@eachform/server/studio';
 
+import { DEFAULT_TENANT_WORDS, tenantRefusal } from './tenant-text.ts';
+import type { TenantProblem, TenantWords } from './tenant-text.ts';
 import type { TurnOutcome } from './turn.ts';
 
 const MAX_DIAGNOSTICS = 8;
@@ -45,6 +47,7 @@ export function outcomeBody(outcome: TurnOutcome): JsonObject {
         attempts: outcome.attempts,
         diagnostics: outcome.diagnostics.slice(0, MAX_DIAGNOSTICS).map((diagnostic) => ({
           code: diagnostic.code,
+          severity: diagnostic.severity,
           pointer: diagnostic.pointer,
           message: diagnostic.message,
         })),
@@ -63,6 +66,11 @@ export interface TurnView {
   readonly changes: readonly string[];
   /** The id of the turn that stored it, if any. */
   readonly turnId: string | null;
+  /**
+   * A refusal's precise explanation and checker messages, for provider staff under Technical
+   * details (Studio shows them only with `showTechnicalDetails`).
+   */
+  readonly technical?: readonly string[];
 }
 
 function str(value: unknown): string {
@@ -84,8 +92,26 @@ function options(value: unknown): { value: string; label: string }[] {
   );
 }
 
-/** A stored turn as text (with its choices and details) for the browser and the adapter. */
-export function turnView(turn: AuthoringTurnRecord): TurnView {
+/** Stored diagnostics, read defensively (older turns have no severity). */
+function problems(value: unknown): TenantProblem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) => {
+    if (typeof item !== 'object' || item === null || !('code' in item)) return [];
+    const severity = 'severity' in item ? str(item.severity) : '';
+    const pointer = 'pointer' in item ? str(item.pointer) : '';
+    return [{ code: str(item.code), ...(severity ? { severity } : {}), pointer }];
+  });
+}
+
+/**
+ * A stored turn as text (with its choices and details) for the browser. A turn that left the
+ * draft as it was reads in the administrator's words (`tenant-text.ts`); its stored explanation
+ * and diagnostics stay precise for logs and the model.
+ */
+export function turnView(
+  turn: AuthoringTurnRecord,
+  words: TenantWords = DEFAULT_TENANT_WORDS,
+): TurnView {
   const { body } = turn;
   const base = {
     seq: turn.seq,
@@ -116,14 +142,22 @@ export function turnView(turn: AuthoringTurnRecord): TurnView {
         details: strs(body['requested']),
       };
     case 'invalid': {
+      const said = tenantRefusal(str(body['reason']), problems(body['diagnostics']), words);
       const diagnostics = Array.isArray(body['diagnostics']) ? body['diagnostics'] : [];
+      const technical = [
+        str(body['explanation']),
+        ...diagnostics.flatMap((item: unknown) =>
+          typeof item === 'object' && item !== null && 'message' in item && 'code' in item
+            ? [`${str(item.code)}: ${str(item.message)}`]
+            : [],
+        ),
+      ].filter((line) => line !== '');
       return {
         ...base,
-        text: str(body['explanation']),
+        text: said.text,
         options: [],
-        details: diagnostics.flatMap((item: unknown) =>
-          typeof item === 'object' && item !== null && 'message' in item ? [str(item.message)] : [],
-        ),
+        details: [...said.details],
+        technical: [...new Set(technical)],
       };
     }
     default:

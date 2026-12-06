@@ -247,7 +247,9 @@ describe('direct edits', () => {
       kind: 'refuse',
       refusal: {
         code: 'edit_refused',
-        message: expect.stringMatching(/^Studio couldn’t make that change: /),
+        message: expect.stringMatching(
+          /^Studio couldn’t make that change\. .+ Your draft is unchanged\.$/,
+        ),
       },
     });
   });

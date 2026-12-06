@@ -4,6 +4,7 @@
 // Editor, an offered revision or History, routing in its own state. A connection problem is one
 // full-screen state with one action; a changed organization clears everything first.
 
+import { useServerStateChange } from '@eachform/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -11,6 +12,7 @@ import { useStudioConfig } from './config.tsx';
 import { Editor } from './editor.tsx';
 import { History } from './history.tsx';
 import { Home } from './home.tsx';
+import { liveChanges, liveVersions } from './live-changes.ts';
 import { OfferView } from './offer.tsx';
 import { readBootstrap, readFeatures, reportsAuthoring } from './read.ts';
 import { CONTEXT_CHANGED, StudioRequestError, problemText, studioRequest } from './request.ts';
@@ -147,15 +149,24 @@ export function StudioApp({
   }, [endpoint, instance, attempt]);
 
   const ready = connection.kind === 'ready';
+  const changed = useServerStateChange();
+  /** What was live per feature at the last look (`null` before the first). */
+  const lastLive = useRef<ReadonlyMap<string, string> | null>(null);
   const refresh = useCallback(async (): Promise<void> => {
     try {
-      setFeatures(await studioRequest(client, 'features', 'GET', readFeatures));
+      const next = await studioRequest(client, 'features', 'GET', readFeatures);
+      // A version went live, was restored or turned off since the last look: the host's own
+      // pages (its navigation) may have changed, so tell it.
+      const live = liveVersions(next);
+      for (const feature of liveChanges(lastLive.current, live)) changed({ kind: 'live', feature });
+      lastLive.current = live;
+      setFeatures(next);
       setFeaturesProblem(null);
     } catch (error) {
       fail(error);
       setFeaturesProblem(problemText(error));
     }
-  }, [client, fail]);
+  }, [client, fail, changed]);
 
   useEffect(() => {
     if (ready) void refresh();

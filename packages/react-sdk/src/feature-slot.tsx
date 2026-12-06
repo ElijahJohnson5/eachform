@@ -11,6 +11,7 @@ import type { EachformConfig, EachformErrorEvent, PanelErrorDisplay } from './pr
 import { useEachformConfig } from './provider.tsx';
 import { renderTree } from './render.tsx';
 import type { RenderOptions } from './render.tsx';
+import { useServerStateChange } from './server-state.tsx';
 import { diagnosticIdOf, isJsonObject, isPlainObject, validatePanel } from './validate.ts';
 
 export interface FeatureSlotProps {
@@ -294,6 +295,7 @@ export function PanelTree({
   readonly replacePanel: (panel: ValidPanel) => void;
   readonly reload: () => void;
 }): ReactNode {
+  const changed = useServerStateChange();
   // What forms and buttons in this panel submit through: this slot, this panel, and a way to
   // show the refreshed panel the submit route answers with.
   const runtime: PanelRuntime = {
@@ -303,6 +305,7 @@ export function PanelTree({
     panel,
     replacePanel,
     reload,
+    changed: () => changed({ kind: 'write', feature: panel.feature }),
     onError: config.onError,
   };
   const options: RenderOptions = config;

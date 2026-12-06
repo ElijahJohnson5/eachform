@@ -65,8 +65,21 @@ async function makeFeature(key: keyof typeof NAMES, outlook: 'permit' | 'review'
   created[key] = started.feature;
   await admin.getByTestId('authoring-preview').waitFor();
   await shoot(admin, `${key}-draft`);
+  const before = await featureLinks();
   await publishFromEditor(admin, '1.0.0', outlook);
-  if (outlook === 'permit') await liveInEditor(admin);
+  if (outlook !== 'permit') return;
+  await liveInEditor(admin);
+  // The header lists the new feature's page without a reload (Studio tells the host).
+  await expect.poll(async () => (await featureLinks()).size, LONG).toBeGreaterThan(before.size);
+}
+
+/** The feature pages FieldOps' header links to, beside Jobs or under More. */
+async function featureLinks(): Promise<ReadonlySet<string>> {
+  const links = await admin.locator('nav[aria-label="Main"] a[href^="/custom/"]').all();
+  const hrefs = await Promise.all(
+    links.map(async (link) => (await link.getAttribute('href')) ?? ''),
+  );
+  return new Set(hrefs);
 }
 
 beforeAll(async () => {
@@ -149,7 +162,21 @@ describe('M5′ rehearsal', () => {
 
   it('members use the features in the app', async () => {
     const { page } = await signIn(browser, USERS.acmeSupervisor.email, m5.file.appUrl);
-    const nav = page.getByRole('navigation').first();
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    const more = nav.getByRole('button', { name: 'More' });
+    // Seven feature pages: a few short ones beside Jobs, the rest under More (one row).
+    expect(await nav.getByRole('link').count()).toBeLessThanOrEqual(4);
+    const header = await page.locator('header > div').boundingBox();
+    expect(header?.height ?? 0).toBeLessThan(80);
+    await shoot(page, 'member-nav');
+    /** The page's link, opening More when it is under it. */
+    const linkTo = async (label: string) => {
+      const link = nav.getByRole('link', { name: label, exact: true });
+      if ((await link.count()) === 0 && (await more.getAttribute('aria-expanded')) !== 'true') {
+        await more.click();
+      }
+      return link;
+    };
     for (const label of [
       'Equipment',
       'Issue queue',
@@ -158,20 +185,67 @@ describe('M5′ rehearsal', () => {
       'Outstanding inspections',
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one link at a time
-      await nav.getByRole('link', { name: label, exact: true }).waitFor();
+      await (await linkTo(label)).waitFor();
     }
-    expect(await nav.getByRole('link', { name: 'Crew workspace', exact: true }).count()).toBe(1);
-    await nav.getByRole('link', { name: 'Quality reviews', exact: true }).click();
+    await shoot(page, 'member-nav-more');
+    // Escape closes it and puts focus back on More; the keyboard opens it again.
+    await page.keyboard.press('Escape');
+    expect(await more.getAttribute('aria-expanded')).toBe('false');
+    expect(await page.evaluate('document.activeElement?.getAttribute("aria-expanded")')).toBe(
+      'false',
+    );
+    await page.keyboard.press('Enter');
+    expect(await more.getAttribute('aria-expanded')).toBe('true');
+    await page.keyboard.press('Escape');
+
+    expect(await (await linkTo('Crew workspace')).count()).toBe(1);
+    await (await linkTo('Quality reviews')).click();
     await page.getByRole('heading', { name: 'Quality reviews' }).first().waitFor();
     await shoot(page, 'member-quality');
-    await nav.getByRole('link', { name: 'Crew workspace', exact: true }).click();
+    await (await linkTo('Crew workspace')).click();
     await page.getByRole('heading', { name: 'Crew workspace' }).first().waitFor();
     await shoot(page, 'member-crew');
+    // A phone: Jobs and Features, every feature page under Features.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const features = nav.getByRole('button', { name: 'Features' });
+    await features.click();
+    await nav.getByRole('link', { name: 'Equipment', exact: true }).waitFor();
+    // The open menu stays within the phone's width (no sideways scrolling).
+    expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(390);
+    await shoot(page, 'member-nav-390');
+    await page.context().close();
+  });
+
+  it('a page opened from another has a way back, and a refused save says why', async () => {
+    const { page } = await signIn(browser, USERS.acmeSupervisor.email, m5.file.appUrl);
+    // Job quality is opened only from Quality reviews' list: it starts with the way back.
+    await page.goto(`/custom/job-quality?jobId=${JOBS.acmeCompleted.id}`);
+    const back = page.getByRole('link', { name: 'Back to Quality reviews', exact: true });
+    await back.waitFor();
+    expect(await back.count()).toBe(1);
+    // A completed job's records are read-only (the host's rule): FieldOps says so by the form.
+    const form = page.locator('form').filter({ hasText: 'Save review' });
+    for (const label of ['Workmanship (0–5)', 'Cleanliness (0–5)', 'Communication (0–5)']) {
+      // oxlint-disable-next-line no-await-in-loop -- one field at a time
+      await form.getByLabel(label).fill('4');
+    }
+    await form.getByLabel('Outcome').selectOption({ index: 1 });
+    await form.getByRole('button', { name: 'Save review' }).click();
+    await page.getByText('This job is completed, so nothing new can be added to it.').waitFor();
+    await shoot(page, 'child-page-refused');
+    await back.click();
+    await page.getByRole('heading', { name: 'Quality reviews' }).first().waitFor();
     await page.context().close();
   });
 
   it('issue tracking gains a board in a second turn: dragging is new, so FieldOps reviews it', async () => {
     // Recommended has no rule for a new record operation (the board's drag is a transition).
+    // Home: the published conversation is closed, so it is not a draft in progress.
+    await goHome(admin);
+    const row = admin.getByTestId(`customization-${created['issues']}`);
+    await row.getByRole('button', { name: `Change ${NAMES.issues}`, exact: true }).waitFor(LONG);
+    expect(await row.getByText('You have a draft in progress.').count()).toBe(0);
+    await shoot(admin, 'home-after-publish');
     await changeFeature(admin, NAMES.issues);
     await send(admin, ASK.board, 'draft');
     await publishFromEditor(admin, '1.1.0', 'review');
@@ -188,7 +262,12 @@ describe('M5′ rehearsal', () => {
     await changeFeature(admin, NAMES.compliance);
     await send(admin, ASK.guard, 'invalid');
     const said = editor(admin).getByTestId('authoring-turn').last();
-    await said.getByText('Studio cannot build completion rules (guards) yet').first().waitFor();
+    await said
+      .getByText('Studio can’t add rules that block an action in the app yet.', { exact: false })
+      .waitFor();
+    await said.getByText('Ask FieldOps to add this rule for you', { exact: false }).waitFor();
+    // Said once, in plain words: no checker lines under it.
+    expect(await said.locator('.ef-turn__details li').count()).toBe(0);
     expect(await said.getAttribute('data-kind')).toBe('invalid');
     await shoot(admin, 'compliance-guard-refused');
     expect(await frozenChanges()).toEqual([]);

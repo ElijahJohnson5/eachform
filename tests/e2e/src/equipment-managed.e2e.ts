@@ -16,13 +16,14 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { closeDb, getDb } from '../../../apps/reference-field-service/src/server/db/client.ts';
 import { seed } from '../../../apps/reference-field-service/src/server/db/seed.ts';
 import { setup as resetAppDatabase } from '../../../apps/reference-field-service/src/test/global-setup.ts';
 import { call, JOBS, sessionCookie, storedRecords, USERS } from './harness.ts';
+import { navLink, navCount } from './main-nav.ts';
 import {
   APP,
   capture,
@@ -231,10 +232,6 @@ const edit = (cookie: string, id: string, version: number, status: string) =>
     expectedVersion: version,
   });
 
-function mainNav(page: Page) {
-  return page.getByRole('navigation').first();
-}
-
 /** Every request went to the app's origin; none to the runtime. */
 function expectAppOnly(requests: readonly string[]): void {
   const origins = new Set(requests.map((url) => new URL(url).origin));
@@ -426,8 +423,8 @@ describe('M3 slice 1: Equipment Management through the managed path', () => {
 
   it('an authorized member navigates, lists, creates and edits', async () => {
     const { page, requests } = await signIn(browser, USERS.acmeSupervisor.email, stack.appUrl);
-    await mainNav(page).getByRole('link', { name: 'Equipment needing attention' }).waitFor();
-    await mainNav(page).getByRole('link', { name: 'Equipment', exact: true }).click();
+    await navLink(page, { name: 'Equipment needing attention' });
+    await (await navLink(page, { name: 'Equipment', exact: true })).click();
     await page.waitForURL('**/custom/equipment');
     await page.getByText(JOB.title, { exact: true }).waitFor();
 
@@ -484,10 +481,8 @@ describe('M3 slice 1: Equipment Management through the managed path', () => {
     expect((await pageRequest(cookie, 'equipment', {})).status).toBe(200);
 
     const { page, requests } = await signIn(browser, USERS.acmeSupervisor.email, stack.appUrl);
-    await mainNav(page).getByRole('link', { name: 'Equipment', exact: true }).waitFor();
-    expect(
-      await mainNav(page).getByRole('link', { name: 'Equipment needing attention' }).count(),
-    ).toBe(0);
+    await navLink(page, { name: 'Equipment', exact: true });
+    expect(await navCount(page, { name: 'Equipment needing attention' })).toBe(0);
     const response = await page.goto(`/custom/job-equipment?jobId=${JOB.id}`);
     expect(response?.status()).toBe(404);
     expectAppOnly(requests);
@@ -567,9 +562,7 @@ describe('M3 slice 1: Equipment Management through the managed path', () => {
     expect((await edit(cookie, recordId, 2, 'out_of_service')).status).toBe(404);
     expect((await create(cookie, JOB.id, 'Late')).status).toBe(404);
     const { page, requests } = await signIn(browser, USERS.acmeSupervisor.email, stack.appUrl);
-    expect(await mainNav(page).getByRole('link', { name: 'Equipment', exact: true }).count()).toBe(
-      0,
-    );
+    expect(await navCount(page, { name: 'Equipment', exact: true })).toBe(0);
     const response = await page.goto('/custom/equipment');
     expect(response?.status()).toBe(404);
     expectAppOnly(requests);

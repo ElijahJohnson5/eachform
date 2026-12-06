@@ -81,6 +81,36 @@ describe('eachform.handler', () => {
     }
   });
 
+  it('answers a browser that navigates to a route with a page in words, not JSON', async () => {
+    const eachform = server();
+    const sent = new Request(`${origin}/api/eachform/page-submit`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/x-www-form-urlencoded',
+        'sec-fetch-mode': 'navigate',
+        referer: `${origin}/custom/checkout?jobId=job_1&x=%22%3E`,
+      },
+      body: 'equipment=Ladder',
+    });
+    const answer = await eachform.handler(sent);
+    expect(answer.status).toBe(400);
+    expect(answer.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    const html = await answer.text();
+    expect(html).toContain('Nothing was saved');
+    expect(html).toContain('href="/custom/checkout?jobId=job_1&#38;x=%22%3E"');
+    // Another site's page is not linked back to.
+    const elsewhere = await eachform.handler(
+      new Request(`${origin}/api/eachform/pages`, {
+        headers: { 'sec-fetch-mode': 'navigate', referer: 'https://evil.test/x' },
+      }),
+    );
+    expect(await elsewhere.text()).toContain('href="/"');
+    // The SDK's own fetch is unchanged (here refused for its body, as JSON).
+    const fetched = await eachform.handler(browser('/api/eachform/page-submit'));
+    expect(fetched.headers.get('content-type')).toContain('json');
+  });
+
   it('is bound, so a framework can export it as it is', async () => {
     const { handler } = server();
     expect((await handler(browser('/api/eachform/slots', 'GET'))).status).toBe(405);

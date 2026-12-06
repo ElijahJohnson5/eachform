@@ -32,6 +32,8 @@ export type { OpenAiAdapterOptions } from './openai-adapter.ts';
 export { buildBrief, HOST_DECIDES_NOTE } from './brief.ts';
 export type { Brief, BriefBase } from './brief.ts';
 export { createAuthoringEngine } from './engine.ts';
+export { problemText, tenantRefusal } from './tenant-text.ts';
+export type { TenantProblem, TenantRefusal, TenantWords } from './tenant-text.ts';
 export type { AuthoringEngineOptions } from './engine.ts';
 export { parsePreviewFixtures } from './fixtures.ts';
 export type { PreviewFixtures } from './fixtures.ts';

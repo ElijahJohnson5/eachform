@@ -241,7 +241,10 @@ describe('E1-b: publish policy and auto-publish', () => {
       state: 'awaiting_approval',
       decision: { outcome: 'review' },
     });
-    expect(JSON.stringify(prop(asked.body, 'decision', 'reasons'))).toContain('recordInspection');
+    // Tenants read what the action does, not its id (the Console keeps the id).
+    expect(JSON.stringify(prop(asked.body, 'decision', 'reasons'))).toContain(
+      'Uses the action “Records an installation inspection',
+    );
     const id = String(prop(asked.body, 'id'));
     decided['recordInspection'] = prop(asked.body, 'decision');
 

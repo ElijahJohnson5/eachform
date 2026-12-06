@@ -20,7 +20,14 @@ import {
 const signal = new AbortController().signal;
 
 function engineWith(adapter: AuthoringAdapter = createScriptedAdapter(parseScript(demoScript))) {
-  return createAuthoringEngine({ catalog, contract, plans, fixtures, adapter });
+  return createAuthoringEngine({
+    catalog,
+    contract,
+    plans,
+    fixtures,
+    adapter,
+    provider: 'FieldOps',
+  });
 }
 
 async function say(
@@ -41,7 +48,13 @@ async function say(
 type View = {
   conversation: { state: string; version: number; turnsLeft: number };
   notice: string | null;
-  turns: { from: string; kind: string; text: string; options: { value: string }[] }[];
+  turns: {
+    from: string;
+    kind: string;
+    text: string;
+    options: { value: string }[];
+    technical?: string[];
+  }[];
   draft: null | {
     version: number;
     preview: {
@@ -134,7 +147,10 @@ describe('the authoring engine on FieldOps', () => {
     expect(conversation.draft).toBeNull();
     const shown = view(engine, conversation);
     expect(shown.turns.at(-1)?.kind).toBe('invalid');
-    expect(shown.turns.at(-1)?.text).toMatch(/not in a form it can use after 3 attempts/);
+    expect(shown.turns.at(-1)?.text).toBe(
+      'Studio couldn’t turn that request into a change. Your draft is unchanged. Try asking for it another way, or one part at a time.',
+    );
+    expect(shown.turns.at(-1)?.technical?.[0]).toMatch(/not in a form it can use after 3 attempts/);
   });
 
   it('feeds checker diagnostics back and refuses after the bounded repairs', async () => {
@@ -162,7 +178,13 @@ describe('the authoring engine on FieldOps', () => {
     expect(calls).toBe(3);
     expect(fedBack.join('\n')).toMatch(/plan\.audience\.unknown_role/);
     expect(conversation.draft).toBeNull();
-    expect(view(engine, conversation).turns.at(-1)?.text).toMatch(
+    const said = view(engine, conversation).turns.at(-1);
+    // The administrator reads a plain sentence; the precise problem stays under Technical details.
+    expect(said?.text).toBe(
+      'The change shows a page to a role FieldOps doesn’t have. Your draft is unchanged. Say who the page is for using one of the app’s roles.',
+    );
+    expect(said?.text).not.toMatch(/`|shop_lead/);
+    expect(said?.technical?.join('\n')).toMatch(
       /did not pass the plan checks after 3 attempts \(`shop_lead` is not a role of this app/,
     );
   });
@@ -207,9 +229,11 @@ describe('the authoring engine on FieldOps', () => {
     });
     const conversation = await say(engine, conversationFor('equipment-management', 0), 'hello');
     expect(conversation.draft).toBeNull();
-    expect(view(engine, conversation).turns.at(-1)?.text).toMatch(
-      /authoring model did not answer \(TypeError\)/,
+    const said = view(engine, conversation).turns.at(-1);
+    expect(said?.text).toBe(
+      'Studio didn’t get an answer this time. Your draft is unchanged. Try again in a moment.',
     );
+    expect(said?.technical?.[0]).toMatch(/authoring model did not answer \(TypeError\)/);
   });
 
   it("shows an adapter's safe description of why the model did not answer", async () => {
@@ -219,7 +243,7 @@ describe('the authoring engine on FieldOps', () => {
     });
     const conversation = await say(engine, conversationFor('equipment-management', 0), 'hello');
     expect(conversation.draft).toBeNull();
-    expect(view(engine, conversation).turns.at(-1)?.text).toMatch(
+    expect(view(engine, conversation).turns.at(-1)?.technical?.[0]).toMatch(
       /authoring model did not answer \(the provider answered HTTP 404\)/,
     );
   });
