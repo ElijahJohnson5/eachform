@@ -145,6 +145,9 @@ export async function installReshape(cli: Cli, artifact: string): Promise<void> 
     'jobs.read',
     '--collection',
     'equipment',
+    // The layout lists the job's equipment through the region's access class.
+    '--operations',
+    'equipment=list,read',
   );
 }
 
