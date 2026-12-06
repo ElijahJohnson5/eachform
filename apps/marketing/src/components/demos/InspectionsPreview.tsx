@@ -52,13 +52,13 @@ export function InspectionsPreview({ announce }: PreviewProps) {
 
   return (
     <div>
-      <h3 className="text-xl font-[640] tracking-[-0.02em]">Inspections</h3>
+      <h3 className="text-xl font-[720] tracking-[-0.02em]">Inspections</h3>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <section aria-labelledby={`${ids}-waiting`} className="text-[0.9rem]">
           <h4 id={`${ids}-waiting`} className="font-[600]">
             Waiting for an inspection{' '}
-            <span className="font-[400] text-muted">({waiting.length})</span>
+            <span className="font-[400] text-graphite">({waiting.length})</span>
           </h4>
           <ul className="mt-2 space-y-2">
             {waiting.map((job) => {
@@ -70,19 +70,19 @@ export function InspectionsPreview({ announce }: PreviewProps) {
                     aria-pressed={isSelected}
                     onClick={() => select(job)}
                     className={`w-full rounded-lg border p-2.5 text-left ${
-                      isSelected ? 'border-forest bg-sage-soft' : 'border-line hover:border-forest'
+                      isSelected ? 'border-seal bg-marker-soft' : 'border-rule hover:border-seal'
                     }`}
                   >
-                    <span className="font-mono text-[0.8rem] text-muted">{job.id}</span>{' '}
+                    <span className="font-mono text-[0.8rem] text-graphite">{job.id}</span>{' '}
                     <span className="font-[560]">{job.title}</span>
-                    <span className="block text-muted">{job.customer}</span>
+                    <span className="block text-graphite">{job.customer}</span>
                   </button>
                 </li>
               );
             })}
           </ul>
           {waiting.length === 0 && (
-            <p className="mt-2 rounded-lg border border-dashed border-line px-4 py-5 text-center text-muted">
+            <p className="mt-2 rounded-lg border border-dashed border-rule px-4 py-5 text-center text-graphite">
               No commercial jobs are waiting for an inspection.
             </p>
           )}
@@ -92,8 +92,8 @@ export function InspectionsPreview({ announce }: PreviewProps) {
               <ul className="mt-1.5 space-y-1">
                 {recorded.map(({ job, complete }) => (
                   <li key={job.id} className="flex items-center gap-2">
-                    <Check aria-hidden="true" size={15} className="text-forest" />
-                    <span className="font-mono text-[0.8rem] text-muted">{job.id}</span>
+                    <Check aria-hidden="true" size={15} className="text-seal-ink" />
+                    <span className="font-mono text-[0.8rem] text-graphite">{job.id}</span>
                     {complete ? 'Checklist complete' : 'Checklist incomplete'}
                   </li>
                 ))}
@@ -105,11 +105,11 @@ export function InspectionsPreview({ announce }: PreviewProps) {
         {selected !== undefined && (
           <section
             aria-label={`Inspection for ${selected.id}`}
-            className="rounded-lg border border-line p-4 text-[0.9rem]"
+            className="rounded-lg border border-rule p-4 text-[0.9rem]"
           >
-            <p className="font-mono text-[0.85rem] text-muted">{selected.id}</p>
-            <h4 className="mt-0.5 font-[620]">{selected.title}</h4>
-            <p className="mt-2 flex items-center gap-2 text-muted">
+            <p className="font-mono text-[0.85rem] text-graphite">{selected.id}</p>
+            <h4 className="mt-0.5 font-[700]">{selected.title}</h4>
+            <p className="mt-2 flex items-center gap-2 text-graphite">
               <Camera aria-hidden="true" size={16} />
               {selected.verifiedPhotos} verified photo{selected.verifiedPhotos === 1 ? '' : 's'},
               from FieldOps
@@ -125,7 +125,7 @@ export function InspectionsPreview({ announce }: PreviewProps) {
                       onChange={(event) =>
                         setChecklist({ ...checklist, [item.key]: event.target.checked })
                       }
-                      className="h-4 w-4 accent-forest"
+                      className="h-4 w-4 accent-seal"
                     />
                     {item.label}
                   </label>
@@ -135,14 +135,14 @@ export function InspectionsPreview({ announce }: PreviewProps) {
             <button type="button" onClick={() => record(selected)} className="btn btn-primary mt-4">
               Record inspection
             </button>
-            <p className="mt-3 text-[0.8rem] text-muted">
+            <p className="mt-3 text-[0.8rem] text-graphite">
               Recording calls FieldOps’s own action, which checks the user may inspect this job.
               Photo verification stays in FieldOps.
             </p>
           </section>
         )}
       </div>
-      <p className="mt-4 rounded-lg border border-dashed border-line px-3 py-2.5 text-[0.85rem] text-muted">
+      <p className="mt-4 rounded-lg border border-dashed border-rule px-3 py-2.5 text-[0.85rem] text-graphite">
         Completing a job still works as it does today. Studio can’t add a rule that blocks it;
         FieldOps can add one at its completion hook.
       </p>

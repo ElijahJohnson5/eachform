@@ -1,12 +1,13 @@
 ---
 import CodeTabs from '../components/common/CodeTabs.astro';
+import Shot from '../components/common/Shot.astro';
 import Status from '../components/common/Status.astro';
 import { FieldOpsDemo } from '../components/demos/FieldOpsDemo.tsx';
-import Capabilities from '../components/sections/Capabilities.astro';
 import ClosingCta from '../components/sections/ClosingCta.astro';
-import HeroVisual from '../components/sections/HeroVisual.astro';
+import FeatureTour from '../components/sections/FeatureTour.astro';
 import IntegrationDiagram from '../components/sections/IntegrationDiagram.astro';
 import Trust from '../components/sections/Trust.astro';
+import WhatsNext from '../components/sections/WhatsNext.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { homeSamples } from '../lib/code-samples.ts';
 import { site } from '../lib/site-config.ts';
@@ -35,35 +36,48 @@ const journey = [
 <BaseLayout description={site.description}>
   <!-- Hero -->
   <section class="wrap pt-14 md:pt-20">
-    <p class="font-[560] text-forest">Infrastructure for adaptive software</p>
-    <h1 class="mt-4 max-w-[11ch] text-display font-[660] text-ink">Make your software theirs.</h1>
-    <div class="mt-7 grid gap-8 md:grid-cols-[minmax(0,38rem)_1fr] md:items-end">
-      <p class="text-lede text-muted">
-        Give your customers the power to create features, extend their workflows and shape your
-        product around their business, without maintaining a different codebase for every
-        customer.
-      </p>
-      <p class="flex items-center gap-2.5 text-[0.95rem] text-muted md:justify-self-end">
-        <span class="h-2 w-2 rounded-full bg-forest" aria-hidden="true"></span>
-        Pre-release. Looking for early design partners.
-      </p>
+    <div class="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-end">
+      <div>
+        <p
+          class="inline-flex items-center gap-2 rounded-full border border-rule bg-surface py-1 pr-3 pl-2.5 text-[0.875rem] font-[650] text-graphite"
+        >
+          <span class="h-2 w-2 rounded-full bg-seal" aria-hidden="true"></span>
+          Pre-release. Looking for early design partners.
+        </p>
+        <h1 class="mt-6 max-w-[11ch] text-display font-[760] text-ink">
+          Make your software theirs.
+        </h1>
+      </div>
+      <div>
+        <p class="text-lede text-graphite">
+          Your customers describe the feature they need. Studio builds it inside your app, on
+          their own data, within the limits you set. No fork, no backlog, no different codebase
+          per customer.
+        </p>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <a href="/early-access/" class="btn btn-primary">Become a design partner</a>
+          <a href="#tour" class="btn btn-secondary">Take the tour</a>
+        </div>
+      </div>
     </div>
-    <div class="mt-8 flex flex-wrap gap-3">
-      <a href="/early-access/" class="btn btn-primary">Become a design partner</a>
-      <a href="#demo" class="btn btn-secondary">See how it works</a>
-    </div>
-    <div class="mt-14 md:mt-16">
-      <HeroVisual />
-    </div>
+    <Shot
+      class="mt-12 md:mt-16"
+      src="/product/studio-board-draft.webp"
+      alt="Studio inside FieldOps. On the left, an admin asked: Add a board of issues by status where supervisors can drag an issue on. Studio replies that it added the board with the same moves as Start work and Mark done. On the right, the draft board runs on the organization’s real issues, with buttons to see it as a supervisor, a technician or another organization."
+      width={1280}
+      height={900}
+      eager
+      caption="The real Studio in FieldOps, our fictional test app: an admin asks for an issue board and Studio drafts it on their real issues. Screenshot from our test suite."
+    />
   </section>
 
   <!-- Problem -->
   <section class="wrap mt-28 md:mt-36" aria-labelledby="problem-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="problem-title" class="max-w-[14ch] text-headline font-[640]">
+      <h2 id="problem-title" class="max-w-[14ch] text-headline font-[720]">
         Your customers shouldn’t have to wait for your roadmap.
       </h2>
-      <div class="measure space-y-4 text-lede text-muted lg:pt-2">
+      <div class="measure space-y-4 text-lede text-graphite lg:pt-2">
         <p>
           Every customer runs their business a little differently. Your team can’t build every
           request, and a fork per customer is a maintenance bill that never stops arriving.
@@ -76,29 +90,29 @@ const journey = [
     </div>
 
     <div class="mt-14 grid gap-5 md:grid-cols-2">
-      <div class="rounded-[var(--radius-frame)] border border-line p-6 md:p-8">
-        <h3 class="text-title font-[620]">Today</h3>
+      <div class="rounded-[var(--radius-frame)] border border-rule p-6 md:p-8">
+        <h3 class="text-title font-[700]">Today</h3>
         <ol class="mt-5 space-y-0">
           {
             today.map((step, index) => (
-              <li class="flex gap-4 border-t border-line py-3.5 text-muted">
-                <span class="w-5 shrink-0 font-[560] text-muted tabular-nums">{index + 1}</span>
+              <li class="flex gap-4 border-t border-rule py-3.5 text-graphite">
+                <span class="w-5 shrink-0 font-[560] text-graphite tabular-nums">{index + 1}</span>
                 {step}
               </li>
             ))
           }
         </ol>
       </div>
-      <div class="rounded-[var(--radius-frame)] bg-forest p-6 text-paper on-forest md:p-8">
+      <div class="rounded-[var(--radius-frame)] on-night bg-night-raised p-6 md:p-8">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h3 class="text-title font-[620]">With Eachform</h3>
-          <span class="text-[0.85rem] text-on-forest-muted">Built, in pre-release</span>
+          <h3 class="text-title font-[700]">With Eachform</h3>
+          <span class="text-[0.85rem] text-on-night-muted">Built, in pre-release</span>
         </div>
         <ol class="mt-5">
           {
             withEachform.map((step, index) => (
-              <li class="flex gap-4 border-t border-forest-deep py-3.5">
-                <span class="w-5 shrink-0 font-[560] text-sage tabular-nums">{index + 1}</span>
+              <li class="flex gap-4 border-t border-night-rule py-3.5">
+                <span class="w-5 shrink-0 font-[560] text-marker tabular-nums">{index + 1}</span>
                 {step}
               </li>
             ))
@@ -108,21 +122,23 @@ const journey = [
     </div>
   </section>
 
+  <FeatureTour />
+
   <!-- Concept demo -->
   <section
     id="demo"
-    class="on-forest mt-28 bg-forest-deep py-20 text-paper md:mt-36 md:py-24"
+    class="on-night mt-28 py-20 md:mt-36 md:py-24"
     aria-labelledby="demo-title"
   >
     <div class="wrap">
       <div class="grid gap-x-16 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
         <div>
           <Status kind="concept" />
-          <h2 id="demo-title" class="mt-4 max-w-[16ch] text-headline font-[640]">
-            Watch a customer add a feature to FieldOps.
+          <h2 id="demo-title" class="mt-4 max-w-[16ch] text-headline font-[720]">
+            Now try it yourself.
           </h2>
         </div>
-        <p class="measure text-lede text-on-forest-muted">
+        <p class="measure text-lede text-on-night-muted">
           FieldOps is a fictional field-service app. Pick a request to see what its customer
           asks for, what Studio drafts, what FieldOps’s policy decides, and what Studio can’t do
           yet. Try the result: it works on sample data.
@@ -131,7 +147,7 @@ const journey = [
       <div class="mt-10">
         <FieldOpsDemo client:visible />
       </div>
-      <p class="mt-5 max-w-3xl text-[0.9rem] text-on-forest-muted">
+      <p class="mt-5 max-w-3xl text-[0.9rem] text-on-night-muted">
         A scripted illustration. Nothing here calls an AI model, a server or Eachform. Studio’s
         side of the conversation is fixed text, and your edits stay in this browser tab. Each
         request mirrors one the real Studio handled in our own tests: built, sent to review or
@@ -140,15 +156,14 @@ const journey = [
     </div>
   </section>
 
-  <Capabilities />
 
   <!-- Integration -->
   <section class="wrap mt-28 md:mt-36" aria-labelledby="integrate-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="integrate-title" class="max-w-[15ch] text-headline font-[640]">
+      <h2 id="integrate-title" class="max-w-[15ch] text-headline font-[720]">
         Integrate once. Let your customers take it from there.
       </h2>
-      <div class="measure space-y-4 text-lede text-muted lg:pt-2">
+      <div class="measure space-y-4 text-lede text-graphite lg:pt-2">
         <p>
           You describe what your product can safely do: the data features may read, the
           operations they may call and where they may appear. Customers combine those pieces
@@ -167,21 +182,21 @@ const journey = [
 
     <div class="mt-16 grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <div>
-        <h3 class="text-title font-[620]">The adoption path</h3>
-        <p class="mt-3 text-muted">
+        <h3 class="text-title font-[700]">The adoption path</h3>
+        <p class="mt-3 text-graphite">
           Start with read-only panels and add pages, actions and rules when you need them. Each
           level is useful on its own. The SDK packages aren’t published yet.
         </p>
         <p class="mt-4"><Status kind="built" /></p>
         <a href="/developers/#levels" class="link mt-4 inline-block">See the integration levels</a>
       </div>
-      <ol class="grid gap-px overflow-hidden rounded-[var(--radius-frame)] border border-line bg-line sm:grid-cols-5">
+      <ol class="grid gap-px overflow-hidden rounded-[var(--radius-frame)] border border-rule bg-rule sm:grid-cols-5">
         {
           journey.map(([title, text], index) => (
-            <li class="bg-paper p-5">
-              <span class="font-[560] text-forest tabular-nums">{index + 1}</span>
+            <li class="bg-surface p-5">
+              <span class="font-[560] text-seal-ink tabular-nums">{index + 1}</span>
               <p class="mt-6 font-[600]">{title}</p>
-              <p class="mt-1 text-[0.925rem] text-muted">{text}</p>
+              <p class="mt-1 text-[0.925rem] text-graphite">{text}</p>
             </li>
           ))
         }
@@ -193,29 +208,29 @@ const journey = [
   <section class="wrap mt-28 md:mt-36" aria-labelledby="dev-title">
     <div class="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
       <div>
-        <h2 id="dev-title" class="max-w-[13ch] text-headline font-[640]">
+        <h2 id="dev-title" class="max-w-[13ch] text-headline font-[720]">
           Your application. Your data. Your boundaries.
         </h2>
         <ul class="mt-8 space-y-5">
           <li>
             <p class="font-[600]">Your sign-in decides who’s who</p>
-            <p class="text-muted">
+            <p class="text-graphite">
               Tenant and user come from your session, never from the browser.
             </p>
           </li>
           <li>
             <p class="font-[600]">Your code authorizes every read and write</p>
-            <p class="text-muted">
+            <p class="text-graphite">
               Features only reach data and operations you registered, through your access rules.
             </p>
           </li>
           <li>
             <p class="font-[600]">Your database keeps the data</p>
-            <p class="text-muted">Feature records live with your other records, per customer.</p>
+            <p class="text-graphite">Feature records live with your other records, per customer.</p>
           </li>
           <li>
             <p class="font-[600]">Your components draw the UI</p>
-            <p class="text-muted">Features render with your design system, not an iframe.</p>
+            <p class="text-graphite">Features render with your design system, not an iframe.</p>
           </li>
         </ul>
         <a href="/developers/" class="link mt-8 inline-block">Read the developer overview</a>
@@ -227,6 +242,8 @@ const journey = [
   </section>
 
   <Trust />
+
+  <WhatsNext />
 
   <ClosingCta />
 </BaseLayout>

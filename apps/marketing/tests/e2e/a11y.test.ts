@@ -23,11 +23,18 @@ interface AxeViolation {
 }
 
 // Automated checks catch a subset of WCAG 2.2 AA failures; they don't establish conformance.
-describe.each(['desktop', 'mobile'] as const)('axe, %s', (size) => {
+// Both themes: the site follows the system's colour scheme (ThemeSwitch pins one).
+describe.each([
+  ['desktop', 'light'],
+  ['desktop', 'dark'],
+  ['mobile', 'light'],
+  ['mobile', 'dark'],
+] as const)('axe, %s, %s', (size, colorScheme) => {
   test.each([...ROUTES, { path: '/missing/', h1: '' }])('$path', async ({ path }) => {
     // bypassCSP only lets the test inject axe; the site's own scripts are checked elsewhere.
     const { page, close } = await openPage(browser(), origin, {
       viewport: VIEWPORTS[size],
+      colorScheme,
       bypassCSP: true,
     });
     await page.goto(origin + path, { waitUntil: 'networkidle' });

@@ -1,8 +1,9 @@
 ---
+import Shot from '../components/common/Shot.astro';
 import Status from '../components/common/Status.astro';
 import ClosingCta from '../components/sections/ClosingCta.astro';
+import WhatsNext from '../components/sections/WhatsNext.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { roadmap } from '../lib/claims.ts';
 
 const steps = [
   {
@@ -58,14 +59,14 @@ const examples = [
   description="How customers create, try, publish and maintain features inside your SaaS product with Eachform Studio, and how your team keeps control with Eachform Console."
 >
   <section class="wrap pt-14 md:pt-20">
-    <h1 class="max-w-[14ch] text-display font-[660]">One product. Shaped by each customer.</h1>
+    <h1 class="max-w-[14ch] text-display font-[760]">One product. Shaped by each customer.</h1>
     <div class="mt-7 grid gap-6 md:grid-cols-[minmax(0,38rem)_1fr] md:items-end">
-      <p class="text-lede text-muted">
+      <p class="text-lede text-graphite">
         Eachform gives the people who know a customer’s business a way to build what it needs,
         inside the product they already use. Your team decides what’s possible and keeps the final
         say.
       </p>
-      <p class="max-w-[22rem] text-[0.95rem] text-muted md:justify-self-end md:text-right">
+      <p class="max-w-[22rem] text-[0.95rem] text-graphite md:justify-self-end md:text-right">
         <Status kind="built" /><br class="hidden md:block" />
         <span class="mt-2 inline-block"
           >Built and tested in our pre-release code, with a scripted model standing in for the
@@ -76,14 +77,14 @@ const examples = [
   </section>
 
   <section class="wrap mt-24" aria-labelledby="journey-title">
-    <h2 id="journey-title" class="text-headline font-[640]">From a sentence to a feature</h2>
-    <ol class="mt-10 border-t border-line">
+    <h2 id="journey-title" class="text-headline font-[720]">From a sentence to a feature</h2>
+    <ol class="mt-10 border-t border-rule">
       {
         steps.map((step, index) => (
-          <li class="grid gap-3 border-b border-line py-7 md:grid-cols-[4rem_minmax(0,18rem)_minmax(0,1fr)] md:gap-8">
-            <span class="text-title font-[600] text-forest tabular-nums">{index + 1}</span>
-            <h3 class="text-title font-[620]">{step.title}</h3>
-            <p class="max-w-xl text-lede text-muted">{step.text}</p>
+          <li class="grid gap-3 border-b border-rule py-7 md:grid-cols-[4rem_minmax(0,18rem)_minmax(0,1fr)] md:gap-8">
+            <span class="text-title font-[600] text-seal-ink tabular-nums">{index + 1}</span>
+            <h3 class="text-title font-[700]">{step.title}</h3>
+            <p class="max-w-xl text-lede text-graphite">{step.text}</p>
           </li>
         ))
       }
@@ -95,102 +96,127 @@ const examples = [
 
   <section class="wrap mt-28" aria-labelledby="roles-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="roles-title" class="max-w-[14ch] text-headline font-[640]">
+      <h2 id="roles-title" class="max-w-[14ch] text-headline font-[720]">
         Two sides of the same product
       </h2>
-      <p class="measure text-lede text-muted lg:pt-2">
+      <p class="measure text-lede text-graphite lg:pt-2">
         Customers need a place to build that feels like your product. Your team needs a place to
         decide what’s possible and to see what’s running. Eachform keeps those apart.
       </p>
     </div>
     <div class="mt-12 grid gap-5 md:grid-cols-2">
-      <article class="rounded-[var(--radius-frame)] border border-sage bg-sage-soft p-7 md:p-9">
+      <article class="rounded-[var(--radius-frame)] border border-marker bg-marker-soft p-7 md:p-9">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h3 class="text-title font-[640]">Eachform Studio</h3>
+          <h3 class="text-title font-[720]">Eachform Studio</h3>
           <Status kind="built" />
         </div>
-        <p class="mt-1 font-[560] text-forest">For your customers’ admins</p>
-        <ul class="mt-5 space-y-2.5 text-muted">
+        <p class="mt-1 font-[650] text-marker-ink">For your customers’ admins</p>
+        <ul class="mt-5 space-y-2.5 text-graphite">
           <li>Opens inside your app as a drawer or a page, on your sign-in, for admins you allow.</li>
           <li>Start blank or from your templates, describe, settle the details, edit directly.</li>
+          <li>Rearrange a page you open up, and arrange your main menu.</li>
           <li>Preview on real data, in place. Publish within your policy.</li>
           <li>Change a live feature in a new draft, or restore an earlier version.</li>
         </ul>
-        <p class="mt-6 border-t border-sage pt-4 text-[0.925rem] text-forest-deep">
+        <p class="mt-6 border-t border-marker pt-4 text-[0.925rem] text-marker-ink">
           Runs on a Claude or OpenAI model with your API key; our tests use a scripted one. Still
-          to come: rules that block an action, and reshaping your screens.
+          to come: rules that block an action.
         </p>
       </article>
-      <article class="rounded-[var(--radius-frame)] bg-forest p-7 text-paper md:p-9">
+      <article class="rounded-[var(--radius-frame)] bg-night-raised p-7 text-on-night md:p-9">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h3 class="text-title font-[640]">Eachform Console</h3>
-          <span class="rounded-[0.3rem] bg-forest-deep px-2 py-0.5 text-[0.8125rem] font-[560] text-sage"
+          <h3 class="text-title font-[720]">Eachform Console</h3>
+          <span class="rounded-[0.3rem] bg-night px-2 py-0.5 text-[0.8125rem] font-[560] text-marker"
             >Built</span
           >
         </div>
-        <p class="mt-1 font-[560] text-sage">For your product and engineering team</p>
-        <ul class="mt-5 space-y-2.5 text-on-forest-muted">
+        <p class="mt-1 font-[560] text-marker">For your product and engineering team</p>
+        <ul class="mt-5 space-y-2.5 text-on-night-muted">
           <li>See the contract your app exposes: its data, actions, places, pages and hooks.</li>
           <li>Start your publish policy from a preset and choose what goes live without review.</li>
           <li>Review customer changes in plain language, with a preview, and see every decision.</li>
           <li>Install per customer, disable or roll back, and see what each runtime has picked up.</li>
         </ul>
-        <p class="mt-6 border-t border-forest-deep pt-4 text-[0.925rem] text-on-forest-muted">
+        <p class="mt-6 border-t border-night-rule pt-4 text-[0.925rem] text-on-night-muted">
           Still to come: compatibility reports for your releases.
         </p>
       </article>
     </div>
+    <div class="mt-5 grid gap-5 md:grid-cols-2">
+      <Shot
+        src="/product/studio-history.webp"
+        alt="Studio’s History of Job equipment beside a FieldOps job page: version 0.1.0, live now, published from Studio draft 1."
+        width={1280}
+        height={720}
+        caption="Studio: a feature’s history, opened from the page it lives on."
+      />
+      <Shot
+        src="/product/console-review.webp"
+        alt="The Eachform Console showing a review: tenant-a wants to publish Job equipment 0.1.0, why it came to review under the Recommended policy, what changes, and an Approve and publish button."
+        width={1280}
+        height={560}
+        caption="Console: a customer’s change waiting for the provider’s review."
+      />
+    </div>
+    <p class="mt-4 text-[0.875rem] text-graphite">
+      Screenshots from our test suite, running the pre-release build against FieldOps, our fictional
+      test app, with test data.
+    </p>
   </section>
 
   <section class="wrap mt-28" aria-labelledby="examples-title">
-    <h2 id="examples-title" class="max-w-[18ch] text-headline font-[640]">
+    <h2 id="examples-title" class="max-w-[18ch] text-headline font-[720]">
       More than reports and dashboards
     </h2>
     <dl class="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
       {
         examples.map((item) => (
-          <div class="border-t-2 border-forest pt-5">
-            <dt class="font-[620]">{item.kind}</dt>
-            <dd class="mt-2 text-muted">{item.example}</dd>
+          <div class="border-t-2 border-seal pt-5">
+            <dt class="font-[700]">{item.kind}</dt>
+            <dd class="mt-2 text-graphite">{item.example}</dd>
           </div>
         ))
       }
     </dl>
-    <p class="mt-8 max-w-2xl text-muted">
+    <p class="mt-8 max-w-2xl text-graphite">
       Every feature is built from the capabilities you’ve exposed. If something needs a capability
       you haven’t added, Studio says so instead of pretending.
     </p>
   </section>
 
-  <section class="wrap mt-28" aria-labelledby="later-title">
-    <div class="rounded-[var(--radius-frame)] border border-dashed border-line p-7 md:p-10">
-      <Status kind="developing" />
-      <h2 id="later-title" class="mt-4 max-w-[20ch] text-headline font-[640]">
-        Next: reshaping what’s already there
-      </h2>
-      <p class="mt-4 max-w-2xl text-lede text-muted">
-        Today customers add to your product. Next, they rearrange parts of it you deliberately
-        open up, using your own blocks, while your records, permissions and operations stay in
-        charge. An experiment on one page held up: another customer’s page stayed the default,
-        and turning the change off brought back the original. Customers can’t make one in Studio
-        yet.
-      </p>
-      <div class="mt-9 flex flex-wrap items-center gap-3">
-        <h3 class="text-title font-[620]">Further out</h3>
-        <Status kind="roadmap" />
+  <section class="wrap mt-28" aria-labelledby="reshape-title">
+    <div class="grid items-center gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+      <div>
+        <Status kind="built" />
+        <h2 id="reshape-title" class="mt-4 max-w-[16ch] text-headline font-[720]">
+          Reshaping what’s already there
+        </h2>
+        <p class="mt-4 text-lede text-graphite">
+          Customers don’t only add to your product. On pages you open up, they put your cards in
+          the order their team works. In your main menu, they put their own pages first, group and
+          rename links, and hide what nobody uses.
+        </p>
+        <p class="mt-4 text-graphite">
+          Your records, permissions and operations stay in charge: a hidden link still opens for
+          anyone your app allows, links you pin stay put, and your own layout comes back if
+          anything fails.
+        </p>
       </div>
-      <ul class="mt-5 grid gap-x-10 gap-y-2.5 md:grid-cols-2">
-        {
-          roadmap.map((item) => (
-            <li class="flex gap-2.5">
-              <span class="mt-[0.6em] h-1.5 w-1.5 shrink-0 rounded-full border border-muted" aria-hidden="true" />
-              {item}
-            </li>
-          ))
-        }
-      </ul>
+      <Shot
+        src="/product/studio-menu.webp"
+        darkSrc="/product/studio-menu-dark.webp"
+        alt="Studio’s menu editor beside FieldOps’s job list. The draft menu shows Jobs, Equipment, an Office group holding Equipment needing attention and Clients, and Customize; Team is hidden."
+        width={1440}
+        height={960}
+        caption="Arranging FieldOps’s main menu in Studio, previewed in place."
+      />
     </div>
-    <p class="mt-8 flex flex-wrap gap-x-8 gap-y-3">
+  </section>
+
+  <WhatsNext />
+
+  <section class="wrap mt-10">
+    <p class="flex flex-wrap gap-x-8 gap-y-3">
       <a href="/developers/" class="link">How it fits into your app</a>
       <a href="/early-access/" class="link">Apply to be a design partner</a>
     </p>

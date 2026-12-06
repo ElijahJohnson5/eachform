@@ -1,0 +1,57 @@
+---
+import Status from '../common/Status.astro';
+import { capabilities, roadmap } from '../../lib/claims.ts';
+
+/** What isn't built yet, in one place: in-development capabilities, then the roadmap. */
+const developing = capabilities.filter((item) => item.status === 'developing');
+---
+
+<section id="next" class="wrap mt-28 md:mt-36" aria-labelledby="next-title">
+  <div
+    class="grid gap-x-16 gap-y-10 rounded-[var(--radius-frame)] border border-rule bg-surface p-6 md:p-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]"
+  >
+    <div>
+      <p class="eyebrow">What’s next</p>
+      <h2 id="next-title" class="mt-3 max-w-[14ch] text-title font-[720]">
+        Where we’re going after this.
+      </h2>
+      <p class="mt-3 text-[0.975rem] text-graphite">
+        Everything above is built. This is what isn’t yet, and where each part stands.
+      </p>
+    </div>
+    <div class="space-y-8">
+      <ul class="space-y-5">
+        {
+          developing.map((item) => (
+            <li>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h3 class="font-[680]">{item.title}</h3>
+                <Status kind={item.status} />
+              </div>
+              <p class="mt-1 text-[0.975rem] text-graphite">{item.text}</p>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="border-t border-rule pt-6">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 class="font-[680]">Further out</h3>
+          <Status kind="roadmap" />
+        </div>
+        <ul class="mt-3 grid gap-x-8 gap-y-2 text-[0.975rem] text-graphite sm:grid-cols-2">
+          {
+            roadmap.map((item) => (
+              <li class="flex gap-2.5">
+                <span
+                  class="mt-[0.6em] h-1.5 w-1.5 shrink-0 rounded-full border border-graphite"
+                  aria-hidden="true"
+                />
+                {item}
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>

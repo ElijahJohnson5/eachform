@@ -1,0 +1,49 @@
+---
+/**
+ * A real product screenshot (public/product/), in a quiet browser frame. Screenshots come from the
+ * repository's own end-to-end suites running the pre-release build against the reference app
+ * (FieldOps, fictional) with test data; never mock them up. `darkSrc` is the same screen in
+ * Studio's dark theme, shown when the site is dark.
+ */
+interface Props {
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+  darkSrc?: string;
+  caption?: string;
+  eager?: boolean;
+  class?: string;
+}
+const { src, alt, width, height, darkSrc, caption, eager = false, class: className } = Astro.props;
+const loading = eager ? 'eager' : 'lazy';
+---
+
+<figure class:list={['min-w-0', className]}>
+  <a class="shot block" href={src} title="Open the full-size screenshot">
+    <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+    <img
+      src={src}
+      alt={alt}
+      width={width}
+      height={height}
+      loading={loading}
+      decoding="async"
+      class:list={[darkSrc !== undefined && 'dark:hidden']}
+    />
+    {
+      darkSrc !== undefined && (
+        <img
+          src={darkSrc}
+          alt={alt}
+          width={width}
+          height={height}
+          loading="lazy"
+          decoding="async"
+          class="hidden dark:block"
+        />
+      )
+    }
+  </a>
+  {caption !== undefined && <figcaption class="mt-3 text-[0.875rem] text-graphite">{caption}</figcaption>}
+</figure>
