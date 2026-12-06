@@ -219,3 +219,29 @@ async fn without_the_flag_the_route_does_not_exist(app: Application) {
         .await
         .assert_status(404);
 }
+
+const FEATURE_PAGE: &str = "/orgs/acme/apps/fieldservice/features/installation-compliance";
+
+#[laravel::test(app = with_features)]
+async fn the_feature_page_names_the_slot_route_when_features_are_on(app: Application) {
+    let fx = support::fixture().await;
+    support::push_draft(&app, &fx, "1.0.0").await;
+    app.get(FEATURE_PAGE)
+        .acting_as(&fx.viewer)
+        .await
+        .assert_inertia()
+        .component("features/Show")
+        .equals("eachform.slotEndpoint", "/api/eachform/orgs/acme/slots");
+}
+
+#[laravel::test]
+async fn the_feature_page_has_no_slot_route_when_features_are_off(app: Application) {
+    let fx = support::fixture().await;
+    support::push_draft(&app, &fx, "1.0.0").await;
+    app.get(FEATURE_PAGE)
+        .acting_as(&fx.viewer)
+        .await
+        .assert_inertia()
+        .component("features/Show")
+        .equals("eachform", Value::Null);
+}
