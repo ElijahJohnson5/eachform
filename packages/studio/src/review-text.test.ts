@@ -123,6 +123,29 @@ describe('Studio review text', () => {
     );
   });
 
+  it('says what a new permission lets it do, in the contract’s words', () => {
+    const withPermissions: Review = {
+      ...candidate,
+      permissions: [
+        {
+          name: 'jobs.notes.write',
+          description: 'Add an internal (staff-only) note to a job the user can see.',
+        },
+        { name: 'jobs.read', description: null },
+      ],
+    };
+    const added = (subject: string) =>
+      changeText(
+        { kind: 'permission_added', subject, before: null, after: subject },
+        withPermissions,
+        words,
+      );
+    expect(added('jobs.notes.write')).toBe(
+      'Lets it add an internal (staff-only) note to a job the user can see (FieldOps permission “jobs.notes.write”).',
+    );
+    expect(added('jobs.read')).toBe('Asks for the FieldOps permission “jobs.read”.');
+  });
+
   it('describes record operations with the job check', () => {
     expect(
       operationsText(

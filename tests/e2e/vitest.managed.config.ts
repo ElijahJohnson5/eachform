@@ -25,6 +25,9 @@ import { defineConfig } from 'vitest/config';
 // Pre-M5 (src/installation-compliance.e2e.ts, steps in src/installation-compliance/) publishes one
 // plan with pages and a guard, gated on provider evidence (ADR-0026), through Studio and slice 4's
 // coordinated rollout, on slice 4's stack with the Studio relay and its own control database.
+// The M5′ rehearsal (src/m5-rehearsal.e2e.ts, stack and recorder in src/m5/) runs the owner's
+// breadth script with the scripted model on the frozen stack `scripts/m5.sh up` starts; its
+// real-model smoke (src/m5-real-model.e2e.ts) is skipped unless M5_REAL_MODEL=1 (paid calls).
 export default defineConfig({
   resolve: {
     conditions: ['@eachform/source'],
@@ -44,6 +47,8 @@ export default defineConfig({
       'src/guard-rollout.e2e.ts',
       'src/plan-guards.e2e.ts',
       'src/installation-compliance.e2e.ts',
+      'src/m5-rehearsal.e2e.ts',
+      'src/m5-real-model.e2e.ts',
     ],
     fileParallelism: false,
     // Real builds, a real lease running out and control-plane outages: minutes, not seconds.

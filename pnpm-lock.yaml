@@ -768,6 +768,9 @@ importers:
 
   tests/e2e:
     devDependencies:
+      '@eachform/authoring':
+        specifier: workspace:*
+        version: link:../../packages/authoring
       '@eachform/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

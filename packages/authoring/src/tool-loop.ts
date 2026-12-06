@@ -93,7 +93,8 @@ function ended(
         return {
           kind: 'invalid',
           reason: 'plan',
-          explanation: `Studio's draft did not pass the final checks (${evaluation.diagnostics[0]?.message ?? 'unknown problem'}). ${NOTHING_CHANGED}`,
+          // Name what failed: an error, not a warning that happens to come first.
+          explanation: `Studio's draft did not pass the final checks (${(evaluation.diagnostics.find((d) => d.severity === 'error') ?? evaluation.diagnostics[0])?.message ?? 'unknown problem'}). ${NOTHING_CHANGED}`,
           problems: [],
           diagnostics: evaluation.diagnostics,
           attempts: calls,

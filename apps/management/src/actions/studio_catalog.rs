@@ -17,7 +17,8 @@ use crate::actions::studio_review;
 use crate::actions::{change_facts, contracts, installation_history, policy_decisions};
 use crate::actions::{studio_base, studio_features};
 use crate::models::{
-    Artifact, Environment, ExternalTenant, Feature, Installation, PublicationRequest, StudioCandidate, StudioOffer,
+    Artifact, Environment, ExternalTenant, Feature, Installation, PublicationKind, PublicationRequest, StudioCandidate,
+    StudioOffer,
 };
 use crate::support::blobs;
 use crate::support::errors::{OrNotFound, Refusal};
@@ -275,7 +276,8 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
 
 /// What the current publish policy would decide if the tenant published now (ADR-0027): the
 /// outcome, plain-language reasons and alternatives. A prediction only: publishing decides again
-/// under the environment lock.
+/// under the environment lock. A predicted denial is recorded (once per revision, policy and
+/// facts): Studio shows no Publish button for it, so this is the tenant's only attempt.
 async fn predicted_decision(subject: &Subject) -> laravel::Result<Value> {
     let facts = policy_decisions::facts_or_unavailable(change_facts::for_subject(subject).await)?;
     let evaluation = policy_decisions::evaluate(
@@ -286,6 +288,18 @@ async fn predicted_decision(subject: &Subject) -> laravel::Result<Value> {
         facts,
     )
     .await?;
+    if evaluation.outcome() == eachform_protocol::Outcome::Deny {
+        let decided = policy_decisions::Subject {
+            environment: &subject.environment,
+            tenant: &subject.tenant,
+            feature_id: subject.feature.id,
+            artifact_id: subject.artifact.id,
+            kind: PublicationKind::Publish,
+            request_id: None,
+            binding_digest: None,
+        };
+        policy_decisions::record_denial(&decided, &evaluation).await?;
+    }
     Ok(json!({
         "outcome": evaluation.outcome().as_str(),
         "reasons": evaluation.decision.reasons,

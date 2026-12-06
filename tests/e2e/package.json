@@ -9,6 +9,7 @@
     "test:managed": "vitest run --config vitest.managed.config.ts"
   },
   "devDependencies": {
+    "@eachform/authoring": "workspace:*",
     "@eachform/protocol": "workspace:*",
     "@eachform/react": "workspace:*",
     "@eachform/server": "workspace:*",

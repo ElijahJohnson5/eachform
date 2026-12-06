@@ -230,6 +230,11 @@ async fn a_change_the_records_cannot_follow_is_denied_with_a_reason(app: Applica
     // The preview has nothing to bind and says why, in the policy's words.
     let preview = preview(&app, &broker, "tenant-a", &offered).await;
     assert_eq!(preview["decision"]["outcome"], "deny", "{preview}");
+    // Studio offers no Publish for it, so the predicted denial is the attempt: recorded once.
+    assert_eq!(PublicationDecision::query().count().await?, 1);
+    let again = self::preview(&app, &broker, "tenant-a", &offered).await;
+    assert_eq!(again["decision"]["outcome"], "deny", "{again}");
+    assert_eq!(PublicationDecision::query().count().await?, 1);
     assert_eq!(
         preview["decision"]["alternatives"],
         json!(["Make notes optional, or remove it."]),
@@ -244,7 +249,7 @@ async fn a_change_the_records_cannot_follow_is_denied_with_a_reason(app: Applica
     let body = refused.json();
     assert_eq!(body["details"]["reasons"][0]["code"], "floor.schema.breaking", "{body}");
     assert!(body["details"]["decision"].is_string(), "{body}");
-    // No request is queued; the denial is recorded once, however often it is retried.
+    // No request is queued; it is the same denial, recorded once however often it is retried.
     assert_eq!(PublicationRequest::query().count().await?, 0);
     ask(&app, &broker, "tenant-a", &offered, &anything)
         .await

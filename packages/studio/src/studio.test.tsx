@@ -288,6 +288,24 @@ describe('publishing from the Editor', () => {
     expect(request?.body).toEqual({ bindingDigest: 'sha256:binding' });
   });
 
+  it('says in the dialog why a draft cannot be checked, instead of waiting forever', async () => {
+    stubRelay({
+      ...editorRoutes([]),
+      'POST authoring/conversations/0b9a4f8e-7c1d-4e2f-9a3b-5c6d7e8f9a0b/candidates': {
+        status: 409,
+        body: { code: 'no_fixtures', message: 'FieldOps has no sample data for this feature.' },
+      },
+    });
+    render(<EachformStudio provider="FieldOps" />);
+    await openDraft();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    const refused = await screen.findByTestId('draft-build-refused');
+    expect(refused.textContent).toContain('FieldOps has no sample data for this feature.');
+    const dialog = screen.getByRole('dialog', { name: 'Publish' });
+    expect(within(dialog).queryByText('Checking your changes…')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeDefined();
+  });
+
   it('notices at three turns left, and not before', async () => {
     stubRelay({
       ...editorRoutes([]),

@@ -131,6 +131,13 @@ export function PublishDialog({
         <p>This draft didn’t pass the checks: {step.reason}</p>
       </div>
     );
+  } else if (step.kind === 'build' && !busy && state.problem) {
+    // The check could not start (the request was refused): say why here, not behind the dialog.
+    body = (
+      <div className="ef-notice ef-notice--danger" role="alert" data-testid="draft-build-refused">
+        <p>This draft can’t be checked yet: {state.problem.message}</p>
+      </div>
+    );
   } else if (step.kind === 'build' || step.kind === 'building') {
     body = (
       <div className="ef-publish__wait">
@@ -183,7 +190,7 @@ export function PublishDialog({
       </>
     );
   }
-  if (!denied && step.kind === 'build' && step.reason) {
+  if (!denied && step.kind === 'build' && (step.reason || (!busy && state.problem))) {
     footer = (
       <>
         <button type="button" className="ef-button" onClick={flow.close}>

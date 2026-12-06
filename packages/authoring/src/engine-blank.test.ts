@@ -184,6 +184,78 @@ describe('a new feature from blank', () => {
     );
   });
 
+  it('builds with the committed sample people when the control plane supplies no fixtures', async () => {
+    // No template offered yet: nothing to take sample people from but the host's own fixtures.
+    const authoring = engine();
+    const { next } = await say(
+      authoring,
+      { ...blank, fixtures: null },
+      'We need a way to track loaner tools',
+    );
+    const prepared = authoring.prepareCandidate({ conversation: next, draftVersion: 1 });
+    if (prepared.kind !== 'build') throw new Error(`refused: ${prepared.refusal.code}`);
+    expect(prepared.build.fixtures).toMatchObject({ feature, records: {} });
+    expect(Reflect.get(Object(prepared.build.fixtures), 'samples')).toEqual(
+      Reflect.get(Object(equipmentFixtures), 'samples'),
+    );
+  });
+
+  it('refuses a completion rule it could not build, keeping the last draft', async () => {
+    // Studio builds lower pages only: a guard would vanish from the revision (fail closed).
+    const script = Object(readJson('authoring/new-feature.script.json'));
+    const compliance = Object(readJson('plans/compliance/installation-compliance.plan.json'));
+    const guarded = createAuthoringEngine({
+      catalog,
+      contract,
+      plans: [],
+      fixtures: [equipmentFixtures],
+      adapter: createScriptedAdapter(
+        parseScript({
+          script: 1,
+          steps: [
+            ...script.steps,
+            {
+              // The compliance pages, whose job page carries a checker warning (jobId).
+              when: { includes: ['inspections'] },
+              reply: {
+                kind: 'plan',
+                message: 'Drafted inspections.',
+                patch: [
+                  { op: 'replace', path: '/permissions', value: compliance.permissions },
+                  { op: 'add', path: '/collections', value: compliance.collections },
+                  { op: 'replace', path: '/pages', value: compliance.pages },
+                ],
+              },
+            },
+            {
+              when: { includes: ['block completing'] },
+              reply: {
+                kind: 'plan',
+                message: 'Added a completion rule.',
+                patch: [{ op: 'add', path: '/guards', value: compliance.guards }],
+              },
+            },
+          ],
+        }),
+      ),
+    });
+    const first = await say(guarded, blank, 'Track inspections');
+    const answer = await guarded.respond({
+      conversation: first.next,
+      message: 'Block completing jobs without the checklist',
+      expectedVersion: first.next.version,
+      signal,
+    });
+    if (answer.kind !== 'save') throw new Error(`refused: ${answer.refusal.code}`);
+    expect(answer.save.reply.kind).not.toBe('draft');
+    expect(JSON.stringify(answer.save)).toContain('authoring.guards_unavailable');
+    // The explanation names the refusal, not the page's warning that comes first.
+    expect(JSON.stringify(answer.save.reply)).toContain(
+      'final checks (Studio cannot build completion rules (guards) yet)',
+    );
+    expect(view(guarded, applySave(first.next, answer.save)).draft?.version).toBe(1);
+  });
+
   it('admits a turn only on the version the browser saw, and builds nothing without a draft', async () => {
     const authoring = engine();
     const answer = await authoring.respond({
