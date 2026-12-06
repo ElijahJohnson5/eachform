@@ -137,28 +137,33 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       ))}
     </dl>
   ),
-  // Lists are rows in one bordered block; a row's links (its actions) sit at its end.
+  // Lists are rows in one bordered block; a row's links (its actions) sit at its end. From `sm`
+  // the rows share one grid (subgrid), so every row's fields keep the same columns whether or
+  // not its links are shown (a completed job offers no checkout); on a phone the links go under
+  // the fields.
   List: ({ count, children }: ListProps) =>
     count === 0 ? (
       <p className="rounded-md border border-dashed border-slate-300 px-4 py-5 text-center text-sm text-slate-500">
         Nothing to show yet.
       </p>
     ) : (
-      <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">{children}</ul>
+      <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6">
+        {children}
+      </ul>
     ),
   ListItem: ({ children, actions }: ListItemProps) => (
-    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-      <div className="min-w-48 flex-1">{children}</div>
-      {actions === undefined ? null : (
-        <div className="flex shrink-0 flex-wrap items-center gap-3">{actions}</div>
-      )}
+    <li className="flex flex-col gap-2 px-4 py-3 sm:col-span-full sm:grid sm:grid-cols-subgrid sm:items-center">
+      <div className="min-w-0">{children}</div>
+      <div className="flex flex-wrap items-center gap-3 empty:hidden sm:justify-end sm:empty:block">
+        {actions}
+      </div>
     </li>
   ),
   // Forms: native controls with <label for>, errors referenced by aria-describedby.
   Form: ({ id, onSubmit, pending, statusId, children }: FormProps) => (
     <form
       id={id}
-      className="space-y-3 border-t border-slate-100 pt-3"
+      className="space-y-3 not-first:border-t not-first:border-slate-100 not-first:pt-3"
       noValidate
       aria-busy={pending || undefined}
       aria-describedby={statusId}
