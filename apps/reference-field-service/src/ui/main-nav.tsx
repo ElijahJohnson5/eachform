@@ -7,11 +7,12 @@
 // tab, `useNavigationMenu` lays the same links out with it.
 //
 // A few items sit beside Jobs; the rest are under More (on a narrow screen, everything is under
-// Menu). Every menu opens with the keyboard, closes on Escape (focus back on its button), on a
+// Menu). For admins, More and Menu end with "Arrange this menu", which opens Studio on it. Every menu opens with the keyboard, closes on Escape (focus back on its button), on a
 // click elsewhere and when a page opens.
 
 import { useNavigationMenu } from '@eachform/react';
 import type { ResolvedNavigationMenu } from '@eachform/react';
+import { StudioLauncher } from '@eachform/studio';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -209,6 +210,8 @@ export function MainNav({ menu }: { readonly menu: ResolvedNavigationMenu }): Re
   const { inline, more } = navGroups(items);
   const hereIn = (list: readonly NavItem[]) =>
     linksOf(list).some((link) => isCurrent(link.href, pathname));
+  // Only admins get a preview basis (they are the ones who can arrange it in Studio).
+  const arrangeable = menu.preview !== undefined;
   return (
     <nav
       aria-label="Main"
@@ -225,10 +228,10 @@ export function MainNav({ menu }: { readonly menu: ResolvedNavigationMenu }): Re
           <GroupMenu key={`group:${item.label}`} label={item.label} links={item.links} />
         ),
       )}
-      {items.length > 0 ? (
+      {items.length > 0 || arrangeable ? (
         <Disclosure
           // On a wide screen, More holds only what doesn't fit; without any, it isn't there.
-          className={more.length === 0 ? 'lg:hidden' : ''}
+          className={more.length === 0 && !arrangeable ? 'lg:hidden' : ''}
           label={
             <>
               <span className="lg:hidden">Menu</span>
@@ -244,6 +247,16 @@ export function MainNav({ menu }: { readonly menu: ResolvedNavigationMenu }): Re
               {/* Beside Jobs on a wide screen; here on a narrow one. */}
               <MenuRows items={inline} close={close} rowClassName="lg:hidden" />
               <MenuRows items={more} close={close} />
+              {arrangeable ? (
+                <li className="mt-1 border-t border-slate-200 pt-1">
+                  <StudioLauncher
+                    menu={menu.menu}
+                    className={`${MENU_LINK} w-full rounded-md text-left text-sm font-medium text-slate-700 focus-visible:outline-2 focus-visible:outline-blue-600`}
+                  >
+                    Arrange this menu
+                  </StudioLauncher>
+                </li>
+              ) : null}
             </>
           )}
         </Disclosure>
