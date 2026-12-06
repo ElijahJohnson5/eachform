@@ -1,5 +1,5 @@
 ---
-import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
+import atkinsonLatin from '@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2?url';
 
 import Footer from '../components/layout/Footer.astro';
 import Header from '../components/layout/Header.astro';
@@ -22,7 +22,7 @@ const canonical = new URL(Astro.url.pathname, site.url).href;
 const ogImage = new URL('/og/eachform.png', site.url).href;
 const ogImageAlt =
   Astro.props.ogImageAlt ??
-  'The Eachform mark beside the line "Make your software theirs." on a pale green background.';
+  'The Eachform mark beside the line "Make your software theirs." on a pale grey background.';
 const robots = site.indexable && !noindex ? 'index, follow' : 'noindex, nofollow';
 const structuredData = {
   '@context': 'https://schema.org',
@@ -56,8 +56,16 @@ const structuredData = {
     <link rel="canonical" href={canonical} />
     <meta name="robots" content={robots} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href={geistLatin} as="font" type="font/woff2" crossorigin />
-    <meta name="theme-color" content="#f5f5f0" />
+    <link rel="preload" href={atkinsonLatin} as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1220" media="(prefers-color-scheme: dark)" />
+    <!-- The visitor's theme choice (ThemeSwitch), applied before the first paint. -->
+    <script is:inline>
+      try {
+        const theme = localStorage.getItem('eachform-theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.classList.add(theme);
+      } catch {}
+    </script>
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={site.name} />
     <meta property="og:title" content={fullTitle} />
@@ -78,7 +86,7 @@ const structuredData = {
   <body class="min-h-dvh flex flex-col">
     <a
       href="#main"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-forest focus:px-4 focus:py-2 focus:text-paper"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-ink focus:px-4 focus:py-2 focus:text-surface"
       >Skip to content</a
     >
     <Header />
