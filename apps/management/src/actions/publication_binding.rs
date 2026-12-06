@@ -140,6 +140,7 @@ pub async fn derive(subject: &Subject) -> laravel::Result<(Value, String)> {
         subject.tenant.id,
         subject.feature.id,
         &subject.artifact,
+        region_occupancy::Reader::Tenant,
     )
     .await?
     {

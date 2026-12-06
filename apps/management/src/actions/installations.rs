@@ -470,7 +470,15 @@ pub async fn for_environment(environment: &Environment) -> laravel::Result<Vec<I
 
 /// Refuses an artifact that would give the tenant a second layout of a region (ADR-0031).
 async fn require_region_free(environment: &Environment, target: &Target, artifact: &Artifact) -> laravel::Result<()> {
-    match region_occupancy::conflict(environment, target.tenant.id, target.feature.id, artifact).await? {
+    match region_occupancy::conflict(
+        environment,
+        target.tenant.id,
+        target.feature.id,
+        artifact,
+        region_occupancy::Reader::Provider,
+    )
+    .await?
+    {
         Some(message) => Err(Refusal::plain("region_occupied", message)),
         None => Ok(()),
     }
