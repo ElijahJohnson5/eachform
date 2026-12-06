@@ -1,0 +1,151 @@
+//! `console:setup` makes this control plane the provider of the Console's own features, and is
+//! safe to run again.
+#![allow(clippy::unwrap_used)]
+
+use app::models::{
+    CatalogSnapshot, ContractSnapshot, Credential, Environment, ExternalTenant, HostApplication, Membership,
+    Organization, Role, User,
+};
+use laravel::testing::prelude::*;
+use serde_json::Value;
+
+const SETUP: &str = "console:setup --owner console-owner@example.test --json";
+
+fn result(output: &str) -> Value {
+    output.lines().find_map(|line| serde_json::from_str(line).ok()).unwrap()
+}
+
+async fn live_credentials(name: &str) -> u64 {
+    Credential::query()
+        .filter(Credential::name.eq(name) & Credential::revoked_at.is_null())
+        .count()
+        .await
+        .unwrap()
+}
+
+#[laravel::test]
+async fn setup_twice_reuses_everything_and_leaves_other_tokens_alone(app: Application) -> laravel::Result<()> {
+    // A developer machine: the dev seed's organization and its CLI token exist already.
+    app.command("eachform:seed-dev --app fieldservice --tenant tenant-a --cli-token")
+        .await
+        .assert_successful();
+    let dev_cli = live_credentials("dev-seed cli").await;
+    assert!(dev_cli > 0);
+
+    let first = app.command(SETUP).await;
+    first.assert_successful();
+    let first = result(first.output());
+    let token = first["runtimeToken"].as_str().unwrap();
+    assert!(token.starts_with("efm_r_"));
+    assert_eq!(first["organization"], "eachform");
+    assert_eq!(first["app"], "console");
+    assert_eq!(first["environment"]["name"], "development");
+    assert_eq!(first["tenants"].as_array().map(Vec::len), Some(1));
+    assert_eq!(first["tenants"][0]["organization"], "acme");
+
+    let second = app.command(SETUP).await;
+    second.assert_successful();
+    let second = result(second.output());
+    assert_eq!(second["runtimeToken"], Value::Null, "the credential is kept");
+    assert_eq!(second["contract"], first["contract"]);
+    assert_eq!(second["environment"], first["environment"]);
+
+    let provider = Organization::first_where(Organization::slug.eq("eachform"))
+        .await?
+        .unwrap();
+    let owner = User::first_where(User::email.eq("console-owner@example.test"))
+        .await?
+        .unwrap();
+    let role = Membership::query()
+        .filter(Membership::organization_id.eq(provider.id) & Membership::user_id.eq(owner.id))
+        .value(Membership::role)
+        .await?;
+    assert_eq!(role, Some(Role::Owner));
+    let apps = HostApplication::query()
+        .filter(HostApplication::organization_id.eq(provider.id))
+        .get()
+        .await?;
+    assert_eq!(apps.iter().map(|a| a.slug.as_str()).collect::<Vec<_>>(), ["console"]);
+    let environment = Environment::first_where(Environment::application_id.eq(apps[0].id))
+        .await?
+        .unwrap();
+    assert!(environment.is_test);
+
+    // Every other organization is a tenant, by its UUID.
+    let acme = Organization::first_where(Organization::slug.eq("acme")).await?.unwrap();
+    let tenants = ExternalTenant::query()
+        .filter(ExternalTenant::environment_id.eq(environment.id))
+        .get()
+        .await?;
+    assert_eq!(tenants.len(), 1);
+    assert_eq!(tenants[0].external_id, acme.id.to_string());
+    assert_eq!(tenants[0].name.as_deref(), Some(acme.name.as_str()));
+
+    // The exported contract is the active one, with its catalog.
+    let digest = first["contract"]["digest"].as_str().unwrap();
+    let active = ContractSnapshot::find(environment.active_contract_id.unwrap())
+        .await?
+        .unwrap();
+    assert_eq!(active.digest, digest);
+    let committed: Value = serde_json::from_str(include_str!("../eachform/contracts/console.contract.json")).unwrap();
+    assert_eq!(active.bundle, committed);
+    let catalogs = CatalogSnapshot::query()
+        .filter(CatalogSnapshot::environment_id.eq(environment.id))
+        .get()
+        .await?;
+    assert_eq!(catalogs.len(), 1);
+    assert_eq!(catalogs[0].contract_digest, digest);
+
+    // One runtime credential for the Console's environment; the dev seed's CLI token untouched.
+    assert_eq!(live_credentials("console runtime (development)").await, 1);
+    let credential = Credential::first_where(Credential::name.eq("console runtime (development)"))
+        .await?
+        .unwrap();
+    assert_eq!(credential.environment_id, Some(environment.id));
+    assert_eq!(live_credentials("dev-seed cli").await, dev_cli);
+
+    // Rotation replaces it, still one live.
+    let rotated = app
+        .command("console:setup --owner console-owner@example.test --rotate-runtime-credential --json")
+        .await;
+    rotated.assert_successful();
+    assert_ne!(result(rotated.output())["runtimeToken"].as_str(), Some(token));
+    assert_eq!(live_credentials("console runtime (development)").await, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn setup_maps_only_the_tenants_it_is_given(app: Application) -> laravel::Result<()> {
+    for slug in ["acme", "globex"] {
+        laravel::model::create!(Organization { name: slug, slug }).await?;
+    }
+    let output = app.command(&format!("{SETUP} --tenant globex")).await;
+    output.assert_successful();
+    let mapped = result(output.output())["tenants"].clone();
+    assert_eq!(mapped.as_array().map(Vec::len), Some(1));
+    assert_eq!(mapped[0]["organization"], "globex");
+
+    app.command(&format!("{SETUP} --tenant nowhere")).await.assert_failed();
+    Ok(())
+}
+
+#[laravel::test]
+async fn setup_never_promotes_a_member(app: Application) -> laravel::Result<()> {
+    let provider = laravel::model::create!(Organization {
+        name: "Eachform",
+        slug: "eachform"
+    })
+    .await?;
+    let user = User::factory().create().await?;
+    laravel::model::create!(Membership {
+        organization_id: provider.id,
+        user_id: user.id,
+        role: Role::Viewer,
+    })
+    .await?;
+    app.command(&format!("console:setup --owner {}", user.email))
+        .await
+        .assert_failed();
+    assert_eq!(HostApplication::query().count().await?, 0);
+    Ok(())
+}
