@@ -87,6 +87,23 @@ describe('Home opened from a page', () => {
     expect(screen.getByTestId('studio-elsewhere')).toBeDefined();
   });
 
+  it('on a feature page, lists the feature the page is part of, and offers no add here', async () => {
+    stubRelay(
+      connectedRoutes({
+        'GET capabilities': { body: PLACING },
+        'GET features': { body: { features: [EQUIPMENT, ISSUES] } },
+      }),
+    );
+    await openOn({ surface: 'custom.page', feature: 'equipment-management' });
+    expect(await screen.findByRole('heading', { name: 'This page' })).toBeDefined();
+    const row = within(screen.getByTestId('studio-on-this-page')).getByTestId(
+      'customization-equipment-management',
+    );
+    expect(within(row).getByTestId('feature-where').textContent).toBe('This page is part of it. ');
+    // Feature pages are not a slot a draft can be placed in.
+    expect(screen.queryByTestId('studio-prompt')).toBeNull();
+  });
+
   it('says plainly when nothing is customized on the page yet', async () => {
     stubRelay(connectedRoutes({ 'GET capabilities': { body: PLACING } }));
     await openOn(JOB_PAGE);

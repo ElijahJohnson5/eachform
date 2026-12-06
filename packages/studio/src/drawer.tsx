@@ -217,6 +217,8 @@ export interface StudioLauncherProps {
   readonly page?: string;
   /** A replaceable region on the page (E6), for "Rearrange this page". */
   readonly region?: string;
+  /** The feature whose page this is (a feature page), listed first under "On this page". */
+  readonly feature?: string;
   /** The host's own class for the button, so it matches the host's buttons. */
   readonly className?: string;
 }
@@ -228,6 +230,7 @@ export function StudioLauncher({
   context,
   page,
   region,
+  feature,
   className,
 }: StudioLauncherProps): ReactNode {
   const { mounted, open } = useDrawerState();
@@ -245,6 +248,7 @@ export function StudioLauncher({
           ...(context === undefined ? {} : { context }),
           ...(page === undefined ? {} : { page }),
           ...(region === undefined ? {} : { region }),
+          ...(feature === undefined ? {} : { feature }),
         })
       }
     >

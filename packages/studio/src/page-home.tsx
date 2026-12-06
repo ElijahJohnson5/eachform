@@ -42,6 +42,7 @@ export function HomeRoute({
 function whereOnPage(feature: FeatureState, entry: StudioEntry, session: StudioSession) {
   const page = thisPage(entry);
   const slots = feature.active?.slots ?? [];
+  if (entry.feature === feature.feature) return `${capitalized(page)} is part of it.`;
   if (entry.region !== undefined && slots.includes(entry.region)) return `Arranges ${page}.`;
   if (entry.surface !== undefined && slots.includes(entry.surface)) return `Shows on ${page}.`;
   // A new feature of the organization's own, started here and not published yet.

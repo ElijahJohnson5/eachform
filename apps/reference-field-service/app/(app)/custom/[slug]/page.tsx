@@ -85,6 +85,7 @@ export default async function CustomPage({ params, searchParams }: CustomPagePro
         {/* Renders only where the Studio drawer is mounted (admins). */}
         <StudioLauncher
           surface="custom.page"
+          feature={result.page.panel.feature}
           context={launcherContext(pageContext)}
           className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
         />
