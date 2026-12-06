@@ -26,6 +26,11 @@ export interface Bootstrap {
   readonly authoring: {
     readonly features: readonly string[] | null;
     readonly blank: boolean;
+    /**
+     * Host slots a draft can put a panel in ("Add something here"); empty from an older relay,
+     * which Studio then never asks to place one.
+     */
+    readonly places: readonly string[];
   } | null;
   /**
    * How drafts are previewed (E4): `live-read-only` (the organization's real data, read only,
@@ -138,6 +143,8 @@ export interface FeatureState {
     readonly origin?: Origin | null;
     readonly observedGeneration?: number | null;
     readonly observedAt?: string | null;
+    /** Host slots the running revision shows panels in (absent from an older control plane). */
+    readonly slots?: readonly string[];
   } | null;
   readonly offers: readonly FeatureOffer[];
   /** Recent publication requests, newest first. */

@@ -85,6 +85,45 @@ export function stillOpen(
   return remembered.base === null ? active === null : active?.artifactDigest === remembered.base;
 }
 
+const PLACES_KEY = 'eachform.studio.places';
+const PLACE = /^[a-z][a-zA-Z0-9]*(?:[._-][a-zA-Z0-9]+)*$/;
+
+function places(): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(storage()?.getItem(PLACES_KEY) ?? '{}');
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        (pair): pair is [string, string] => typeof pair[1] === 'string' && PLACE.test(pair[1]),
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The host slot a feature's drafts were started for ("Add something here"), so Home opened on
+ * that page lists a new feature there before it is published, and its conversation keeps
+ * drafting for that place. A hint for Studio only: the relay and the checker decide.
+ */
+export function rememberedPlace(instance: string | null, feature: string): string | null {
+  if (instance === null) return null;
+  return places()[key(instance, feature)] ?? null;
+}
+
+export function rememberPlace(instance: string | null, feature: string, place: string): void {
+  if (instance === null || !PLACE.test(place)) return;
+  try {
+    storage()?.setItem(
+      PLACES_KEY,
+      JSON.stringify({ ...places(), [key(instance, feature)]: place }),
+    );
+  } catch {
+    // Forget it.
+  }
+}
+
 export function rememberConversation(
   instance: string | null,
   feature: string,

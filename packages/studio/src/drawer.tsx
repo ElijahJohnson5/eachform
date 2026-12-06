@@ -213,6 +213,10 @@ export interface StudioLauncherProps {
   /** The host surface the launcher sits on, passed to Studio as a hint. */
   readonly surface?: string;
   readonly context?: StudioEntry['context'];
+  /** What the host calls the page, as it reads after "this" (`job page`). */
+  readonly page?: string;
+  /** A replaceable region on the page (E6), for "Rearrange this page". */
+  readonly region?: string;
   /** The host's own class for the button, so it matches the host's buttons. */
   readonly className?: string;
 }
@@ -222,6 +226,8 @@ export function StudioLauncher({
   children = 'Customize',
   surface,
   context,
+  page,
+  region,
   className,
 }: StudioLauncherProps): ReactNode {
   const { mounted, open } = useDrawerState();
@@ -237,6 +243,8 @@ export function StudioLauncher({
         drawerStore.open({
           ...(surface === undefined ? {} : { surface }),
           ...(context === undefined ? {} : { context }),
+          ...(page === undefined ? {} : { page }),
+          ...(region === undefined ? {} : { region }),
         })
       }
     >

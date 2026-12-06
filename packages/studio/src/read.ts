@@ -18,11 +18,13 @@ function isStringList(value: unknown): value is readonly string[] {
 function readAuthoring(value: unknown): Bootstrap['authoring'] | undefined {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) return undefined;
-  const { features, blank } = value;
-  // An older relay says nothing about new features: Studio does not offer them.
+  const { features, blank, places } = value;
+  // An older relay says nothing about new features or places: Studio does not offer them.
   if (blank !== undefined && typeof blank !== 'boolean') return undefined;
-  if (features === null || features === undefined) return { features: null, blank: blank === true };
-  return isStringList(features) ? { features, blank: blank === true } : undefined;
+  if (places !== undefined && !isStringList(places)) return undefined;
+  const rest = { blank: blank === true, places: places ?? [] };
+  if (features === null || features === undefined) return { features: null, ...rest };
+  return isStringList(features) ? { features, ...rest } : undefined;
 }
 
 /**
