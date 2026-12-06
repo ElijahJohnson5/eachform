@@ -680,6 +680,9 @@
         "submitLabel": {
           "$ref": "#/$defs/label"
         },
+        "afterSave": {
+          "$ref": "#/$defs/afterSave"
+        },
         "steps": {
           "description": "`action` only: the sequence, in order (1 to 4 steps, step ids unique, at most one `transition`).",
           "type": "array",
@@ -843,6 +846,27 @@
           }
         }
       }
+    },
+    "afterSave": {
+      "title": "PlanAfterSave",
+      "description": "`edit` and `create` only (ADR-0039): where the person goes after the form saved. By default a form on a page opened from one other page (its parent) returns there and says what was saved. `false`: stay on the form. An object: return to `page` (a page id of the plan on the same surface; default the parent) and say `message` there, in which `{field}` stands for what the form sent for its field `field` (e.g. `Checked out {equipment}`).",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "page": { "$ref": "common.schema.json#/$defs/pageId" },
+            "message": {
+              "$ref": "common.schema.json#/$defs/message",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      ]
     },
     "viewId": {
       "title": "ViewId",

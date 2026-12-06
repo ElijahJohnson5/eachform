@@ -1622,6 +1622,36 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/roleList"
               }
             }
+          },
+          "writable": {
+            "title": "WritableAnchor",
+            "description": "Which anchor entities accept new and changed records (ADR-0039), as the host describes its own rule: an entity whose `field` (a top-level field of the entity as the resource that names it lists it, e.g. a job's `status`) has one of the values in `not` accepts no `create` or `update`. Metadata only: the host's `authorize` still decides every write. Authoring uses it to leave out links to a form for rows the host would refuse. After schema validation (stage `semantic`): the class allows `create` or `update`.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field",
+              "not",
+              "description"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "common.schema.json#/$defs/fieldName"
+              },
+              "not": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "description": {
+                "$ref": "common.schema.json#/$defs/description"
+              }
+            }
           }
         }
       },
@@ -2055,7 +2085,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "presentation": {
         "title": "PresentationFact",
-        "description": "A change to how the feature looks, not to what it can read or write: the feature description, a page title, a navigation entry (label, order, shown or not, including the entries of new pages), or a page's content when the page reads, writes and triggers exactly what it did (labels, field order, visibility of existing fields, display kinds, filters and order over the feature's own records). `before`/`after`: the description, the title, the navigation entry (null when none) or the page's labels.",
+        "description": "A change to how the feature looks, not to what it can read or write: the feature description, a page title, a navigation entry (label, order, shown or not, including the entries of new pages), or a page's content when the page reads, writes and triggers exactly what it did (labels, field order, visibility of existing fields, display kinds, filters and order over the feature's own records). Also (ADR-0039) the page a page belongs under (`page.parent`: its path and breadcrumbs) and where a page's forms go after a save (`page.done`). `before`/`after`: the description, the title, the navigation entry (null when none), the page's labels, the parent page id (null when none) or the forms' destinations.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -2073,7 +2103,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
               "feature.description",
               "page.title",
               "page.navigation",
-              "page.content"
+              "page.content",
+              "page.parent",
+              "page.done"
             ]
           },
           "page": {
@@ -2100,8 +2132,36 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/labels"
+          },
+          {
+            "$ref": "#/$defs/formDestinations"
           }
         ]
+      },
+      "formDestinations": {
+        "title": "FormDestinations",
+        "description": "Where each form of a page goes after a save (ADR-0039), by form id: the page slug it opens and the message it shows there. Forms that stay where they are are not listed.",
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "form",
+            "page"
+          ],
+          "properties": {
+            "form": {
+              "$ref": "common.schema.json#/$defs/triggerId"
+            },
+            "page": {
+              "$ref": "common.schema.json#/$defs/pageSlug"
+            },
+            "message": {
+              "$ref": "common.schema.json#/$defs/message"
+            }
+          }
+        }
       },
       "collectionAdded": {
         "title": "CollectionAddedFact",
@@ -2954,6 +3014,43 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "type": "string",
         "maxLength": 64,
         "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "pageTrail": {
+        "title": "PageTrail",
+        "description": "The pages above a page (ADR-0039), from the top page down to its parent: each one's slug and title, for breadcrumbs. Together with the page's own slug they are its path (`equipment/equipment-checkout`). At most 2 (a chain has at most 3 pages).",
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 2,
+        "items": {
+          "title": "PageTrailItem",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "slug",
+            "title"
+          ],
+          "properties": {
+            "slug": {
+              "$ref": "#/$defs/pageSlug"
+            },
+            "title": {
+              "$ref": "#/$defs/pageTitle"
+            }
+          }
+        }
+      },
+      "pageParents": {
+        "title": "PageParents",
+        "description": "The parent's slug of every page of the same feature on the same surface that has a parent (ADR-0039), by slug, so links to those pages are built with their whole path. A page not listed is a top page (its path is its slug).",
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 16,
+        "propertyNames": {
+          "$ref": "#/$defs/pageSlug"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/pageSlug"
+        }
       },
       "pageTitle": {
         "title": "PageTitle",
@@ -3991,7 +4088,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-manifest.schema.json",
     "title": "FeatureManifest",
-    "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. `pages` (optional, omitted when empty) declares the feature's pages on host page surfaces; it is the feature's lowered UI, never an access grant. After schema validation (stage `semantic`): at least one of `ui`, `logic` and `pages` is non-empty, `ui` keys appear in requires.slots, `logic` keys in requires.hooks, every page's `surface` in requires.pageSurfaces, and page slugs are unique. Pre-parse limits: 64 KiB, depth 16.",
+    "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. `pages` (optional, omitted when empty) declares the feature's pages on host page surfaces; it is the feature's lowered UI, never an access grant. After schema validation (stage `semantic`): at least one of `ui`, `logic` and `pages` is non-empty, `ui` keys appear in requires.slots, `logic` keys in requires.hooks, every page's `surface` in requires.pageSurfaces, page slugs are unique, and every page's `parent` names another page on its surface, never a page with `navigation`, in a chain of at most 3 pages without cycles (ADR-0039). Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -4137,6 +4234,10 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "audience": {
             "$ref": "common.schema.json#/$defs/pageAudience"
+          },
+          "parent": {
+            "description": "The page this page belongs under (ADR-0039), by page id: its path is the parent's path and its own slug (`equipment/equipment-checkout`), and hosts show the chain as breadcrumbs. Omitted for a top page. After schema validation (stage `semantic`): the parent is another page of this manifest on the same surface, a page with `navigation` has none, and following parents ends at a top page within 3 pages (no cycle).",
+            "$ref": "common.schema.json#/$defs/pageId"
           },
           "ui": {
             "$ref": "common.schema.json#/$defs/fileRef"
@@ -4922,6 +5023,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "submitLabel": {
             "$ref": "#/$defs/label"
           },
+          "afterSave": {
+            "$ref": "#/$defs/afterSave"
+          },
           "steps": {
             "description": "`action` only: the sequence, in order (1 to 4 steps, step ids unique, at most one `transition`).",
             "type": "array",
@@ -5103,6 +5207,31 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             }
           }
         }
+      },
+      "afterSave": {
+        "title": "PlanAfterSave",
+        "description": "`edit` and `create` only (ADR-0039): where the person goes after the form saved. By default a form on a page opened from one other page (its parent) returns there and says what was saved. `false`: stay on the form. An object: return to `page` (a page id of the plan on the same surface; default the parent) and say `message` there, in which `{field}` stands for what the form sent for its field `field` (e.g. `Checked out {equipment}`).",
+        "oneOf": [
+          {
+            "const": false
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "page": {
+                "$ref": "common.schema.json#/$defs/pageId"
+              },
+              "message": {
+                "$ref": "common.schema.json#/$defs/message",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        ]
       },
       "viewId": {
         "title": "ViewId",
@@ -7118,7 +7247,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/page-resolution.schema.json",
     "title": "PageResolution",
-    "description": "The page installed for one tenant under one slug of a page surface (runtime -> host server SDK). `page` is absent when no installed page has the slug, or when the runtime withholds it (the same rules as a slot panel: surface version not admitted, a surface, resource or action permission not granted, a collection not granted, a resource input that does not match its schema after substituting `pageContext`, or a kill-switch disable), so an unknown, foreign, unpublished and withheld page are indistinguishable. `page.panel` is a `slot-resolution` panel whose `panelId` is the page id; the host SDK resolves its data with its own resolvers, authorization and storage. After schema validation (stage `semantic`): the panel passes the `slot-resolution` panel checks. Pre-parse limits: 512 KiB, depth 64.",
+    "description": "The page installed for one tenant under one slug of a page surface (runtime -> host server SDK). `page` is absent when no installed page has the slug, or when the runtime withholds it (the same rules as a slot panel: surface version not admitted, a surface, resource or action permission not granted, a collection not granted, a resource input that does not match its schema after substituting `pageContext`, or a kill-switch disable), so an unknown, foreign, unpublished and withheld page are indistinguishable. `page.panel` is a `slot-resolution` panel whose `panelId` is the page id; the host SDK resolves its data with its own resolvers, authorization and storage. After schema validation (stage `semantic`): the panel passes the `slot-resolution` panel checks, and the page's place among its feature's pages is consistent (ADR-0039): following `parents` up from the page gives exactly `trail` (both absent for a top page without child pages; `trail` absent when the page has no parent). Pre-parse limits: 512 KiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -7153,6 +7282,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "title": {
             "$ref": "common.schema.json#/$defs/pageTitle"
           },
+          "trail": {
+            "$ref": "common.schema.json#/$defs/pageTrail"
+          },
+          "parents": {
+            "$ref": "common.schema.json#/$defs/pageParents"
+          },
           "navigation": {
             "$ref": "common.schema.json#/$defs/navigationEntry"
           },
@@ -7170,7 +7305,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/page-response.schema.json",
     "title": "PageResponse",
-    "description": "Response of the host's same-origin page route (host server SDK -> browser React SDK), and what a host page renders: one page with its title and a `slot-response` panel whose `panelId` is the page id and whose data the host already authorized and resolved. Carries no runtime credentials, runtime URLs or raw diagnostics. Every page the actor may not open, and every unknown, foreign, unpublished or withheld one, is a uniform 404 instead. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Response of the host's same-origin page route (host server SDK -> browser React SDK), and what a host page renders: one page with its title and a `slot-response` panel whose `panelId` is the page id and whose data the host already authorized and resolved. Carries no runtime credentials, runtime URLs or raw diagnostics. Every page the actor may not open, and every unknown, foreign, unpublished or withheld one, is a uniform 404 instead. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks, and the page's place among its feature's pages is consistent (ADR-0039): following `parents` up from the page gives exactly `trail` (both absent for a top page without child pages; `trail` absent when the page has no parent). Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -7197,6 +7332,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "title": {
             "$ref": "common.schema.json#/$defs/pageTitle"
+          },
+          "trail": {
+            "$ref": "common.schema.json#/$defs/pageTrail"
+          },
+          "parents": {
+            "$ref": "common.schema.json#/$defs/pageParents"
           },
           "panel": {
             "$ref": "slot-response.schema.json#/$defs/panel"
@@ -10246,6 +10387,39 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "submitLabel": {
             "$ref": "common.schema.json#/$defs/message"
+          },
+          "done": {
+            "$ref": "#/$defs/formDone"
+          }
+        }
+      },
+      "formDone": {
+        "title": "FormDone",
+        "description": "Where the person goes after the form saved (ADR-0039): the renderer asks the host to open `page` (a page of the same feature on the same page surface, by slug, as a link opens it, with `context` as route context) and shows `message` there once, as a polite status. In `message`, `{field}` stands for the value this form sent for its field `field` (as the person saw it: a choice by its label). Without `message` the renderer says the record was saved. Page and slot trees only; the runtime refuses a page that is not one of the feature's pages on the surface, as for links. After schema validation (stage `semantic`): every `{field}` names a field of this form.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page"
+        ],
+        "properties": {
+          "page": {
+            "$ref": "common.schema.json#/$defs/pageSlug"
+          },
+          "context": {
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "#/$defs/inputField"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/expression"
+            }
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/message",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           }
         }
       },

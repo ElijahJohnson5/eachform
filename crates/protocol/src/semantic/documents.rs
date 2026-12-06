@@ -164,6 +164,51 @@ pub(super) fn check_feature_manifest(manifest: &Value) -> Result<(), String> {
             return Err(format!("pages.{id}.slug `{slug}` is used twice"));
         }
     }
+    check_page_parents(pages)
+}
+
+/// Most pages in one chain of parents (ADR-0039): a top page and two below it.
+pub(super) const MAX_PAGE_DEPTH: usize = 3;
+
+/// Page parents (ADR-0039): another page of the manifest on the same surface, never for a page
+/// in the navigation, ending at a top page within [`MAX_PAGE_DEPTH`] pages.
+fn check_page_parents(pages: &Map<String, Value>) -> Result<(), String> {
+    for (id, page) in pages {
+        let Some(parent) = page.get("parent").and_then(Value::as_str) else {
+            continue;
+        };
+        if page.get("navigation").is_some() {
+            return Err(format!(
+                "pages.{id}: a page in the navigation is a top page and has no parent"
+            ));
+        }
+        let Some(above) = pages.get(parent).filter(|_| parent != id) else {
+            return Err(format!(
+                "pages.{id}.parent `{parent}` is not another page of this feature"
+            ));
+        };
+        if str_of(above, "surface") != str_of(page, "surface") {
+            return Err(format!(
+                "pages.{id}.parent `{parent}` is on another page surface"
+            ));
+        }
+        let mut depth = 1;
+        let mut up = Some(id.as_str());
+        while let Some(current) = up {
+            up = pages
+                .get(current)
+                .and_then(|page| page.get("parent"))
+                .and_then(Value::as_str);
+            if up.is_some() {
+                depth += 1;
+            }
+            if depth > MAX_PAGE_DEPTH {
+                return Err(format!(
+                    "pages.{id}: its parents form a cycle or a chain of more than {MAX_PAGE_DEPTH} pages"
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -247,7 +292,7 @@ pub(super) fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
     let surfaces = storage
         .and_then(|storage| storage.get("surfaces"))
         .and_then(Value::as_object);
-    for surface in surfaces.into_iter().flat_map(Map::keys) {
+    for (surface, support) in surfaces.into_iter().flatten() {
         // Page surfaces, and slots whose panels list records through access classes.
         if !capabilities.contains_key(&format!("pageSurface:{surface}"))
             && !capabilities.contains_key(&format!("slot:{surface}"))
@@ -255,6 +300,18 @@ pub(super) fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
             return Err(format!(
                 "storage.surfaces.{surface} is not a page surface or slot capability"
             ));
+        }
+        // Writable anchors (ADR-0039) describe the writes the class allows.
+        let classes = support.get("accessClasses").and_then(Value::as_object);
+        for (name, class) in classes.into_iter().flatten() {
+            let writes = array(class.get("operations"))
+                .iter()
+                .any(|operation| matches!(operation.as_str(), Some("create" | "update")));
+            if class.get("writable").is_some() && !writes {
+                return Err(format!(
+                    "storage.surfaces.{surface}.accessClasses.{name}.writable describes writes the class does not allow"
+                ));
+            }
         }
     }
     for (index, diagnostic) in array(catalog.get("diagnostics")).iter().enumerate() {

@@ -23,6 +23,7 @@ import { checkChangeFacts } from './semantic-change-facts.ts';
 import { checkFieldKinds } from './semantic-field-kinds.ts';
 import { has, isObject, object } from './semantic-json.ts';
 import { checkContractMenus } from './semantic-menu.ts';
+import { checkPageParents, checkWritableAnchors } from './semantic-pages.ts';
 import {
   checkNavigationResolution,
   checkPage,
@@ -144,6 +145,7 @@ function checkFeatureManifest(manifest: unknown): void {
     }
     slugs.add(definition['slug']);
   }
+  checkPageParents(pages);
 }
 
 const CAPABILITY_SCHEMA_ROLES = ['context', 'input', 'output', 'props'] as const;
@@ -194,11 +196,14 @@ function checkCapabilityCatalog(catalog: unknown): void {
   if ((version === 2) !== isObject(storage)) {
     throw new Error('`storage` is present exactly in catalog version 2');
   }
-  for (const surface of Object.keys(isObject(storage) ? object(storage, 'surfaces') : {})) {
+  const storageSurfaces = isObject(storage) ? object(storage, 'surfaces') : {};
+  for (const [surface, support] of Object.entries(storageSurfaces)) {
     // Page surfaces, and slots whose panels list records through access classes.
     if (!has(capabilities, `pageSurface:${surface}`) && !has(capabilities, `slot:${surface}`)) {
       throw new Error(`storage.surfaces.${surface} is not a page surface or slot capability`);
     }
+    // Writable anchors (ADR-0039) describe the writes the class allows.
+    checkWritableAnchors(surface, support);
   }
   const diagnostics = isObject(catalog) ? catalog['diagnostics'] : undefined;
   for (const [index, diagnostic] of list(diagnostics).entries()) {

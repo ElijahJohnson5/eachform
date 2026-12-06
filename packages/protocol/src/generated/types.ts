@@ -93,6 +93,10 @@ export type Message = string;
  */
 export type RoleName = string;
 /**
+ * Identifier of one page within a feature (kebab-case slug), e.g. open-jobs. Stable across refinements; it is also the page's panel id.
+ */
+export type PageId = string;
+/**
  * W3C Trace Context trace-id: 32 lower-case hex characters.
  */
 export type TraceId = string;
@@ -271,6 +275,10 @@ export type OptionValue = string;
  */
 export type StepValue = Literal | Binding | FormBinding;
 /**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message2 = string;
+/**
  * An amount in integer minor units (cents for USD).
  */
 export type MinorUnits = number;
@@ -437,7 +445,7 @@ export type Uuid = string;
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message2 = string;
+export type Message3 = string;
 /**
  * Snapshot generation of one environment: strictly increasing, from 1 to 2^53 - 1.
  */
@@ -449,7 +457,7 @@ export type UtcSeconds1 = string;
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message3 = string;
+export type Message4 = string;
 /**
  * Host- or control-plane-issued identifier (ULID, UUID, external tenant ID, ...). Printable ASCII subset, 1-128 characters.
  */
@@ -492,11 +500,18 @@ export type BuildState =
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message4 = string;
+export type Message5 = string;
 /**
  * Identifier of one page within a feature (kebab-case slug), e.g. open-jobs. Stable across refinements; it is also the page's panel id.
  */
-export type PageId = string;
+export type PageId1 = string;
+/**
+ * The pages above a page (ADR-0039), from the top page down to its parent: each one's slug and title, for breadcrumbs. Together with the page's own slug they are its path (`equipment/equipment-checkout`). At most 2 (a chain has at most 3 pages).
+ *
+ * @minItems 1
+ * @maxItems 2
+ */
+export type PageTrail = [PageTrailItem, ...PageTrailItem[]];
 /**
  * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
  */
@@ -568,7 +583,7 @@ export type ViewId = string;
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message5 = string;
+export type Message6 = string;
 /**
  * Dot-separated member names (1-5 segments), e.g. `items` or `customer.name`.
  */
@@ -576,7 +591,7 @@ export type FieldPath = string;
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message6 = string;
+export type Message7 = string;
 /**
  * `add` (2-4 operands: numbers, or money in one currency), `subtract` (first minus second), `multiply` (numbers, or money by a number), `daysBetween` (whole days from the first date or instant to the second). Operands nest at most 3 deep.
  */
@@ -674,6 +689,19 @@ export type Links = PlanLink[];
  */
 export type CollectionRef = string;
 /**
+ * `edit` and `create` only (ADR-0039): where the person goes after the form saved. By default a form on a page opened from one other page (its parent) returns there and says what was saved. `false`: stay on the form. An object: return to `page` (a page id of the plan on the same surface; default the parent) and say `message` there, in which `{field}` stands for what the form sent for its field `field` (e.g. `Checked out {equipment}`).
+ */
+export type PlanAfterSave =
+  | false
+  | {
+      page?: PageId1;
+      message?: Message8;
+    };
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message8 = string;
+/**
  * One step of an `action` view: `transition` moves the view's record from one of `from` to `to` on `field` (a string field with `enum`, through the access class's `transition` operation; nothing else changes), or `action` runs an authorable host action with `input` bound to literals, the route context, the record (`field`, `record`) or the form (`input`).
  */
 export type PlanStep =
@@ -725,7 +753,7 @@ export type PlanInputPointer = string;
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message7 = string;
+export type Message9 = string;
 /**
  * A host block of the region by name (`block`), or one of the region's views by id (`view`).
  */
@@ -775,11 +803,21 @@ export type Roles = RoleName[];
  */
 export type Labels = Message1[];
 /**
+ * Where each form of a page goes after a save (ADR-0039), by form id: the page slug it opens and the message it shows there. Forms that stay where they are are not listed.
+ *
+ * @maxItems 4
+ */
+export type FormDestinations = {
+  form: TriggerId;
+  page: PageSlug;
+  message?: Message1;
+}[];
+/**
  * Ids of the pages a fact concerns, sorted.
  *
  * @maxItems 64
  */
-export type Pages = PageId[];
+export type Pages = PageId1[];
 /**
  * @maxItems 5
  */
@@ -1067,7 +1105,7 @@ export interface ComponentDefinition {
   props: SchemaKey;
 }
 /**
- * Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. `pages` (optional, omitted when empty) declares the feature's pages on host page surfaces; it is the feature's lowered UI, never an access grant. After schema validation (stage `semantic`): at least one of `ui`, `logic` and `pages` is non-empty, `ui` keys appear in requires.slots, `logic` keys in requires.hooks, every page's `surface` in requires.pageSurfaces, and page slugs are unique. Pre-parse limits: 64 KiB, depth 16.
+ * Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. `pages` (optional, omitted when empty) declares the feature's pages on host page surfaces; it is the feature's lowered UI, never an access grant. After schema validation (stage `semantic`): at least one of `ui`, `logic` and `pages` is non-empty, `ui` keys appear in requires.slots, `logic` keys in requires.hooks, every page's `surface` in requires.pageSurfaces, page slugs are unique, and every page's `parent` names another page on its surface, never a page with `navigation`, in a chain of at most 3 pages without cycles (ADR-0039). Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeatureManifest {
   protocol: ProtocolMajor;
@@ -1140,6 +1178,7 @@ export interface FeaturePage {
   title: PageTitle;
   navigation?: NavigationEntry;
   audience?: PageAudience;
+  parent?: PageId;
   ui: FileRef;
 }
 /**
@@ -1561,6 +1600,7 @@ export interface FormNode {
    */
   children: UiNode[];
   submitLabel?: Message1;
+  done?: FormDone;
 }
 /**
  * What submitting does, in this order: write the record (compare-and-set against the version the browser saw) or create one, then call the host action. At least one of them; `saveRecord` and `createRecord` exclude each other. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version. Or, instead of all three, `steps` (page trees only, ADR-0018): an ordered action sequence the host SDK runs as one journaled execution.
@@ -1624,6 +1664,16 @@ export interface StepAction {
   input: {
     [k: string]: StepValue | undefined;
   };
+}
+/**
+ * Where the person goes after the form saved (ADR-0039): the renderer asks the host to open `page` (a page of the same feature on the same page surface, by slug, as a link opens it, with `context` as route context) and shows `message` there once, as a polite status. In `message`, `{field}` stands for the value this form sent for its field `field` (as the person saw it: a choice by its label). Without `message` the renderer says the record was saved. Page and slot trees only; the runtime refuses a page that is not one of the feature's pages on the surface, as for links. After schema validation (stage `semantic`): every `{field}` names a field of this form.
+ */
+export interface FormDone {
+  page: PageSlug;
+  context?: {
+    [k: string]: Expression | undefined;
+  };
+  message?: Message2;
 }
 /**
  * Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
@@ -2627,7 +2677,7 @@ export interface BuildReport {
   }[];
 }
 export interface TestResult {
-  name: Message2;
+  name: Message3;
   outcome: 'passed' | 'failed';
   /**
    * Expected result (any JSON).
@@ -2762,7 +2812,7 @@ export interface KillSwitchPolicy {
      * Confirms that disabling removes required guards (a vendor policy change).
      */
     overrideRequired?: true;
-    reason: Message3;
+    reason: Message4;
   }[];
 }
 /**
@@ -3011,7 +3061,7 @@ export interface InstallationRequest {
  * Body of `POST …/installations/{tenant}/{feature}/disable` and `/rollback` (publisher role). Rollback installs the previous approved artifact as a new generation. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 4 KiB, depth 2.
  */
 export interface InstallationChangeRequest {
-  reason: Message4;
+  reason: Message5;
 }
 /**
  * An installation's desired and observed state: the answer to an installation `PUT`, `disable` or `rollback`. `state` is the desired state; `observed` is what runtimes last acknowledged (all null until then). Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `observed.at` exists when present. Pre-parse limits: 8 KiB, depth 4.
@@ -3070,7 +3120,7 @@ export interface NavigationResolution {
 }
 export interface ResolvedNavigationEntry {
   feature: FeatureId;
-  page: PageId;
+  page: PageId1;
   slug: PageSlug;
   title: PageTitle;
   navigation: NavigationEntry;
@@ -3093,7 +3143,7 @@ export interface PageRequest {
   };
 }
 /**
- * The page installed for one tenant under one slug of a page surface (runtime -> host server SDK). `page` is absent when no installed page has the slug, or when the runtime withholds it (the same rules as a slot panel: surface version not admitted, a surface, resource or action permission not granted, a collection not granted, a resource input that does not match its schema after substituting `pageContext`, or a kill-switch disable), so an unknown, foreign, unpublished and withheld page are indistinguishable. `page.panel` is a `slot-resolution` panel whose `panelId` is the page id; the host SDK resolves its data with its own resolvers, authorization and storage. After schema validation (stage `semantic`): the panel passes the `slot-resolution` panel checks. Pre-parse limits: 512 KiB, depth 64.
+ * The page installed for one tenant under one slug of a page surface (runtime -> host server SDK). `page` is absent when no installed page has the slug, or when the runtime withholds it (the same rules as a slot panel: surface version not admitted, a surface, resource or action permission not granted, a collection not granted, a resource input that does not match its schema after substituting `pageContext`, or a kill-switch disable), so an unknown, foreign, unpublished and withheld page are indistinguishable. `page.panel` is a `slot-resolution` panel whose `panelId` is the page id; the host SDK resolves its data with its own resolvers, authorization and storage. After schema validation (stage `semantic`): the panel passes the `slot-resolution` panel checks, and the page's place among its feature's pages is consistent (ADR-0039): following `parents` up from the page gives exactly `trail` (both absent for a top page without child pages; `trail` absent when the page has no parent). Pre-parse limits: 512 KiB, depth 64.
  */
 export interface PageResolution {
   generation: SafeUint;
@@ -3103,12 +3153,24 @@ export interface PageResolution {
 export interface ResolvedPage {
   slug: PageSlug;
   title: PageTitle;
+  trail?: PageTrail;
+  parents?: PageParents;
   navigation?: NavigationEntry;
   audience?: PageAudience;
   panel: ResolvedPanel;
 }
+export interface PageTrailItem {
+  slug: PageSlug;
+  title: PageTitle;
+}
 /**
- * Response of the host's same-origin page route (host server SDK -> browser React SDK), and what a host page renders: one page with its title and a `slot-response` panel whose `panelId` is the page id and whose data the host already authorized and resolved. Carries no runtime credentials, runtime URLs or raw diagnostics. Every page the actor may not open, and every unknown, foreign, unpublished or withheld one, is a uniform 404 instead. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.
+ * The parent's slug of every page of the same feature on the same surface that has a parent (ADR-0039), by slug, so links to those pages are built with their whole path. A page not listed is a top page (its path is its slug).
+ */
+export interface PageParents {
+  [k: string]: PageSlug | undefined;
+}
+/**
+ * Response of the host's same-origin page route (host server SDK -> browser React SDK), and what a host page renders: one page with its title and a `slot-response` panel whose `panelId` is the page id and whose data the host already authorized and resolved. Carries no runtime credentials, runtime URLs or raw diagnostics. Every page the actor may not open, and every unknown, foreign, unpublished or withheld one, is a uniform 404 instead. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks, and the page's place among its feature's pages is consistent (ADR-0039): following `parents` up from the page gives exactly `trail` (both absent for a top page without child pages; `trail` absent when the page has no parent). Pre-parse limits: 1 MiB, depth 64.
  */
 export interface PageResponse {
   page: PageView;
@@ -3116,6 +3178,8 @@ export interface PageResponse {
 export interface PageView {
   slug: PageSlug;
   title: PageTitle;
+  trail?: PageTrail;
+  parents?: PageParents;
   panel: SlotPanel;
 }
 /**
@@ -3131,7 +3195,7 @@ export interface PageSubmitRequest {
     [k: string]: unknown | undefined;
   };
   feature: FeatureId;
-  pageId: PageId;
+  pageId: PageId1;
   idempotencyKey: IdempotencyKey;
   formId: TriggerId;
   values: {
@@ -3322,6 +3386,19 @@ export interface AccessClass {
     update?: RoleList1;
     transition?: RoleList1;
   };
+  writable?: WritableAnchor;
+}
+/**
+ * Which anchor entities accept new and changed records (ADR-0039), as the host describes its own rule: an entity whose `field` (a top-level field of the entity as the resource that names it lists it, e.g. a job's `status`) has one of the values in `not` accepts no `create` or `update`. Metadata only: the host's `authorize` still decides every write. Authoring uses it to leave out links to a form for rows the host would refuse. After schema validation (stage `semantic`): the class allows `create` or `update`.
+ */
+export interface WritableAnchor {
+  field: FieldName;
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  not: [string, ...string[]];
+  description: Description;
 }
 /**
  * Actor roles the host describes for feature authoring, by role name (as the host's verified session asserts it), each with what the role means in the host. The vocabulary of page audiences. Descriptive only: the host decides access on every request.
@@ -3404,7 +3481,7 @@ export interface PlanPins {
 export interface ResourceView {
   id?: ViewId;
   kind: 'list' | 'detail';
-  title?: Message5;
+  title?: Message6;
   source: ResourceSource;
   items?: FieldPath;
   /**
@@ -3436,7 +3513,7 @@ export interface PlanBinding {
  * A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value. `value` may be computed from the record's fields (`compute`, ADR-0037): it is shown, never stored. `visibleWhen` shows it only when a condition over the record's fields holds (in a form, over the form's fields as they are being filled in).
  */
 export interface DisplayField {
-  label: Message6;
+  label: Message7;
   value: PlanBinding | PlanComputedValue;
   display?: 'text' | 'badge';
   options?: Options;
@@ -3449,14 +3526,14 @@ export interface PlanComputedValue {
   compute: PlanComputation;
 }
 export interface Options {
-  [k: string]: Message5 | undefined;
+  [k: string]: Message6 | undefined;
 }
 /**
  * A link to another page of this plan (`page`, a page id) with its route context bound from literals, the route context, the shown record or row (`field`, `record`).
  */
 export interface PlanLink {
-  label: Message5;
-  page: PageId;
+  label: Message6;
+  page: PageId1;
   context?: {
     [k: string]: PlanBinding | undefined;
   };
@@ -3467,7 +3544,7 @@ export interface PlanLink {
 export interface CollectionView {
   id?: ViewId;
   kind: 'list' | 'detail' | 'edit' | 'create' | 'action';
-  title?: Message5;
+  title?: Message6;
   collection: CollectionRef;
   where?: {
     [k: string]: PlanBinding | undefined;
@@ -3488,7 +3565,8 @@ export interface CollectionView {
    */
   fields: [DisplayField | EditField | InputField, ...(DisplayField | EditField | InputField)[]];
   links?: Links;
-  submitLabel?: Message5;
+  submitLabel?: Message6;
+  afterSave?: PlanAfterSave;
   /**
    * `action` only: the sequence, in order (1 to 4 steps, step ids unique, at most one `transition`).
    *
@@ -3515,7 +3593,7 @@ export interface PlanConstant {
  */
 export interface EditField {
   field: FieldName;
-  label: Message5;
+  label: Message6;
   options?: Options;
   visibleWhen?: PlanRecordCondition;
   requiredWhen?: PlanRecordCondition;
@@ -3525,7 +3603,7 @@ export interface EditField {
  */
 export interface InputField {
   input: FieldName;
-  label: Message5;
+  label: Message6;
   options?: Options;
 }
 /**
@@ -3544,7 +3622,7 @@ export interface PlanStepBinding {
 export interface SummaryView {
   id?: ViewId;
   kind: 'summary';
-  title?: Message5;
+  title?: Message6;
   collection: CollectionRef;
   where?: {
     [k: string]: PlanBinding | undefined;
@@ -3563,7 +3641,7 @@ export interface SummaryView {
  */
 export interface PlanSummaryTile {
   id: SummaryItemId;
-  label: Message5;
+  label: Message6;
   op: SummaryOp;
   field?: FieldName;
   where?: {
@@ -3578,7 +3656,7 @@ export interface PlanSummaryTile {
  */
 export interface PlanSummaryGroup {
   id: SummaryItemId;
-  label: Message5;
+  label: Message6;
   op: SummaryOp;
   field?: FieldName;
   by: FieldName;
@@ -3586,7 +3664,7 @@ export interface PlanSummaryGroup {
   format?: SummaryFormat;
   currency?: CurrencyCode;
   options?: {
-    [k: string]: Message5 | undefined;
+    [k: string]: Message6 | undefined;
   };
 }
 /**
@@ -3595,7 +3673,7 @@ export interface PlanSummaryGroup {
 export interface BoardView {
   id?: ViewId;
   kind: 'board';
-  title?: Message5;
+  title?: Message6;
   collection: CollectionRef;
   where?: {
     [k: string]: PlanBinding | undefined;
@@ -3709,7 +3787,7 @@ export interface PlanPresentCondition {
  */
 export interface PlanGuardDeny {
   reasonCode: ReasonCode;
-  message: Message7;
+  message: Message9;
 }
 /**
  * A reshaped region: `layout` is its rows in order; `views` are the feature's own read-only views the layout places (each with an id; resource `list` or `detail`, collection `list` or `summary`, over the region's context). Lowered into one UI tree for the region: a `stack` of rows, a row of several cells a `columns` node, a block a `hostBlock` node.
@@ -3785,7 +3863,7 @@ export interface FeatureAddedFact {
  */
 export interface PageAddedFact {
   fact: 'page.added';
-  page: PageId;
+  page: PageId1;
   slug: PageSlug;
   title: PageTitle;
   surface: PrimitiveName;
@@ -3796,7 +3874,7 @@ export interface PageAddedFact {
  */
 export interface PageRemovedFact {
   fact: 'page.removed';
-  page: PageId;
+  page: PageId1;
   slug: PageSlug;
   title: PageTitle;
 }
@@ -3805,7 +3883,7 @@ export interface PageRemovedFact {
  */
 export interface AudienceInitialFact {
   fact: 'audience.initial';
-  page: PageId;
+  page: PageId1;
   surface: PrimitiveName;
   /**
    * A page's audience roles; null when the page has no audience (everyone the host's page-surface rule admits).
@@ -3822,7 +3900,7 @@ export interface AudienceInitialFact {
  */
 export interface AudienceChangedFact {
   fact: 'audience.widened' | 'audience.narrowed';
-  page: PageId;
+  page: PageId1;
   surface: PrimitiveName;
   roles: Roles;
   /**
@@ -3840,14 +3918,20 @@ export interface AudienceChangedFact {
   withinSurface: boolean;
 }
 /**
- * A change to how the feature looks, not to what it can read or write: the feature description, a page title, a navigation entry (label, order, shown or not, including the entries of new pages), or a page's content when the page reads, writes and triggers exactly what it did (labels, field order, visibility of existing fields, display kinds, filters and order over the feature's own records). `before`/`after`: the description, the title, the navigation entry (null when none) or the page's labels.
+ * A change to how the feature looks, not to what it can read or write: the feature description, a page title, a navigation entry (label, order, shown or not, including the entries of new pages), or a page's content when the page reads, writes and triggers exactly what it did (labels, field order, visibility of existing fields, display kinds, filters and order over the feature's own records). Also (ADR-0039) the page a page belongs under (`page.parent`: its path and breadcrumbs) and where a page's forms go after a save (`page.done`). `before`/`after`: the description, the title, the navigation entry (null when none), the page's labels, the parent page id (null when none) or the forms' destinations.
  */
 export interface PresentationFact {
   fact: 'presentation';
-  change: 'feature.description' | 'page.title' | 'page.navigation' | 'page.content';
-  page?: PageId;
-  before: null | Description | NavigationEntry | Labels;
-  after: null | Description | NavigationEntry | Labels;
+  change:
+    | 'feature.description'
+    | 'page.title'
+    | 'page.navigation'
+    | 'page.content'
+    | 'page.parent'
+    | 'page.done';
+  page?: PageId1;
+  before: null | Description | NavigationEntry | Labels | FormDestinations;
+  after: null | Description | NavigationEntry | Labels | FormDestinations;
 }
 /**
  * A new feature-owned collection with its page access class (`access`, null when it has none) and record fields.
@@ -4060,7 +4144,7 @@ export interface UnclassifiedFact {
   fact: 'unclassified';
   reason: string;
   subject: string;
-  page?: PageId;
+  page?: PageId1;
 }
 /**
  * The feature's counts after the change: pages and collections (the publish policy adds the tenant's other features before comparing them with its caps). Automations are reserved (E5).

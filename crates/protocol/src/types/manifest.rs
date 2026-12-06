@@ -78,6 +78,9 @@ pub struct FeaturePage {
     /// Roles the page is meant for (narrows only; never grants).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audience: Option<PageAudience>,
+    /// The page this page belongs under, by page id (ADR-0039).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     /// The page's UI tree file.
     pub ui: FileRef,
 }

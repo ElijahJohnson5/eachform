@@ -303,10 +303,17 @@ fn collect_labels(node: &Value, out: &mut Vec<String>) {
     for child in node["children"].as_array().into_iter().flatten() {
         collect_labels(child, out);
     }
-    if let Some(label) = node["submitLabel"].as_str()
-        && !out.iter().any(|seen| seen == label)
+    // A form's submit label, and the message shown after it saved (ADR-0039).
+    for label in [
+        node["submitLabel"].as_str(),
+        node["done"]["message"].as_str(),
+    ]
+    .into_iter()
+    .flatten()
     {
-        out.push(label.to_owned());
+        if !out.iter().any(|seen| seen == label) {
+            out.push(label.to_owned());
+        }
     }
     for key in ["item", "then", "else"] {
         if node[key].is_object() {

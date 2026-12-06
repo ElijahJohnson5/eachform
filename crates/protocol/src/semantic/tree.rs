@@ -373,6 +373,23 @@ impl TreeWalk<'_> {
         if submit.get("steps").is_some() {
             sequence::check_form_steps(self.data, id, &fields, submit)?;
         }
+        // Where a save leads (ADR-0039): its context like a link's, its message's `{field}`s
+        // fields of this form.
+        if let Some(done) = node.get("done") {
+            let context = done.get("context").and_then(Value::as_object);
+            for value in context.into_iter().flat_map(Map::values) {
+                self.check_expression(Some(value), FormReads::None)?;
+            }
+            let message = done.get("message").and_then(Value::as_str).unwrap_or("");
+            if let Some(field) = message_fields(message)
+                .into_iter()
+                .find(|field| !fields.contains(*field))
+            {
+                return Err(format!(
+                    "form `{id}` says `{{{field}}}` after a save, which is not one of its fields"
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -419,6 +436,31 @@ impl TreeWalk<'_> {
         }
         Ok(())
     }
+}
+
+/// The fields a form's after-save message names (ADR-0039): each `{name}` whose name is a field
+/// name (`[a-z][A-Za-z0-9]*`); any other brace is text.
+#[must_use]
+pub(crate) fn message_fields(message: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = message;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else {
+            break;
+        };
+        let name = &after[..close];
+        let mut chars = name.chars();
+        let is_field = chars.next().is_some_and(|first| first.is_ascii_lowercase())
+            && chars.all(|c| c.is_ascii_alphanumeric());
+        if is_field {
+            out.push(name);
+            rest = &after[close + 1..];
+        } else {
+            rest = after;
+        }
+    }
+    out
 }
 
 /// A `form.<field>` binding names a field of form `id`.

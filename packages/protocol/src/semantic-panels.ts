@@ -8,6 +8,7 @@ import type { FeatureStorage, UiTree } from './generated/types.ts';
 import { checkPanelBoards } from './semantic-board.ts';
 import { isObject, object } from './semantic-json.ts';
 import type { JsonObject } from './semantic-json.ts';
+import { checkPageTrail } from './semantic-pages.ts';
 import { checkAggregateResult } from './semantic-summary.ts';
 import {
   DEFAULT_QUERY_LIMIT,
@@ -323,5 +324,8 @@ export function checkNavigationResolution(document: unknown): void {
 /** The panel of a page resolution or page response, when there is a page. */
 export function checkPage(document: unknown, kind: PanelKind): void {
   const page = isObject(document) ? document['page'] : undefined;
-  if (isObject(page) && isObject(page['panel'])) checkPanel(page['panel'], 'page.panel', kind);
+  if (!isObject(page)) return;
+  // Its place among the feature's pages (ADR-0039).
+  checkPageTrail(page);
+  if (isObject(page['panel'])) checkPanel(page['panel'], 'page.panel', kind);
 }

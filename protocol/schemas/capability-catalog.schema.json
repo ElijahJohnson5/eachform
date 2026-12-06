@@ -305,6 +305,24 @@
             "update": { "$ref": "#/$defs/roleList" },
             "transition": { "$ref": "#/$defs/roleList" }
           }
+        },
+        "writable": {
+          "title": "WritableAnchor",
+          "description": "Which anchor entities accept new and changed records (ADR-0039), as the host describes its own rule: an entity whose `field` (a top-level field of the entity as the resource that names it lists it, e.g. a job's `status`) has one of the values in `not` accepts no `create` or `update`. Metadata only: the host's `authorize` still decides every write. Authoring uses it to leave out links to a form for rows the host would refuse. After schema validation (stage `semantic`): the class allows `create` or `update`.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field", "not", "description"],
+          "properties": {
+            "field": { "$ref": "common.schema.json#/$defs/fieldName" },
+            "not": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+            },
+            "description": { "$ref": "common.schema.json#/$defs/description" }
+          }
         }
       }
     },

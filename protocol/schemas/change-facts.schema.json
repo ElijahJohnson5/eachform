@@ -205,14 +205,21 @@
     },
     "presentation": {
       "title": "PresentationFact",
-      "description": "A change to how the feature looks, not to what it can read or write: the feature description, a page title, a navigation entry (label, order, shown or not, including the entries of new pages), or a page's content when the page reads, writes and triggers exactly what it did (labels, field order, visibility of existing fields, display kinds, filters and order over the feature's own records). `before`/`after`: the description, the title, the navigation entry (null when none) or the page's labels.",
+      "description": "A change to how the feature looks, not to what it can read or write: the feature description, a page title, a navigation entry (label, order, shown or not, including the entries of new pages), or a page's content when the page reads, writes and triggers exactly what it did (labels, field order, visibility of existing fields, display kinds, filters and order over the feature's own records). Also (ADR-0039) the page a page belongs under (`page.parent`: its path and breadcrumbs) and where a page's forms go after a save (`page.done`). `before`/`after`: the description, the title, the navigation entry (null when none), the page's labels, the parent page id (null when none) or the forms' destinations.",
       "type": "object",
       "additionalProperties": false,
       "required": ["fact", "change", "before", "after"],
       "properties": {
         "fact": { "const": "presentation" },
         "change": {
-          "enum": ["feature.description", "page.title", "page.navigation", "page.content"]
+          "enum": [
+            "feature.description",
+            "page.title",
+            "page.navigation",
+            "page.content",
+            "page.parent",
+            "page.done"
+          ]
         },
         "page": { "$ref": "common.schema.json#/$defs/pageId" },
         "before": { "$ref": "#/$defs/presentationValue" },
@@ -224,8 +231,25 @@
         { "type": "null" },
         { "$ref": "common.schema.json#/$defs/description" },
         { "$ref": "common.schema.json#/$defs/navigationEntry" },
-        { "$ref": "#/$defs/labels" }
+        { "$ref": "#/$defs/labels" },
+        { "$ref": "#/$defs/formDestinations" }
       ]
+    },
+    "formDestinations": {
+      "title": "FormDestinations",
+      "description": "Where each form of a page goes after a save (ADR-0039), by form id: the page slug it opens and the message it shows there. Forms that stay where they are are not listed.",
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["form", "page"],
+        "properties": {
+          "form": { "$ref": "common.schema.json#/$defs/triggerId" },
+          "page": { "$ref": "common.schema.json#/$defs/pageSlug" },
+          "message": { "$ref": "common.schema.json#/$defs/message" }
+        }
+      }
     },
     "collectionAdded": {
       "title": "CollectionAddedFact",
