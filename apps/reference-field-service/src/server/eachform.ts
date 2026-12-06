@@ -19,6 +19,7 @@ import type { Actor } from './auth/actor.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
+import { registerMainNavigation } from './eachform-navigation.ts';
 import { registerJobRegion } from './eachform-regions.ts';
 import {
   canAccessJobEvidence,
@@ -550,3 +551,7 @@ eachform.pageSurface('custom.page', {
 // The job page's main column as a replaceable region of three host blocks (ADR-0031,
 // src/server/eachform-regions.ts): one more slot and three components in the contract.
 registerJobRegion(eachform);
+
+// The header's main navigation as a host menu (ADR-0041, src/server/eachform-navigation.ts):
+// one more slot in the contract. Registered after custom.page, whose feature pages it lists.
+registerMainNavigation(eachform);

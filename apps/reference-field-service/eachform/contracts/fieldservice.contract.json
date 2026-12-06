@@ -468,6 +468,11 @@
       "required": ["items"],
       "type": "object"
     },
+    "slot.app.navigation.context": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
     "slot.job.details.main.context": {
       "additionalProperties": false,
       "properties": {
@@ -494,6 +499,35 @@
     }
   },
   "slots": {
+    "app.navigation": {
+      "context": "slot.app.navigation.context",
+      "description": "The main navigation in the header of every signed-in page: Jobs first, then customer and team pages and the feature pages of the organization, Customize last for admins.",
+      "menu": {
+        "entries": [
+          {
+            "id": "jobs",
+            "label": "Jobs",
+            "reserved": true
+          },
+          {
+            "id": "customers",
+            "label": "Customers"
+          },
+          {
+            "id": "team",
+            "label": "Team"
+          },
+          {
+            "id": "customize",
+            "label": "Customize",
+            "reserved": true
+          }
+        ],
+        "pages": "custom.page"
+      },
+      "permissions": [],
+      "version": "1.0.0"
+    },
     "job.details.main": {
       "context": "slot.job.details.main.context",
       "description": "Main column of the job details page: the job summary, photos and inspection checklist. A layout may reorder or hide these cards and show the feature’s own records about the job beside them. The context is a hint; the job is re-resolved.",

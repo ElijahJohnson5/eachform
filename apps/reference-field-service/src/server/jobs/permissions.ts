@@ -30,6 +30,11 @@ export function canApproveJobs(role: Role): boolean {
   return role === 'supervisor' || role === 'admin';
 }
 
+/** Supervisors and admins see the team page (who is in the organization, with their roles). */
+export function canSeeTeam(role: Role): boolean {
+  return role === 'supervisor' || role === 'admin';
+}
+
 /**
  * Supervisors and admins open feature pages (organization-wide views under /custom). Technicians
  * work from their own job list.

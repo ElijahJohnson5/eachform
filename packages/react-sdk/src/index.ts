@@ -137,6 +137,7 @@ export {
 export type { DraftOverride, MenuDraft, RegionDraft } from './draft-override.ts';
 export { useNavigationMenu } from './navigation-menu.ts';
 export type { NavigationMenuView, ResolvedNavigationMenu } from './navigation-menu.ts';
+export type { ArrangedItem, ArrangedLink } from '@eachform/protocol/menu';
 export { EachformRegion } from './eachform-region.tsx';
 export type { EachformRegionProps } from './eachform-region.tsx';
 export {

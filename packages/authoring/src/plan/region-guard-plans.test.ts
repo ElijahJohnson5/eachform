@@ -124,15 +124,16 @@ describe('plans with a layout and guards', () => {
     });
   });
 
-  // Same plan, same bytes: carrying layouts changed nothing for plans without one.
+  // Same plan, same bytes: carrying layouts and menu profiles changed nothing for plans without
+  // one (re-pinned to the catalog with the main menu, ADR-0041).
   it.each([
     [
       'plans/guards/installation-compliance.plan.json',
-      'sha256:610b24f4627e784279a0dc095dc0eb824afb06ee32c4dfb761e96aeb9f91c3d0',
+      'sha256:385cc40d5a9e5f125d98b2d372a48c1c153bcc7403337c690c4d83f9818bdd55',
     ],
     [
       'plans/compliance/installation-compliance.plan.json',
-      'sha256:04472d638e03422c15134d89db6fbf177fb4436fbe2f0d30a88d071b4c7e97e0',
+      'sha256:f7b8cbed68789c18261fb8802f97ee026e8ccb32bb1ce2d37bb92e06a2a59d85',
     ],
   ])('%s keeps its source digest', (name, digest) => {
     expect(lowerGuards(plan(name), catalog).sourceDigest).toBe(digest);

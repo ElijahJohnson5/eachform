@@ -101,12 +101,13 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
   const mode = options.mode ?? (options.adapter.step ? 'tools' : 'single-shot');
   /**
    * Host slots a draft may put a panel in ("Add something here"): the authorable slots, except
-   * replaceable regions (they take a layout, ADR-0031).
+   * replaceable regions (they take a layout, ADR-0031) and menus (they take a profile, ADR-0041).
    */
   const places = Object.values(catalog.capabilities)
     .flatMap((capability) =>
       capability?.kind === 'slot' &&
       capability.authorable &&
+      capability.menu === undefined &&
       !capability.relationships.some((edge) => edge.type === 'places')
         ? [capability.name]
         : [],
