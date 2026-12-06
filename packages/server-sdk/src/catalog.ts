@@ -154,7 +154,7 @@ interface Entry {
   readonly catalog: CatalogOptions | undefined;
   /** The registration kind and name its schema warnings are filed under. */
   readonly warningsOf?: { readonly kind: RegistrationWarning['kind']; readonly name: string };
-  /** Whether plans can use this kind at all (slots and components: never). */
+  /** Whether plans can use this capability (components: never; slots: with access classes). */
   readonly plannable: boolean;
 }
 
@@ -194,7 +194,10 @@ export function exportCatalog(
       relationships: allowlists(slot.resources, slot.actions),
       catalog: slot.catalog,
       warningsOf: { kind: 'slot', name: slot.name },
-      plannable: false,
+      // A plan may place a panel in a slot whose panels reach their records through access
+      // classes (lists anchored to the slot context); a slot with only a record rule keyed by
+      // feature id can never admit a new feature's collections.
+      plannable: (slot.accessClasses?.size ?? 0) > 0,
     });
   }
   for (const surface of sources.pageSurfaces?.values() ?? []) {
@@ -332,7 +335,14 @@ export function exportCatalog(
 
     const optedIn = entry.catalog?.authorable === true;
     let authorable = optedIn && entry.plannable;
-    if (optedIn && !entry.plannable) {
+    if (optedIn && !entry.plannable && entry.kind === 'slot') {
+      diagnose(
+        'catalog.slot_not_authorable',
+        'info',
+        `slot ${entry.name} has no access classes, so a plan's panel could not reach its own records there`,
+        fix(entry.kind, entry.name, 'add accessClasses, or drop catalog.authorable'),
+      );
+    } else if (optedIn && !entry.plannable) {
       diagnose(
         `catalog.${entry.kind}_not_authorable`,
         'info',
@@ -432,9 +442,19 @@ export function exportCatalog(
   return { catalog: parsed, canonicalJson: canonicalize(parsed), digest: digestBytes(bytes) };
 }
 
-/** The catalog `storage` section: fixed support plus each page surface's access classes. */
+/**
+ * The catalog `storage` section: fixed support plus the access classes of each page surface and
+ * of each slot that has some (panels list records there too).
+ */
 function storageSupport(sources: ContractSources): StorageSupport {
   const surfaces: Record<string, SurfaceStorage> = {};
+  for (const slot of sources.slots.values()) {
+    if (!slot.accessClasses || slot.accessClasses.size === 0) continue;
+    const accessClasses: Record<string, AccessClass> = {};
+    const named = [...slot.accessClasses].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const [name, accessClass] of named) accessClasses[name] = catalogAccessClass(accessClass);
+    surfaces[slot.name] = { accessClasses };
+  }
   for (const surface of sources.pageSurfaces?.values() ?? []) {
     const accessClasses: Record<string, AccessClass> = {};
     const named = [...surface.accessClasses].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

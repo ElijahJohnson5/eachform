@@ -175,8 +175,9 @@ function checkCapabilityCatalog(catalog: unknown): void {
     throw new Error('`storage` is present exactly in catalog version 2');
   }
   for (const surface of Object.keys(isObject(storage) ? object(storage, 'surfaces') : {})) {
-    if (!has(capabilities, `pageSurface:${surface}`)) {
-      throw new Error(`storage.surfaces.${surface} is not a page surface capability`);
+    // Page surfaces, and slots whose panels list records through access classes.
+    if (!has(capabilities, `pageSurface:${surface}`) && !has(capabilities, `slot:${surface}`)) {
+      throw new Error(`storage.surfaces.${surface} is not a page surface or slot capability`);
     }
   }
   const diagnostics = isObject(catalog) ? catalog['diagnostics'] : undefined;

@@ -225,9 +225,12 @@ pub(super) fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
         .and_then(|storage| storage.get("surfaces"))
         .and_then(Value::as_object);
     for surface in surfaces.into_iter().flat_map(Map::keys) {
-        if !capabilities.contains_key(&format!("pageSurface:{surface}")) {
+        // Page surfaces, and slots whose panels list records through access classes.
+        if !capabilities.contains_key(&format!("pageSurface:{surface}"))
+            && !capabilities.contains_key(&format!("slot:{surface}"))
+        {
             return Err(format!(
-                "storage.surfaces.{surface} is not a page surface capability"
+                "storage.surfaces.{surface} is not a page surface or slot capability"
             ));
         }
     }

@@ -2,7 +2,7 @@
 
 import type { SlotHandlerDependencies } from './browser-route.ts';
 import type { TrustedContext } from './context.ts';
-import type { RegisteredPageSurface, RegisteredSlot } from './registry.ts';
+import type { RegisteredAccessClass, RegisteredPageSurface, RegisteredSlot } from './registry.ts';
 
 export type DropReason =
   | 'unknown_resource'
@@ -67,4 +67,19 @@ export interface PanelScope {
   readonly resourceTimeoutMs: number;
   /** Set for a page panel: records go through this surface's access classes. */
   readonly page?: RegisteredPageSurface | undefined;
+}
+
+/** Where a panel's access classes come from: its page surface, or a slot that has some. */
+export interface AccessSurface {
+  readonly name: string;
+  readonly accessClasses: ReadonlyMap<string, RegisteredAccessClass>;
+}
+
+/** The page surface of a page panel, or the slot of a slot panel when it has access classes. */
+export function accessSurface(scope: PanelScope): AccessSurface | undefined {
+  if (scope.page) return scope.page;
+  const { accessClasses } = scope.slot;
+  return accessClasses && accessClasses.size > 0
+    ? { name: scope.slot.name, accessClasses }
+    : undefined;
 }
