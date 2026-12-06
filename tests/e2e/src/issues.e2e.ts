@@ -607,9 +607,9 @@ describe('invalid records and stale versions', () => {
     expect(cases.longSummary.body).toMatchObject({
       errors: [{ field: 'summary', message: 'Must be at most 120 characters.' }],
     });
-    // Over the protocol's text bound (500 code points, `submit-request` field values) the request
-    // itself is malformed: 400 before any field is looked at.
-    const longDetails = await log({ ...valid, details: 'x'.repeat(501) });
+    // Over the protocol's text bound (10,000 code points, `submit-request` field values, raised
+    // for long text in E5-1) the request itself is malformed: 400 before any field is looked at.
+    const longDetails = await log({ ...valid, details: 'x'.repeat(10_001) });
     evidence('over the text bound', `${longDetails.status} ${longDetails.text}`);
     expect(longDetails).toMatchObject({ status: 400, body: { code: 'bad_request' } });
     expect(await storedRecords()).toEqual([]);
