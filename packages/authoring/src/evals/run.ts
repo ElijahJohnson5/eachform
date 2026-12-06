@@ -113,6 +113,7 @@ export async function runCase(
       {
         caseId: evalCase.id,
         message: evalCase.request,
+        ...(evalCase.place === undefined ? {} : { place: evalCase.place }),
         conversation: evalCase.conversation ?? [],
         plan: start.plan,
         published: start.published,

@@ -5378,6 +5378,263 @@
       }
     ]
   },
+  "place-create-equipment-here": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFeatureInfo",
+            "description": "The equipment brought to each job: who has it and when it is due back."
+          },
+          {
+            "op": "setPermissions",
+            "permissions": ["inspections.write", "jobs.read"]
+          },
+          {
+            "op": "addCollection",
+            "collection": "kit",
+            "definition": {
+              "description": "One piece of equipment brought to a job.",
+              "access": "job-anchored",
+              "anchor": {
+                "field": "jobId",
+                "entity": "job"
+              },
+              "record": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "item"],
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "item": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "holder": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "dueBack": {
+                    "type": "string",
+                    "kind": "date"
+                  }
+                }
+              },
+              "indexes": ["jobId"],
+              "maxRecordBytes": 4096,
+              "maxRecordsPerTenant": 100000
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "add-kit",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "add-kit",
+              "title": "Add equipment",
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "view": {
+                "kind": "create",
+                "collection": "kit",
+                "anchor": {
+                  "context": "jobId"
+                },
+                "fields": [
+                  {
+                    "field": "item",
+                    "label": "Item"
+                  },
+                  {
+                    "field": "holder",
+                    "label": "Who has it"
+                  },
+                  {
+                    "field": "dueBack",
+                    "label": "Due back"
+                  }
+                ],
+                "submitLabel": "Add equipment"
+              }
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "job-kit",
+            "definition": {
+              "surface": "job.details.sidebar",
+              "slug": "job-kit",
+              "title": "Equipment on this job",
+              "view": {
+                "kind": "list",
+                "collection": "kit",
+                "where": {
+                  "jobId": {
+                    "context": "jobId"
+                  }
+                },
+                "fields": [
+                  {
+                    "label": "Item",
+                    "value": {
+                      "field": "item"
+                    }
+                  },
+                  {
+                    "label": "Who has it",
+                    "value": {
+                      "field": "holder"
+                    }
+                  },
+                  {
+                    "label": "Due back",
+                    "value": {
+                      "field": "dueBack"
+                    }
+                  }
+                ],
+                "links": [
+                  {
+                    "label": "Add equipment",
+                    "page": "add-kit",
+                    "context": {
+                      "jobId": {
+                        "context": "jobId"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "place-job-glance-here": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFeatureInfo",
+            "description": "The job's photo and checklist progress, on the job page."
+          },
+          {
+            "op": "setPermissions",
+            "permissions": ["inspections.write", "jobs.read"]
+          },
+          {
+            "op": "addPage",
+            "page": "job-glance",
+            "definition": {
+              "surface": "job.details.sidebar",
+              "slug": "job-glance",
+              "title": "Job progress",
+              "view": {
+                "kind": "detail",
+                "source": {
+                  "resource": "jobs.get",
+                  "input": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  }
+                },
+                "fields": [
+                  {
+                    "label": "Photos",
+                    "value": {
+                      "field": "photoCount"
+                    }
+                  },
+                  {
+                    "label": "Verified photos",
+                    "value": {
+                      "field": "verifiedPhotoCount"
+                    }
+                  },
+                  {
+                    "label": "Checklist complete",
+                    "value": {
+                      "field": "checklistComplete"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "place-refine-equipment-here": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setPermissions",
+            "permissions": ["inspections.write", "jobs.read"]
+          },
+          {
+            "op": "addPage",
+            "page": "job-panel",
+            "definition": {
+              "surface": "job.details.sidebar",
+              "slug": "job-panel",
+              "title": "Equipment on this job",
+              "view": {
+                "kind": "list",
+                "collection": "equipment",
+                "where": {
+                  "jobId": {
+                    "context": "jobId"
+                  }
+                },
+                "fields": [
+                  {
+                    "label": "Name",
+                    "value": {
+                      "field": "name"
+                    }
+                  },
+                  {
+                    "label": "Status",
+                    "value": {
+                      "field": "status"
+                    },
+                    "display": "badge"
+                  }
+                ],
+                "links": [
+                  {
+                    "label": "Manage equipment",
+                    "page": "job-equipment",
+                    "context": {
+                      "jobId": {
+                        "context": "jobId"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
   "refine-region-checklist-first": {
     "outcome": "applied",
     "batches": [

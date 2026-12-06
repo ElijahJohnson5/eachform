@@ -143,17 +143,6 @@ function checkFeatureManifest(manifest: unknown): void {
 
 const CAPABILITY_SCHEMA_ROLES = ['context', 'input', 'output', 'props'] as const;
 
-/** Whether `slot:<name>` is a replaceable region: a slot capability that places host blocks. */
-function isRegion(capabilities: Readonly<Record<string, unknown>>, name: string): boolean {
-  const slot = capabilities[`slot:${name}`];
-  return (
-    isObject(slot) &&
-    list(slot['relationships']).some(
-      (relationship) => isObject(relationship) && relationship['type'] === 'places',
-    )
-  );
-}
-
 /**
  * Checks a schema-valid `capability-catalog`: keys are `<kind>:<name>` of their capability,
  * schema references resolve in `schemas`, and relationship targets and diagnostic subjects are
@@ -198,10 +187,9 @@ function checkCapabilityCatalog(catalog: unknown): void {
     throw new Error('`storage` is present exactly in catalog version 2');
   }
   for (const surface of Object.keys(isObject(storage) ? object(storage, 'surfaces') : {})) {
-    if (!has(capabilities, `pageSurface:${surface}`) && !isRegion(capabilities, surface)) {
-      throw new Error(
-        `storage.surfaces.${surface} is not a page surface or replaceable region capability`,
-      );
+    // Page surfaces, and slots whose panels list records through access classes.
+    if (!has(capabilities, `pageSurface:${surface}`) && !has(capabilities, `slot:${surface}`)) {
+      throw new Error(`storage.surfaces.${surface} is not a page surface or slot capability`);
     }
   }
   const diagnostics = isObject(catalog) ? catalog['diagnostics'] : undefined;

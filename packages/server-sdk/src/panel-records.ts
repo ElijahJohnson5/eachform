@@ -28,7 +28,8 @@ export async function readRecord(
   const { collection, id } = record;
   const { store, records } = checked;
   if (!store) throw new PanelDrop('storage_not_configured');
-  if (scope.page) {
+  // Through an access class: every page collection, and a slot collection that names one.
+  if (checked.access.has(collection)) {
     const access = pageAccess(checked, collection);
     // Roles first, so nothing is read for an actor the class refuses outright; the anchor the
     // host decides on is the stored one, never one from the browser or the runtime.
@@ -39,8 +40,12 @@ export async function readRecord(
     const found = await storeCall(scope, collection, async () =>
       store.collection(collection).get(id),
     );
-    // A page about a record that does not exist is not found, like a page that does not exist.
-    if (!found) throw new PanelDrop('not_found', { collection });
+    // A page about a record that does not exist is not found, like a page that does not exist;
+    // a slot panel shows it as missing, as with the slot's own record rule.
+    if (!found) {
+      if (scope.page) throw new PanelDrop('not_found', { collection });
+      return null;
+    }
     await authorizeAccess(
       scope,
       feature,

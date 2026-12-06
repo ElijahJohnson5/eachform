@@ -117,8 +117,12 @@ Points 1–5 hold as written. Point 6 was built with these differences and detai
   Studio's editor needs, the changelog line ("Rearranges the job page: checklist first,
   equipment beside it, summary hidden"), tool docs and seven evals. `region.replace` is
   reviewed under every preset.
-- **Studio** (`2da55af`): not "Customize this page" but "Rearrange this page"
-  (`<StudioLauncher rearrange="job.details.main">`, route `rearrange`). It asks which
+- **Studio** (`2da55af`): "Rearrange this job page" on the page-aware Home that Customize opens
+  on a page with a region (`<StudioLauncher region="job.details.main">`, route `rearrange`; the
+  separate "Rearrange this page" launcher of the first cut was folded into it when Home became
+  page-aware). Replaceable regions are not offered as places for a panel ("Add something
+  here", ADR-0040; `plan.panel.region`), and a layout alone can be a new customization's first
+  draft. It asks which
   customization keeps the layout (remembered), then opens the Editor with a Layout tab: a page
   map with drag and keyboard moves, hide and show, "Beside the card above" / "Own row", the
   organization's lists to place beside a card, 1–3 columns, and the chat beside it.

@@ -63,16 +63,12 @@ export default async function JobPage({ params }: JobPageProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-3">
-          {/* Render only where the Studio drawer is mounted (admins). */}
-          <StudioLauncher
-            rearrange={JOB_MAIN_REGION}
-            context={regionContext}
-            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            Rearrange this page
-          </StudioLauncher>
+          {/* Renders only where the Studio drawer is mounted (admins). */}
+          {/* Studio opened here is about this page first: what is on it, adding to it. */}
           <StudioLauncher
             surface="job.details.sidebar"
+            page="job page"
+            region={JOB_MAIN_REGION}
             context={{ jobId: job.id }}
             className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
           />

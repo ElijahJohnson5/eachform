@@ -22,7 +22,7 @@ import { FeatureTitle } from './rename.tsx';
 import { knownFeature, useStudioSession } from './session.tsx';
 import { draftStatus, featureStatus } from './status.ts';
 import type { StudioStatus } from './status.ts';
-import { rememberConversation } from './storage.ts';
+import { rememberConversation, rememberedPlace } from './storage.ts';
 import type { AuthoringView } from './types.ts';
 import { Busy, Icon, StatusDetail, StatusPill, TechnicalDetails } from './ui.tsx';
 import { useWidth } from './use-width.ts';
@@ -127,6 +127,7 @@ export function Editor({
   prompt,
   called = null,
   region = null,
+  place = null,
 }: {
   /** The feature, or `null` to start a new feature of the organization's own. */
   readonly feature: string | null;
@@ -135,10 +136,16 @@ export function Editor({
   readonly called?: string | null;
   /** A region to rearrange (ADR-0031): the region editor takes the preview's place. */
   readonly region?: string | null;
+  /** The host slot the conversation drafts for ("Add something here"), if any. */
+  readonly place?: string | null;
 }): ReactNode {
   const session = useStudioSession();
   const { navigate, words, client } = session;
-  const state = useConversation(requested, conversation, prompt, called);
+  // A conversation started on a page keeps drafting for it, where the relay still allows it.
+  const asked = place ?? (requested ? rememberedPlace(client.instance, requested) : null);
+  const drafting =
+    asked !== null && session.bootstrap.authoring?.places.includes(asked) === true ? asked : null;
+  const state = useConversation(requested, conversation, prompt, called, drafting);
   const flow = usePublish(state);
   const root = useRef<HTMLDivElement>(null);
   const width = useWidth(root);
@@ -190,7 +197,7 @@ export function Editor({
   const startOver = () => {
     if (feature === null) return;
     rememberConversation(client.instance, feature, null);
-    navigate({ name: 'editor', feature, conversation: null, prompt: null });
+    navigate({ name: 'editor', feature, conversation: null, prompt: null, place: drafting });
   };
   const tabs = region === null ? TABS : REGION_TABS;
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {

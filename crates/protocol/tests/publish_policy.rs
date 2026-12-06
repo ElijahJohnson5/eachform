@@ -34,6 +34,7 @@ fn inputs() -> PolicyInputs {
         other_collections: 0,
         auto_publishes_last_hour: 0,
         guarded: false,
+        slots: std::collections::BTreeMap::new(),
     }
 }
 
@@ -546,4 +547,52 @@ fn documents_are_checked_at_every_stage() {
             .stage(),
         Stage::Schema
     );
+}
+
+/// ADR-0040: a panel added to a slot is one plain reason, naming the place as the contract's
+/// slot description says (carried in the inputs, so a replay reads the same), never the slot id.
+#[test]
+fn a_panel_reads_as_one_line_about_the_place() {
+    let mut changed = facts("rename-serial");
+    changed.facts.insert(
+        0,
+        Fact::Unclassified {
+            reason: "panel.added".to_owned(),
+            subject: "job.details.sidebar".to_owned(),
+            page: None,
+        },
+    );
+    let mut described = inputs();
+    described.slots.insert(
+        "job.details.sidebar".to_owned(),
+        "Sidebar of the job details page. The context is a hint; the job is re-resolved."
+            .to_owned(),
+    );
+    let decision = evaluate_policy(&recommended(), &changed, &described);
+    assert_eq!(decision.outcome, Outcome::Review);
+    let panel: Vec<&str> = decision
+        .reasons
+        .iter()
+        .filter(|reason| reason.message.contains("panel"))
+        .map(|reason| reason.message.as_str())
+        .collect();
+    assert_eq!(
+        panel,
+        vec![
+            "Adds a panel to the sidebar of the job details page: this kind of change is reviewed before it goes live."
+        ]
+    );
+    assert!(
+        decision
+            .reasons
+            .iter()
+            .all(|reason| !reason.message.contains("job.details"))
+    );
+    // Without the contract's words (an older decision), it still reads, by the slot's name.
+    let bare = evaluate_policy(&recommended(), &changed, &inputs());
+    assert!(bare.reasons.iter().any(|reason| {
+        reason
+            .message
+            .starts_with("Adds a panel to job.details.sidebar:")
+    }));
 }

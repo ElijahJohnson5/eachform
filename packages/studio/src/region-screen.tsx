@@ -1,8 +1,9 @@
 'use client';
 
 // "Rearrange <region>" (ADR-0031): Studio's entry for reshaping a region of a host screen, opened
-// from a launcher on that screen (`<StudioLauncher rearrange="job.details.main">`) or by any
-// screen with `navigate({ name: 'rearrange', region })`. A layout lives in one of the
+// from the page's Home ("Rearrange this job page", when Customize there names the region:
+// `<StudioLauncher region="job.details.main">`) or by any screen with
+// `navigate({ name: 'rearrange', region })`. A layout lives in one of the
 // organization's customizations, so this first asks which (remembering the answer), then opens
 // the Editor on it with the region editor beside the conversation: arrange the cards directly,
 // or say it in words.

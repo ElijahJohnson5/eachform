@@ -1,5 +1,5 @@
 // E6-p (ADR-0031): a tenant admin rearranges FieldOps's job page from Studio, with no host code
-// for the tenant. On the job page they choose "Rearrange this page", keep the layout with their
+// for the tenant. On the job page they open Customize and choose Rearrange, keep the layout with their
 // Equipment management, and arrange the cards in the region editor: the checklist first with the
 // keyboard, their equipment list beside it, the summary hidden; a card dragged beside another,
 // then the change discarded. The page behind the drawer previews each arrangement in place with
@@ -64,10 +64,15 @@ async function shot(page: Page, name: string, fullPage = false): Promise<void> {
   if (SCREENS !== undefined) await page.screenshot({ path: `${SCREENS}/${name}.png`, fullPage });
 }
 
-/** Opens the job page and Studio's "Rearrange this page" for it. */
-async function rearrange(page: Page): Promise<void> {
+/** Opens the job page, Customize, and Rearrange on the job page's Home in Studio. */
+async function rearrange(page: Page, name?: string): Promise<void> {
   await page.goto(`/jobs/${JOB}`);
-  await page.getByRole('button', { name: 'Rearrange this page' }).click();
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await page.getByRole('button', { name: 'Customize' }).click();
+  const card = page.getByTestId('studio-rearrange');
+  await card.waitFor(LONG);
+  if (name !== undefined) await shot(page, name);
+  await card.getByRole('button', { name: 'Rearrange' }).click();
 }
 
 beforeAll(async () => {
@@ -104,7 +109,7 @@ describe('E6-p: a tenant admin rearranges the job page from Studio', () => {
     await admin.goto(`/jobs/${JOB}`);
     expect(await regionCells(admin)).toEqual([]);
     await shot(admin, 'before/app-job-page');
-    await rearrange(admin);
+    await rearrange(admin, 'before/studio-job-page-home');
     const start = admin.getByTestId('region-start');
     const keep = start.getByRole('group', { name: 'Keep the layout with' });
     expect(await keep.getByRole('radio', { name: 'Equipment management' }).isChecked()).toBe(true);

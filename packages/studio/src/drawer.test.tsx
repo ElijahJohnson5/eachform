@@ -18,12 +18,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// A launcher on a page without a surface: Home is the general one (`page-home.test.tsx` has the
+// page's own).
 function Host({ drawer = true }: { readonly drawer?: boolean }) {
   return (
     <>
       <header>
         <a href="#main">Jobs</a>
-        <StudioLauncher surface="job.details" context={{ jobId: 'job_1' }} />
+        <StudioLauncher />
       </header>
       {drawer ? <EachformStudioDrawer provider="FieldOps" /> : null}
     </>

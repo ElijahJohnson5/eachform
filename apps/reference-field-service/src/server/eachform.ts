@@ -9,11 +9,13 @@ import {
   protocolSchema,
   runtimeFromEnv,
   type InferValue,
+  type RecordOperation,
 } from '@eachform/server';
 import { postgresStore } from '@eachform/server/storage/postgres';
 import type { StudioHandlers } from '@eachform/server/studio';
 
 import { recordActionAudit } from './audit/action-audit.ts';
+import type { Actor } from './auth/actor.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
@@ -42,6 +44,36 @@ const COMPLETED_JOB: Partial<Record<string, string>> = {
   create: 'This job is completed, so nothing new can be added to it.',
   update: 'This job is completed, so what’s kept about it can’t be changed.',
 };
+/**
+ * The job-anchored access class's rule, for feature pages and job-page panels alike: feature
+ * records anchored to a job follow the app's own rule for data kept about a job
+ * (canAccessJobEvidence).
+ */
+async function authorizeJobAnchored({
+  host,
+  tenantId,
+  operation,
+  anchor,
+}: {
+  readonly host: Actor;
+  readonly tenantId: string;
+  readonly operation: RecordOperation;
+  readonly anchor: string | null;
+}): Promise<boolean | ReturnType<typeof denied>> {
+  if (host.tenantExternalId !== tenantId) return false;
+  if (anchor === null) return operation === 'list';
+  if (operation === 'transition') {
+    return canApproveJobs(host.role) && (await canAccessJobEvidence(host, anchor, 'read'));
+  }
+  const access = operation === 'read' || operation === 'list' ? 'read' : 'write';
+  const decision = await jobEvidenceAccess(host, anchor, access);
+  // A completed job is visible, so say why the form is refused (shown next to it).
+  if (decision === 'completed') {
+    return denied(COMPLETED_JOB[operation] ?? 'This job is completed.');
+  }
+  return decision === 'allowed';
+}
+
 const COUNT = { type: 'integer', minimum: 0, maximum: 9_007_199_254_740_991 } as const;
 /** A feature record id (protocol `recordId`). */
 const RECORD_ID = {
@@ -445,6 +477,24 @@ eachform.slot('job.details.sidebar', {
     authorize: ({ host, id, access }) => canAccessJobEvidence(host, id, access),
     collections: { 'installation-compliance': ['inspections'] },
   },
+  // A panel a tenant's own feature puts on the job page (Studio "Add something here") reads and
+  // lists its records about this job through the same job-anchored rule as feature pages; adding
+  // or editing them stays on a feature page the panel links to.
+  accessClasses: {
+    'job-anchored': {
+      description:
+        'Records about this job: visible to whoever can see the job. Panels only read and list them; forms are on feature pages.',
+      anchor: { entity: 'job', context: 'jobId' },
+      operations: ['read', 'list'],
+      authorize: authorizeJobAnchored,
+    },
+  },
+  catalog: {
+    authorable: true,
+    meaning:
+      'A panel in the sidebar of one job page, beside the job details, for everyone who can open that job. The context names the job shown.',
+    relationships: [{ type: 'names', field: '/jobId', entity: 'job', target: 'resource:jobs.get' }],
+  },
 });
 
 // Feature pages under /custom/<slug>, listed in the main navigation. Registered once: pages and
@@ -482,20 +532,7 @@ eachform.pageSurface('custom.page', {
       // A transition moves one state field of a record (e.g. resolving an issue), also once the
       // job is completed: that is a supervisor's call (ADR-0018).
       roles: { transition: ['supervisor', 'admin'] },
-      authorize: async ({ host, tenantId, operation, anchor }) => {
-        if (host.tenantExternalId !== tenantId) return false;
-        if (anchor === null) return operation === 'list';
-        if (operation === 'transition') {
-          return canApproveJobs(host.role) && (await canAccessJobEvidence(host, anchor, 'read'));
-        }
-        const access = operation === 'read' || operation === 'list' ? 'read' : 'write';
-        const decision = await jobEvidenceAccess(host, anchor, access);
-        // A completed job is visible, so say why the form is refused (shown next to it).
-        if (decision === 'completed') {
-          return denied(COMPLETED_JOB[operation] ?? 'This job is completed.');
-        }
-        return decision === 'allowed';
-      },
+      authorize: authorizeJobAnchored,
     },
   },
   // The app's rule for feature pages, for listing and opening alike: organization-wide pages

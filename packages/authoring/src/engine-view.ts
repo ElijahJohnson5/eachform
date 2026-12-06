@@ -89,7 +89,7 @@ export function conversationView(
         planDigest: conversation.draft.planDigest,
         manifestDigest: evaluation.draft.manifestDigest,
         briefDigest: conversation.draft.briefDigest,
-        preview: previewOf(evaluation.lowered, fixtures),
+        preview: previewOf(evaluation.lowered, fixtures, plan),
         review: reviewOf(plan, permissionText),
         changes: blank
           ? navigationFirst(after, changesOf(before, after, catalog))
@@ -123,7 +123,7 @@ export function conversationView(
       start?.base && !blank
         ? {
             version: conversation.base.version,
-            preview: previewOf(start.base.lowered, fixtures),
+            preview: previewOf(start.base.lowered, fixtures, start.base.plan),
           }
         : null,
     draft,

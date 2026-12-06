@@ -1020,7 +1020,7 @@
     },
     "invalid/capability-catalog/storage-unknown-surface.json": {
       "stage": "semantic",
-      "reason": "storage names a surface that is not a page surface capability"
+      "reason": "storage names a surface that is neither a page surface nor a slot capability"
     },
     "invalid/capability-catalog/unknown-relationship-target.json": {
       "stage": "semantic",
@@ -4241,10 +4241,6 @@
     "invalid/feature-plan/region-row-four.json": {
       "stage": "schema",
       "reason": "a region row has at most three cells"
-    },
-    "invalid/capability-catalog/surface-not-region.json": {
-      "stage": "semantic",
-      "reason": "storage surfaces name page surfaces or replaceable regions"
     }
   }
 }

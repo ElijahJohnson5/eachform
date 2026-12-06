@@ -138,10 +138,11 @@ pub(super) fn facts(
 
     surfaces(installed, candidate, out);
     // A region's layout has its own fact (`regions.rs`), which explains requiring the region and
-    // the blocks it places; any other slot or component requirement, or slot tree, is
-    // unclassified.
+    // the blocks it places; a panel added to or removed from a slot is its own fact too, said
+    // once with the slot it requires; any other requirement or slot tree change is unclassified.
     let regions = super::regions::changed_regions(installed, candidate, context);
     let blocks = super::regions::blocks_of(&regions, context);
+    let panels = panels(&before.ui, &after.ui, &regions, out);
     for (kind, before_map, after_map, explained) in [
         (
             "slot",
@@ -158,7 +159,9 @@ pub(super) fn facts(
     ] {
         let (added, removed, ranged) = diff(before_map, after_map);
         for name in added.iter().chain(&removed).chain(&ranged) {
-            if explained.contains(name) {
+            if explained.contains(name)
+                || (kind == "slot" && panels.contains(name) && !ranged.contains(name))
+            {
                 continue;
             }
             out.push(unclassified(
@@ -166,11 +169,6 @@ pub(super) fn facts(
                 format!("{kind}:{name}"),
                 None,
             ));
-        }
-    }
-    for slot in changed_files(&before.ui, &after.ui) {
-        if !regions.contains(&slot) {
-            out.push(unclassified("manifest.ui", slot, None));
         }
     }
     let guards = guards(installed, candidate, out);
@@ -234,6 +232,33 @@ fn surfaces(installed: &Side, candidate: &Side, out: &mut Vec<Fact>) {
             None,
         ));
     }
+}
+
+/// Slot UI facts: a panel added to a slot (`panel.added`), taken out of one (`panel.removed`), or
+/// changed (`manifest.ui`); a region's layout is its own fact (`regions.rs`). Returns the slots
+/// that gained or lost their panel.
+fn panels(
+    before: &BTreeMap<String, FileRef>,
+    after: &BTreeMap<String, FileRef>,
+    regions: &BTreeSet<String>,
+    out: &mut Vec<Fact>,
+) -> BTreeSet<String> {
+    let mut moved = BTreeSet::new();
+    for slot in changed_files(before, after) {
+        if regions.contains(&slot) {
+            continue;
+        }
+        let reason = match (before.contains_key(&slot), after.contains_key(&slot)) {
+            (false, _) => "panel.added",
+            (_, false) => "panel.removed",
+            _ => "manifest.ui",
+        };
+        if reason != "manifest.ui" {
+            moved.insert(slot.clone());
+        }
+        out.push(unclassified(reason, slot, None));
+    }
+    moved
 }
 
 /// Keys whose file is added, removed or has another digest.

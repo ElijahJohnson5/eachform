@@ -94,7 +94,8 @@ export function parseCases(value: unknown): EvalCase[] {
           typeof assertion['kind'] === 'string' &&
           ASSERTION_KINDS.has(assertion['kind']),
       ) &&
-      (item['setup'] === undefined || Array.isArray(item['setup']));
+      (item['setup'] === undefined || Array.isArray(item['setup'])) &&
+      (item['place'] === undefined || typeof item['place'] === 'string');
     if (!valid) throw new TypeError(`${where} (${item['id']}): malformed`);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- shape checked above; assertion members are checked when evaluated
     return item as unknown as EvalCase;

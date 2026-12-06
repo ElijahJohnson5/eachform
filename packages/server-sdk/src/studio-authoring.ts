@@ -14,7 +14,9 @@
  *   something new (ADR-0033; the control plane allocates a feature the tenant owns);
  * - `GET authoring/conversations/{id}`: the conversation, its turns and the last valid draft's
  *   preview;
- * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion, turnId? }`: one turn;
+ * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion, turnId?, place? }`: one
+ *   turn (`place: { slot }`: the admin is adding to that slot of the page Studio was opened from,
+ *   one of the engine's `places`);
  *   with a browser-made `turnId` (E3-b) it is leased, idempotent, and with `Accept:
  *   text/event-stream` streamed (`studio-turns-relay.ts`);
  * - `GET authoring/conversations/{id}/turns/{turnId}`: where a turn is (saved, running, failed,
@@ -38,6 +40,8 @@ import type { StudioRefusal } from './studio-publishing.ts';
 /** Conversation and turn ids (a turn id is the browser's 128-bit random UUID). */
 export const UUID: RegExp = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+/** A slot name (`job.details.sidebar`). */
+const PLACE = /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const MAX_REQUEST_BYTES = 8 * 1024;
@@ -202,11 +206,18 @@ export interface StudioAuthoring {
   readonly pins: { readonly catalog: string; readonly contract: string };
   /** What the browser sees of a conversation (re-checks and lowers the stored draft). */
   readonly view: (conversation: AuthoringConversation) => JsonObject;
+  /**
+   * The host slots a draft may put a panel in (authorable slots of the pinned catalog): where
+   * "Add something here" can draft. Absent: none.
+   */
+  readonly places?: readonly string[];
   /** One administrator turn, or a refusal (stale draft or base, turn limit, …) before any model call. */
   readonly respond: (input: {
     readonly conversation: AuthoringConversation;
     readonly message: string;
     readonly expectedVersion: number;
+    /** The slot the admin is adding to (one of `places`): the draft goes there. */
+    readonly place?: string;
     readonly signal: AbortSignal;
     /** Reports applied batches and progress while the turn runs (provisional, unsaved). */
     readonly onEvent?: (event: AuthoringStreamEvent) => void;
@@ -288,7 +299,12 @@ export async function readAuthoringBody(
 ): Promise<
   | { readonly feature: string }
   | { readonly start: 'blank'; readonly name?: string }
-  | { readonly message: string; readonly expectedVersion: number; readonly turnId?: string }
+  | {
+      readonly message: string;
+      readonly expectedVersion: number;
+      readonly turnId?: string;
+      readonly place?: string;
+    }
   | { readonly draftVersion: number }
   | undefined
 > {
@@ -330,10 +346,22 @@ export async function readAuthoringBody(
         ? { draftVersion }
         : undefined;
     }
-    const { message, expectedVersion, turnId } = value;
-    const identified = keys === 'expectedVersion,message,turnId';
+    const { message, expectedVersion, turnId, place: placed } = value;
+    // `place: { slot }` only (a primitive name; the relay checks it is one of the engine's).
+    const slot = isJsonObject(placed) ? placed['slot'] : undefined;
+    const place =
+      isJsonObject(placed) &&
+      Object.keys(placed).join(',') === 'slot' &&
+      typeof slot === 'string' &&
+      slot.length <= 64 &&
+      PLACE.test(slot)
+        ? slot
+        : undefined;
+    if ('place' in value && place === undefined) return undefined;
+    const rest = keys.replace(/(^|,)place(?=,|$)/, '').replace(/^,/, '');
+    const identified = rest === 'expectedVersion,message,turnId';
     if (identified && !(typeof turnId === 'string' && UUID.test(turnId))) return undefined;
-    return (keys === 'expectedVersion,message' || identified) &&
+    return (rest === 'expectedVersion,message' || identified) &&
       typeof message === 'string' &&
       message.trim().length > 0 &&
       message.length <= MAX_AUTHOR_MESSAGE &&
@@ -344,6 +372,7 @@ export async function readAuthoringBody(
           message,
           expectedVersion,
           ...(identified && typeof turnId === 'string' ? { turnId } : {}),
+          ...(place === undefined ? {} : { place }),
         }
       : undefined;
   } catch {

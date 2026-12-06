@@ -58,6 +58,8 @@ describe('Eachform contract', () => {
       'pageSurface:custom.page',
       'resource:jobs.get',
       'resource:jobs.list',
+      // Panels on the job page (Studio "Add something here"), through its access class.
+      'slot:job.details.sidebar',
     ]);
     expect(catalog.capabilities['action:jobs.addInternalNote']?.effect).toMatchObject({
       idempotency: 'key',

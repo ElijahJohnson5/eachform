@@ -10,7 +10,8 @@ import { drawerStore } from './store.ts';
 import { BOOTSTRAP, connectedRoutes, conversationView, stubRelay } from './test-relay.ts';
 import type { RelayCall } from './test-relay.ts';
 
-// "Rearrange this page" (ADR-0031): the launcher on a host screen opens Studio's region editor
+// "Rearrange this page" (ADR-0031): Customize on a host screen with a region, then Rearrange on its
+// Home, opens Studio's region editor
 // for one of its regions. The admin arranges the cards by keyboard or drag, the page behind
 // previews it in place, and Save layout sends one replaceRegion batch.
 
@@ -62,9 +63,12 @@ function remember(choice: boolean) {
 function Host() {
   return (
     <>
-      <StudioLauncher rearrange={REGION} context={{ jobId: 'job_1' }}>
-        Rearrange this page
-      </StudioLauncher>
+      <StudioLauncher
+        surface="job.details.sidebar"
+        page="job page"
+        region={REGION}
+        context={{ jobId: 'job_1' }}
+      />
       <EachformStudioDrawer provider="FieldOps" />
     </>
   );
@@ -86,6 +90,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Customize on the job page, then Rearrange on its Home. */
+async function openRearrange(user = userEvent.setup()): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Customize' }));
+  const card = await screen.findByTestId('studio-rearrange');
+  await user.click(within(card).getByRole('button', { name: 'Rearrange' }));
+}
+
 const cards = () =>
   screen.getAllByTestId('region-card').map((card) => card.getAttribute('data-card'));
 
@@ -93,7 +104,7 @@ describe('rearranging a region', () => {
   it('asks which customization keeps the layout, then remembers it', async () => {
     remember(false);
     render(<Host />);
-    await userEvent.click(screen.getByRole('button', { name: 'Rearrange this page' }));
+    await openRearrange();
     const start = await screen.findByTestId('region-start');
     const group = within(start).getByRole('group', { name: 'Keep the layout with' });
     expect(within(group).getByRole('radio', { name: 'Equipment management' })).toHaveProperty(
@@ -109,7 +120,7 @@ describe('rearranging a region', () => {
     remember(true);
     render(<Host />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Rearrange this page' }));
+    await openRearrange(user);
     await screen.findByTestId('region-editor');
     expect(screen.getByRole('heading', { name: 'Rearrange the job page' })).toBeDefined();
     expect(cards()).toEqual(['block:jobSummary', 'block:jobPhotos', 'block:jobChecklist']);
@@ -162,7 +173,7 @@ describe('rearranging a region', () => {
     remember(true);
     render(<Host />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Rearrange this page' }));
+    await openRearrange(user);
     await screen.findByTestId('region-editor');
     screen.getByRole('button', { name: /^Move Photos/ }).focus();
     await user.keyboard(' ');

@@ -120,8 +120,9 @@ fn load_feature_dir(
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         let mut panel = load_panel(panel_id(&file.path), &bytes)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        // A replaceable region's tree (ADR-0031) reads records like a page (queries through the
-        // region's access classes) and never writes; an ordinary slot's has no page constructs.
+        // A replaceable region's tree (ADR-0031) reads records like a page (records and queries
+        // through the region's access classes) and never writes; a slot's lists records through
+        // access classes and has no page-only constructs (ADR-0040).
         let region = contract
             .slots
             .get(slot)
@@ -129,7 +130,7 @@ fn load_feature_dir(
         if region {
             check_region_access(&panel.tree, storage.as_ref())
         } else {
-            check_slot_tree(&panel.tree)
+            check_slot_tree(&manifest, &panel.tree, storage.as_ref())
         }
         .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_region_tree(contract, &manifest, slot, &panel.tree)

@@ -42,6 +42,8 @@ export interface PageMatch {
   /** Exactly these roles (any order). */
   readonly audience?: readonly string[];
   readonly navigation?: boolean;
+  /** The page surface, or the slot of a panel ("Add something here"). */
+  readonly surface?: string;
 }
 
 /** What some collection the base does not have must have. */
@@ -178,6 +180,8 @@ export interface EvalCase {
   readonly setup?: readonly unknown[];
   readonly conversation?: readonly ConversationLine[];
   readonly request: string;
+  /** The host slot the administrator is adding to (Studio opened from a page, "Add something here"). */
+  readonly place?: string;
   readonly expect: {
     readonly outcome: EvalOutcome;
     /** For `clarify`: what the question is about. */
@@ -222,6 +226,8 @@ export type EvalAnswer =
 export interface EvalRequest {
   readonly caseId: string;
   readonly message: string;
+  /** The slot the administrator is adding to (the brief's `place`), if any. */
+  readonly place?: string;
   readonly conversation: readonly ConversationLine[];
   /** The current draft. */
   readonly plan: FeaturePlan;

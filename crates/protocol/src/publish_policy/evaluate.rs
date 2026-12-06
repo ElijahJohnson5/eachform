@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use std::collections::BTreeMap;
 
-use super::reasons::{alternative, describe, page_titles, tenant_clause, totals};
+use super::reasons::{alternative, describe_in, is_panel, page_titles, tenant_clause, totals};
 use super::types::{Outcome, PolicyFloors, PolicyMatch, PolicyRule, PublishPolicy};
 use crate::change_facts::{AudienceChange, CapabilityUse, ChangeFacts, Fact, GuardChange};
 
@@ -26,6 +26,10 @@ pub struct PolicyInputs {
     pub auto_publishes_last_hour: u32,
     /// The revision carries a guard module (logic), whatever the facts say.
     pub guarded: bool,
+    /// What the contract says each host slot the revision shows in is (its description), so a
+    /// panel's reason names the place ("the sidebar of the job details page"), not the slot.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub slots: BTreeMap<String, String>,
 }
 
 /// One fact's outcome.
@@ -180,13 +184,21 @@ fn fact_reason(
     fact: &Fact,
     decided: &FactDecision,
     titles: &BTreeMap<String, String>,
+    slots: &BTreeMap<String, String>,
 ) -> DecisionReason {
-    let what = capitalized(&tenant_clause(fact, titles));
+    let what = capitalized(&tenant_clause(fact, titles, slots));
     let verb = match decided.outcome {
         Outcome::Deny => "this can\u{2019}t be published",
         Outcome::Review | Outcome::Permit => "this needs a review before it goes live",
     };
     let (code, message) = match (&decided.floor, &decided.rule) {
+        // A panel on a page of the app: one plain line, whichever floor or default reviews it.
+        (floor, None) if is_panel(fact) && decided.outcome != Outcome::Deny => (
+            floor
+                .as_ref()
+                .map_or_else(|| "default".to_owned(), |floor| format!("floor.{floor}")),
+            format!("{what}: this kind of change is reviewed before it goes live."),
+        ),
         (Some(floor), _) => {
             let why = match floor.as_str() {
                 "guard" => "checks on the app's own actions are always reviewed",
@@ -239,7 +251,7 @@ pub fn evaluate_policy(
     let mut changes = 0_usize;
 
     for fact in &facts.facts {
-        let summary = describe(fact);
+        let summary = describe_in(fact, &inputs.slots);
         if let Fact::Limits { pages, collections } = fact {
             let pages = pages.saturating_add(inputs.other_pages);
             let collections = collections.saturating_add(inputs.other_collections);
@@ -325,7 +337,7 @@ pub fn evaluate_policy(
         .filter(|(fact, decided)| {
             !matches!(fact, Fact::Limits { .. }) && decided.outcome > Outcome::Permit
         })
-        .map(|(fact, decided)| fact_reason(fact, decided, &titles))
+        .map(|(fact, decided)| fact_reason(fact, decided, &titles, &inputs.slots))
         .collect();
     fact_reasons.dedup_by(|a, b| a.message == b.message);
     reasons.splice(0..0, fact_reasons);

@@ -2,6 +2,7 @@
 // the draft has show the draft instead, in this tab only (`draftOverride` of `@eachform/react`),
 // with the same data rules as the preview: live and read only, or sample data. Closing the
 // drawer, leaving the draft or another draft taking over removes it. Never on the server.
+// A panel the draft puts in a host slot ("Add something here") shows in that slot the same way.
 
 import { draftOverride } from '@eachform/react';
 import type { PreviewPageSpec } from '@eachform/react/preview';
@@ -15,7 +16,8 @@ import type { PreviewFixtureData, PreviewMode } from './types.ts';
 export interface DraftInPlace {
   readonly conversation: string;
   readonly feature: string;
-  readonly pages: readonly PreviewPageSpec[];
+  /** The draft's pages, and its panels with the slot each goes in. */
+  readonly pages: readonly (PreviewPageSpec & { readonly slot?: string | null })[];
   readonly fixtures: PreviewFixtureData | null;
   readonly mode: PreviewMode;
   readonly source: DraftSource;
@@ -44,7 +46,10 @@ export function useDraftInPlace(draft: DraftInPlace | null): void {
     draftOverride.set({
       id: draft.conversation,
       feature: draft.feature,
-      slugs: draft.pages.map((page) => page.slug),
+      slugs: draft.pages.filter((page) => !page.slot).map((page) => page.slug),
+      slots: Object.fromEntries(
+        draft.pages.flatMap((page) => (page.slot ? [[page.slot, page.slug] as const] : [])),
+      ),
       label: draft.label,
       note: draft.mode === 'live-read-only' ? LIVE_NOTE : SAMPLE_NOTE,
       client,

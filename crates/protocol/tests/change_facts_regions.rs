@@ -228,6 +228,7 @@ fn every_preset_reviews_a_region_change() {
         other_collections: 0,
         auto_publishes_last_hour: 0,
         guarded: false,
+        slots: BTreeMap::new(),
     };
     let decision = evaluate_policy(&recommended_policy(Vec::new()), &facts, &inputs);
     assert_eq!(decision.outcome, Outcome::Review, "{decision:#?}");

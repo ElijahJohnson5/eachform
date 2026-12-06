@@ -161,6 +161,7 @@ fn recommended(facts: &ChangeFacts) -> Outcome {
         other_collections: 0,
         auto_publishes_last_hour: 0,
         guarded: false,
+        slots: BTreeMap::new(),
     };
     evaluate_policy(&recommended_policy(Vec::new()), facts, &inputs).outcome
 }

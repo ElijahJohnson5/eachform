@@ -243,6 +243,8 @@ function draftPage(
   const pageId = member(found, 'id');
   const title = member(found, 'title');
   const audience = member(found, 'audience');
+  // A panel the draft puts in a host slot previews in that slot.
+  const slot = member(found, 'slot');
   if (!isJsonObject(found) || typeof pageId !== 'string' || typeof title !== 'string') {
     return undefined;
   }
@@ -251,7 +253,7 @@ function draftPage(
     id: pageId,
     slug: body.slug ?? '',
     title,
-    surface: surfaceOf(conversation, pageId),
+    surface: typeof slot === 'string' ? slot : surfaceOf(conversation, pageId),
     audience:
       Array.isArray(audience) && audience.every((role) => typeof role === 'string')
         ? audience

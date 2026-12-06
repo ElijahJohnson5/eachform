@@ -238,17 +238,12 @@ pub(super) fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
         .and_then(|storage| storage.get("surfaces"))
         .and_then(Value::as_object);
     for surface in surfaces.into_iter().flat_map(Map::keys) {
-        // A replaceable region (ADR-0031): a slot capability that places host blocks.
-        let region = capabilities
-            .get(&format!("slot:{surface}"))
-            .is_some_and(|slot| {
-                array(slot.get("relationships"))
-                    .iter()
-                    .any(|relationship| str_of(relationship, "type") == "places")
-            });
-        if !region && !capabilities.contains_key(&format!("pageSurface:{surface}")) {
+        // Page surfaces, and slots whose panels list records through access classes.
+        if !capabilities.contains_key(&format!("pageSurface:{surface}"))
+            && !capabilities.contains_key(&format!("slot:{surface}"))
+        {
             return Err(format!(
-                "storage.surfaces.{surface} is not a page surface or replaceable region capability"
+                "storage.surfaces.{surface} is not a page surface or slot capability"
             ));
         }
     }

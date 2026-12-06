@@ -45,5 +45,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0037](0037-computed-values-and-conditional-ui.md)                | Computed values and conditional fields: one exact evaluator, request day from the host, hidden ignored     | proposed; implemented (E5-4); day zone tentative   |
 | [0038](0038-boards-and-moves.md)                                  | Board views: a card's move is a granted transition, re-checked on the stored record; new moves reviewed    | proposed; implemented (E5-2); caps tentative       |
 | [0039](0039-page-hierarchy-and-writable-anchors.md)               | Page hierarchy: a page opened from one page links back; nested routes, return after save, writable anchors | tentative; back links implemented, rest proposed   |
+| [0040](0040-plan-panels-on-host-pages.md)                         | Plan panels on host pages: a plan page on an authorable slot is a panel there, through slot access classes | tentative; implemented (Studio page home)          |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).

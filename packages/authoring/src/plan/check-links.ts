@@ -8,6 +8,7 @@ import type { PlanBinding, PlanLink } from '@eachform/protocol';
 import { bindingKind } from './binding.ts';
 import type { CheckContext, ValueTypes } from './check-support.ts';
 import { checkLiteral, list, pointerSegment } from './check-support.ts';
+import { isPanelSurface } from './panels.ts';
 import { fits, propertyNames, schemaAt, typesOf } from './schema-types.ts';
 
 /**
@@ -40,6 +41,15 @@ export function checkLink(
       `${at}/page`,
       `the plan has no page \`${link.page}\``,
       `Link to one of the plan's pages: ${list(Object.keys(plan.pages).toSorted())}.`,
+    );
+    return;
+  }
+  if (isPanelSurface(ctx.catalog, target.surface)) {
+    report(
+      'plan.link.panel',
+      `${at}/page`,
+      `page \`${link.page}\` is a panel on a page of the app, which has no address to link to`,
+      'Link to a page on a page surface instead.',
     );
     return;
   }

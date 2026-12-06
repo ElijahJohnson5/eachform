@@ -99,6 +99,19 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
   const permissionText = (name: string): string | null =>
     contract.permissions[name]?.description ?? null;
   const mode = options.mode ?? (options.adapter.step ? 'tools' : 'single-shot');
+  /**
+   * Host slots a draft may put a panel in ("Add something here"): the authorable slots, except
+   * replaceable regions (they take a layout, ADR-0031).
+   */
+  const places = Object.values(catalog.capabilities)
+    .flatMap((capability) =>
+      capability?.kind === 'slot' &&
+      capability.authorable &&
+      !capability.relationships.some((edge) => edge.type === 'places')
+        ? [capability.name]
+        : [],
+    )
+    .toSorted();
 
   /** A provisional draft as a stream event (its preview with the conversation's fixtures). */
   function opsEvent(
@@ -108,7 +121,9 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
   ): AuthoringStreamEvent {
     let preview = null;
     try {
-      preview = jsonObject(previewOf(lowerPlan(plan, catalog), plans.fixturesFor(conversation)));
+      preview = jsonObject(
+        previewOf(lowerPlan(plan, catalog), plans.fixturesFor(conversation), plan),
+      );
     } catch {
       preview = null;
     }
@@ -121,6 +136,7 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
     message: string,
     signal: AbortSignal,
     emit: (event: AuthoringStreamEvent) => void,
+    place?: string,
   ): Promise<{ outcome: TurnOutcome; brief: Brief }> {
     const brief = buildToolBrief({
       catalog,
@@ -128,6 +144,7 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
       draft: { kind: start.kind, plan: start.plan },
       published: start.published,
       fixtures: plans.fixturesFor(conversation),
+      ...(place === undefined ? {} : { place }),
     });
     const outcome = await runToolLoop({
       adapter: options.adapter,
@@ -236,7 +253,9 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
       return result;
     },
 
-    async respond({ conversation, message, expectedVersion, signal, onEvent }) {
+    places,
+
+    async respond({ conversation, message, expectedVersion, place, signal, onEvent }) {
       const begun = plans.startOf(conversation);
       const refused = refusal(conversation, expectedVersion, begun.ok ? undefined : begun.refusal);
       if (refused || !begun.ok) {
@@ -254,8 +273,12 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
           // A listener's failure never changes the turn.
         }
       };
-      const run = mode === 'tools' ? toolTurn : singleShotTurn;
-      const { outcome, brief } = await run(conversation, begun.start, message, signal, emit);
+      // Only a place the catalog offers; the single-shot mode has no place in its brief.
+      const placed = place !== undefined && places.includes(place) ? place : undefined;
+      const { outcome, brief } =
+        mode === 'tools'
+          ? await toolTurn(conversation, begun.start, message, signal, emit, placed)
+          : await singleShotTurn(conversation, begun.start, message, signal, emit);
       options.log?.('studio.authoring.turn', {
         outcome: outcome.kind,
         mode,

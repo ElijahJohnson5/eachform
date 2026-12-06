@@ -18,10 +18,12 @@ import {
 import type { PageView } from './binding.ts';
 import { MAX_BOARDS_PER_PAGE, checkBoardView } from './check-board-views.ts';
 import { checkCollectionView } from './check-collection-views.ts';
+import { checkPanelPage } from './check-panels.ts';
 import { checkResourceView } from './check-resource-views.ts';
 import { checkSummaryView } from './check-summary-views.ts';
 import type { CheckContext, PageScope } from './check-support.ts';
 import { list, pointerSegment } from './check-support.ts';
+import { isPanelSurface } from './panels.ts';
 import { propertyNames } from './schema-types.ts';
 
 type PlanPage = NonNullable<FeaturePlan['pages'][string]>;
@@ -30,6 +32,7 @@ type PlanPage = NonNullable<FeaturePlan['pages'][string]>;
 export function checkPages(ctx: CheckContext): void {
   const { plan, report, storage } = ctx;
   const slugs = new Map<string, string>();
+  const slots = new Map<string, string>();
   for (const [pageId, page] of Object.entries(plan.pages)) {
     if (page === undefined) continue;
     const at = `/pages/${pointerSegment(pageId)}`;
@@ -44,17 +47,24 @@ export function checkPages(ctx: CheckContext): void {
     }
     slugs.set(page.slug, pageId);
 
-    // The surface.
-    const surfaceId = `pageSurface:${page.surface}`;
+    // The surface: a page surface, or a host slot the page is a panel in (`panels.ts`).
+    const panel = isPanelSurface(ctx.catalog, page.surface);
+    const surfaceId = `${panel ? 'slot' : 'pageSurface'}:${page.surface}`;
     const surface = ctx.capability(surfaceId);
     if (!surface?.authorable) {
+      const what = panel ? 'slot' : 'page surface';
+      const authorableSlots = ctx.authorable('slot');
       report(
         'plan.capability.unavailable',
         `${at}/surface`,
         surface
-          ? `page surface \`${page.surface}\` is not authorable${ctx.reasonFor(surfaceId)}`
+          ? `${what} \`${page.surface}\` is not authorable${ctx.reasonFor(surfaceId)}`
           : `page surface \`${page.surface}\` is not in the catalog`,
-        `Use an authorable page surface: ${list(ctx.authorable('pageSurface'))}.`,
+        `Use an authorable page surface: ${list(ctx.authorable('pageSurface'))}${
+          authorableSlots.length > 0
+            ? `, or put a panel in an authorable slot: ${list(authorableSlots)}`
+            : ''
+        }.`,
       );
     } else {
       for (const permission of surface.permissions) ctx.need(permission, `${at}/surface`);
@@ -63,8 +73,8 @@ export function checkPages(ctx: CheckContext): void {
     const contextSchema = surface?.authorable ? ctx.schemaOf(surface, 'context') : undefined;
     const contextFields = propertyNames(contextSchema);
 
-    // Navigation.
-    if (page.navigation) {
+    // Navigation (a panel's is refused with the other panel rules).
+    if (page.navigation && !panel) {
       const navigation = ctx.capability(`navigation:${page.surface}`);
       if (!navigation?.authorable) {
         report(
@@ -80,6 +90,7 @@ export function checkPages(ctx: CheckContext): void {
     checkViewIds(ctx, views);
     checkForms(ctx, views, at);
     checkBoards(ctx, views, at);
+    if (panel) checkPanelPage(ctx, pageId, page, views, at, slots);
 
     const scope: PageScope = {
       pageId,
@@ -103,7 +114,7 @@ export function checkPages(ctx: CheckContext): void {
         checkCollectionView(ctx, view, pointer, scope);
       }
     }
-    checkNavigationContext(ctx, page, scope);
+    if (!panel) checkNavigationContext(ctx, page, scope);
   }
 }
 

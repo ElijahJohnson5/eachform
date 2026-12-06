@@ -14,7 +14,12 @@ import type { Bootstrap, FeatureState } from './types.ts';
 
 /** Studio's screens. */
 export type Route =
-  | { readonly name: 'home' }
+  /**
+   * Home. Opened from a page (an entry with a surface) it is about that page first; `all` shows
+   * every customization instead, as Home opened anywhere else does, with "Something new" picked
+   * when `start` is `new`.
+   */
+  | { readonly name: 'home'; readonly all?: boolean; readonly start?: 'new' }
   /**
    * A conversation on a feature: a remembered one, or a new one with `prompt`. With `feature:
    * null`, a new feature of the organization's own (ADR-0033), `called` what the person named it.
@@ -25,6 +30,8 @@ export type Route =
       readonly conversation: string | null;
       readonly prompt: string | null;
       readonly called?: string | null;
+      /** The host slot the draft is for, when started from "Add something here". */
+      readonly place?: string | null;
     }
   /** A revision the provider offers: a template to start using, or an update. */
   | { readonly name: 'offer'; readonly feature: string; readonly offer: string }

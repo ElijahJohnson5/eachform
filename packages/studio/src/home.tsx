@@ -3,12 +3,15 @@
 // Home: say what to change, then the organization's customizations, a blank sheet to start a
 // feature of its own, and the provider's templates. The prompt starts a conversation on a feature
 // the organization has, or, with "Something new" picked, on a new feature of its own (ADR-0033).
+// Opened from a page of the app, Home is about that page first (`page-home.tsx`), and this view
+// of everything is a step away ("See all customizations").
 
 import { useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
 import { compareVersions, featureName, formatWhen, originText } from './format.ts';
 import { StartCard, Templates } from './home-start.tsx';
+import { thisPage } from './page-words.ts';
 import { canAuthor, useStudioSession } from './session.tsx';
 import type { StudioSession } from './session.tsx';
 import { featureStatus } from './status.ts';
@@ -19,18 +22,18 @@ import { Busy, Icon, StatusPill } from './ui.tsx';
 const MAX_MESSAGE = 2000;
 const MAX_NAME = 80;
 /** The picker's "Something new" (never a feature id: those are lowercase words and dashes). */
-const NEW = ':something-new';
+export const NEW = ':something-new';
 
 function isOwn(feature: FeatureState): boolean {
   return feature.owner === 'tenant';
 }
 
-function isCustomization(feature: FeatureState): boolean {
+export function isCustomization(feature: FeatureState): boolean {
   return isOwn(feature) || feature.active !== null || feature.requests.length > 0;
 }
 
 /** Whether Studio can start a conversation on `feature` for this person. */
-function refinable(session: StudioSession, feature: FeatureState): boolean {
+export function refinable(session: StudioSession, feature: FeatureState): boolean {
   // The organization's own features are not in the host's list: new features allow them.
   if (isOwn(feature)) return session.authoringBlank;
   return feature.active?.state === 'enabled' && canAuthor(session, feature.feature);
@@ -46,16 +49,59 @@ export function newerOffer(feature: FeatureState): FeatureOffer | undefined {
     .at(-1);
 }
 
+/** The page Studio was opened on, for a prompt that adds to it. */
+export interface Here {
+  /** "job page" (as it reads after "this"). */
+  readonly page: string;
+  /** The host slot a draft started here is placed in. */
+  readonly place: string;
+}
+
 interface PromptProps {
   readonly features: readonly FeatureState[];
   readonly blank: boolean;
   readonly target: string;
   readonly onTarget: (target: string) => void;
   readonly input: RefObject<HTMLTextAreaElement | null>;
+  /** Opened from a page: the prompt adds to that page. */
+  readonly here?: Here;
 }
 
-function Prompt({ features, blank, target, onTarget, input }: PromptProps): ReactNode {
-  const { navigate } = useStudioSession();
+interface PromptWords {
+  readonly label: string;
+  readonly placeholder: string;
+  readonly hint: string;
+}
+
+/** The prompt's words: anywhere, or on the page Studio was opened on. */
+function promptWords(creating: boolean, here: Here | undefined, live: boolean): PromptWords {
+  if (here) {
+    return {
+      label: `Add something to this ${here.page}`,
+      placeholder:
+        'Describe it the way you would to a colleague, for example: the equipment we brought, who has each piece and when it is due back.',
+      hint: `Studio drafts it on this ${here.page} and shows it ${
+        live ? 'with the details you see here' : 'with sample data'
+      }. Nothing changes for your team until you publish.`,
+    };
+  }
+  return creating
+    ? {
+        label: 'What should your new feature do?',
+        placeholder:
+          'Describe it the way you would to a colleague, for example: track the tools we lend out on each job, who has them and when they are due back.',
+        hint: 'Studio drafts a new feature that only your organization has, and shows it with sample data. Nothing changes for your team until you publish. You can rename it later.',
+      }
+    : {
+        label: 'What do you want to change?',
+        placeholder:
+          'Describe it the way you would to a colleague, for example: add a page that lists equipment out of service.',
+        hint: 'Studio drafts the change and shows it with sample data. Nothing changes for your team until you publish.',
+      };
+}
+
+export function Prompt({ features, blank, target, onTarget, input, here }: PromptProps): ReactNode {
+  const { navigate, bootstrap } = useStudioSession();
   const promptId = useId();
   const featureId = useId();
   const nameId = useId();
@@ -64,6 +110,8 @@ function Prompt({ features, blank, target, onTarget, input }: PromptProps): Reac
   const creating = target === NEW;
   const ready = text.trim() !== '' && target !== '';
   const options = features.length > 0 || !blank;
+  const words = promptWords(creating, here, bootstrap.preview === 'live-read-only');
+  const place = here ? { place: here.place } : {};
   return (
     <form
       className="ef-prompt"
@@ -79,26 +127,37 @@ function Prompt({ features, blank, target, onTarget, input }: PromptProps): Reac
                 conversation: null,
                 prompt: text.trim(),
                 called: name.trim() === '' ? null : name.trim(),
+                ...place,
               }
-            : { name: 'editor', feature: target, conversation: null, prompt: text.trim() },
+            : {
+                name: 'editor',
+                feature: target,
+                conversation: null,
+                prompt: text.trim(),
+                ...place,
+              },
         );
       }}
     >
-      <label htmlFor={promptId} className="ef-prompt__label" data-screen-heading tabIndex={-1}>
-        {creating ? 'What should your new feature do?' : 'What do you want to change?'}
+      <label
+        htmlFor={promptId}
+        className="ef-prompt__label"
+        {...(here ? {} : { 'data-screen-heading': true, tabIndex: -1 })}
+      >
+        {words.label}
       </label>
-      <div className="ef-prompt__box" data-new={creating || undefined}>
+      <div
+        className="ef-prompt__box"
+        data-new={(creating && !here) || undefined}
+        data-here={here ? true : undefined}
+      >
         <textarea
           ref={input}
           id={promptId}
           className="ef-prompt__input"
           rows={3}
           maxLength={MAX_MESSAGE}
-          placeholder={
-            creating
-              ? 'Describe it the way you would to a colleague, for example: track the tools we lend out on each job, who has them and when they are due back.'
-              : 'Describe it the way you would to a colleague, for example: add a page that lists equipment out of service.'
-          }
+          placeholder={words.placeholder}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -120,12 +179,13 @@ function Prompt({ features, blank, target, onTarget, input }: PromptProps): Reac
                 value={target}
                 onChange={(event) => onTarget(event.target.value)}
               >
+                {here && blank ? <option value={NEW}>Something new</option> : null}
                 {features.map((candidate) => (
                   <option key={candidate.feature} value={candidate.feature}>
                     {featureName(candidate.feature, candidate.name)}
                   </option>
                 ))}
-                {blank ? <option value={NEW}>Something new</option> : null}
+                {blank && !here ? <option value={NEW}>Something new</option> : null}
               </select>
             </>
           ) : null}
@@ -150,11 +210,7 @@ function Prompt({ features, blank, target, onTarget, input }: PromptProps): Reac
           </button>
         </div>
       </div>
-      <p className="ef-hint">
-        {creating
-          ? 'Studio drafts a new feature that only your organization has, and shows it with sample data. Nothing changes for your team until you publish. You can rename it later.'
-          : 'Studio drafts the change and shows it with sample data. Nothing changes for your team until you publish.'}
-      </p>
+      <p className="ef-hint">{words.hint}</p>
     </form>
   );
 }
@@ -175,7 +231,17 @@ function lastChange(feature: FeatureState, session: StudioSession): string {
   return `Version ${feature.active.version}, ${origin}${since ? `. Since ${since}` : ''}.`;
 }
 
-function CustomizationRow({ feature }: { readonly feature: FeatureState }): ReactNode {
+export function CustomizationRow({
+  feature,
+  where,
+  place,
+}: {
+  readonly feature: FeatureState;
+  /** Where it shows, when Home is about a page ("Shows on this job page."). */
+  readonly where?: string;
+  /** The slot its drafts stay placed in, when Home is about a page. */
+  readonly place?: string;
+}): ReactNode {
   const session = useStudioSession();
   const { navigate, words, client } = session;
   const name = featureName(feature.feature, feature.name);
@@ -202,6 +268,7 @@ function CustomizationRow({ feature }: { readonly feature: FeatureState }): Reac
             </span>
           ) : null}
           {origin ? ' ' : null}
+          {where ? <span data-testid="feature-where">{where} </span> : null}
           <span>{lastChange(feature, session)}</span>
         </p>
         {resume ? <p className="ef-row__note">You have a draft in progress.</p> : null}
@@ -221,6 +288,7 @@ function CustomizationRow({ feature }: { readonly feature: FeatureState }): Reac
                 feature: feature.feature,
                 conversation: resume,
                 prompt: null,
+                ...(place ? { place } : {}),
               })
             }
           >
@@ -253,12 +321,38 @@ function CustomizationRow({ feature }: { readonly feature: FeatureState }): Reac
   );
 }
 
-export function Home(): ReactNode {
+/** Back to the Home of the page Studio was opened on. */
+function BackToPage(): ReactNode {
+  const { entry, navigate } = useStudioSession();
+  return (
+    <button
+      type="button"
+      className="ef-button ef-button--quiet ef-home__back"
+      data-testid="studio-back-to-page"
+      onClick={() => navigate({ name: 'home' })}
+    >
+      <Icon name="back" />
+      Back to {thisPage(entry)}
+    </button>
+  );
+}
+
+/**
+ * Every customization, and ways to start something new. `fromPage`: Studio was opened on a page,
+ * whose own Home (`page-home.tsx`) is one step back; `startNew` picks "Something new".
+ */
+export function Home({
+  fromPage = false,
+  startNew = false,
+}: {
+  readonly fromPage?: boolean;
+  readonly startNew?: boolean;
+}): ReactNode {
   const session = useStudioSession();
   const uid = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const { features, featuresProblem, refresh, authoringBlank } = session;
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(startNew ? NEW : null);
   if (features === null) {
     return featuresProblem ? (
       <div className="ef-notice ef-notice--danger" role="alert" data-testid="studio-problem">
@@ -285,13 +379,14 @@ export function Home(): ReactNode {
     ((picked === NEW && authoringBlank) || authorable.some((f) => f.feature === picked))
       ? picked
       : (authorable[0]?.feature ?? (authoringBlank ? NEW : ''));
-  const startNew = () => {
+  const pickNew = () => {
     setPicked(NEW);
     input.current?.focus();
     input.current?.scrollIntoView?.({ block: 'center' });
   };
   return (
     <div className="ef-home" data-testid="studio-home">
+      {fromPage ? <BackToPage /> : null}
       {prompting ? (
         <Prompt
           features={authorable}
@@ -334,7 +429,7 @@ export function Home(): ReactNode {
         )}
       </section>
       {/* With nothing to change yet, the prompt itself starts something new. */}
-      {authoringBlank && authorable.length > 0 ? <StartCard onStart={startNew} /> : null}
+      {authoringBlank && authorable.length > 0 ? <StartCard onStart={pickNew} /> : null}
       {templates.length > 0 ? <Templates features={templates} /> : null}
     </div>
   );

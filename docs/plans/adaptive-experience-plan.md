@@ -784,7 +784,7 @@ the final review requested, then productize only what the experiment proves.
 
 **Status (2026-12-05):** E6-x done (`docs/phase4/e6x-region-experiment.md`). E6-p done on
 `wp/e6-regions` (ADR-0031 accepted, with what changed from the sketch below): a tenant admin
-rearranges the job page from Studio ("Rearrange this page": region editor or chat), previews it
+rearranges the job page from Studio (Customize, then "Rearrange this job page": region editor or chat), previews it
 in place, and publishes it after review. Navigation customization (§11.2) is not started.
 
 | §13 layer       | Replaceable regions (E6-p)                                                                                                                                                                                            |

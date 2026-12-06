@@ -401,9 +401,22 @@ fn differences_the_deriver_does_not_recognize_are_unclassified() {
     assert_eq!(
         slot,
         vec![
-            json!({ "fact": "unclassified", "reason": "manifest.ui", "subject": "job.details.sidebar" })
+            json!({ "fact": "unclassified", "reason": "panel.added", "subject": "job.details.sidebar" })
         ]
     );
+    // The slot a new panel needs is part of the panel's fact, not a second one.
+    let with_slot = base_with(|built| {
+        built.manifest["ui"] = json!({ "job.details.sidebar": {
+            "path": "ui/sidebar.json",
+            "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }});
+        built.manifest["requires"]["slots"] = json!({ "job.details.sidebar": "^1.0.0" });
+        built.ui.insert(
+            "job.details.sidebar".to_owned(),
+            json!({ "protocol": 1, "data": {}, "root": { "type": "text", "value": "Hi" } }),
+        );
+    });
+    assert_eq!(slot, with_slot);
 
     let permission = base_with(|built| {
         built.manifest["permissions"] = json!(["inspections.write", "jobs.read"]);

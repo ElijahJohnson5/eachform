@@ -154,7 +154,10 @@ interface Entry {
   readonly catalog: CatalogOptions | undefined;
   /** The registration kind and name its schema warnings are filed under. */
   readonly warningsOf?: { readonly kind: RegistrationWarning['kind']; readonly name: string };
-  /** Whether plans can use this kind at all (slots and components: never; regions: yes). */
+  /**
+   * Whether plans can use this capability (components: never; slots: replaceable regions, and
+   * slots with access classes for panels).
+   */
   readonly plannable: boolean;
   /** Short name people read (regions and blocks). */
   readonly label?: string | undefined;
@@ -201,7 +204,11 @@ export function exportCatalog(
       relationships: [...allowlists(slot.resources, slot.actions), ...places],
       catalog: slot.catalog,
       warningsOf: { kind: 'slot', name: slot.name },
-      plannable: slot.region !== undefined,
+      // A plan may place a panel in a slot whose panels reach their records through access
+      // classes (lists anchored to the slot context); a slot with only a record rule keyed by
+      // feature id can never admit a new feature's collections. A replaceable region takes a
+      // layout (ADR-0031).
+      plannable: slot.region !== undefined || (slot.accessClasses?.size ?? 0) > 0,
       label: slot.region?.label,
     });
   }
@@ -341,7 +348,14 @@ export function exportCatalog(
 
     const optedIn = entry.catalog?.authorable === true;
     let authorable = optedIn && entry.plannable;
-    if (optedIn && !entry.plannable) {
+    if (optedIn && !entry.plannable && entry.kind === 'slot') {
+      diagnose(
+        'catalog.slot_not_authorable',
+        'info',
+        `slot ${entry.name} has no access classes, so a plan's panel could not reach its own records there`,
+        fix(entry.kind, entry.name, 'add accessClasses, or drop catalog.authorable'),
+      );
+    } else if (optedIn && !entry.plannable) {
       diagnose(
         `catalog.${entry.kind}_not_authorable`,
         'info',
@@ -443,18 +457,22 @@ export function exportCatalog(
 }
 
 /**
- * The catalog `storage` section: fixed support plus each page surface's and each replaceable
- * region's access classes.
+ * The catalog `storage` section: fixed support plus the access classes of each page surface, of
+ * each slot that has some (panels list records there too) and of each replaceable region.
  */
 function storageSupport(sources: ContractSources): StorageSupport {
   const surfaces: Record<string, SurfaceStorage> = {};
+  for (const slot of sources.slots.values()) {
+    if (!slot.accessClasses || slot.accessClasses.size === 0) continue;
+    const accessClasses: Record<string, AccessClass> = {};
+    const named = [...slot.accessClasses].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const [name, accessClass] of named) accessClasses[name] = catalogAccessClass(accessClass);
+    surfaces[slot.name] = { accessClasses };
+  }
   const regions = [...sources.slots.values()].flatMap((slot) =>
     slot.region ? [slot.region.surface] : [],
   );
-  const all = [...(sources.pageSurfaces?.values() ?? []), ...regions].toSorted((a, b) =>
-    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-  );
-  for (const surface of all) {
+  for (const surface of [...(sources.pageSurfaces?.values() ?? []), ...regions]) {
     const accessClasses: Record<string, AccessClass> = {};
     const named = [...surface.accessClasses].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     for (const [name, accessClass] of named) accessClasses[name] = catalogAccessClass(accessClass);

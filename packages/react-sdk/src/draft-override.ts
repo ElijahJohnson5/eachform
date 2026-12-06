@@ -37,6 +37,12 @@ export interface DraftOverride {
   readonly feature: string;
   /** Page slugs the draft has: these pages render the draft. */
   readonly slugs: readonly string[];
+  /**
+   * Panels the draft puts in host slots, slot name to the panel's slug (read through `client`
+   * like a page, with the slot context as its page context): these slots show the draft's panel
+   * in place of the feature's installed one.
+   */
+  readonly slots?: Readonly<Record<string, string>>;
   /** Which draft, e.g. "Draft 3" or "Not saved yet". */
   readonly label: string;
   /** What the data is, e.g. "Real data · nothing you do here is saved". */
@@ -107,6 +113,16 @@ export function useDraftRegion(
   const region =
     override?.regions && Object.hasOwn(override.regions, name) ? override.regions[name] : undefined;
   return override !== null && region !== undefined ? { override, region } : null;
+}
+
+/** The override's panel for slot `name` (its slug), if the tab has one that covers it. */
+export function useDraftSlot(
+  name: string,
+): { readonly override: DraftOverride; readonly slug: string } | null {
+  const override = useSyncExternalStore(subscribe, draftOverride.get, () => null);
+  const slug =
+    override?.slots && Object.hasOwn(override.slots, name) ? override.slots[name] : undefined;
+  return override !== null && slug !== undefined ? { override, slug } : null;
 }
 
 /** Whether this tab shows a draft page in place now (Studio offers to look at it). */

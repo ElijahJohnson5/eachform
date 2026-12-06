@@ -37,6 +37,9 @@
  *   stable identifiers: labels never change storage, data keys or form ids.
  * - Regions (ADR-0031): one UI tree per reshaped region under `ui` (`lower-regions.ts`).
  * - Ranges are `^<catalog version>` of each capability used; permissions are the plan's.
+ * - A page on a host slot is a panel there (`panels.ts`): its tree is `ui/<id>.json` under the
+ *   manifest's `ui[<slot>]` with the slot in `requires.slots`, starts with its title as a strong
+ *   text, and binds the slot context as `slot.<path>` like a page's route context.
  *
  * Same plan and catalog, same bytes: JSON is written in RFC 8785 member order, pretty-printed,
  * and every digest is over the canonical form.
@@ -63,11 +66,12 @@ import { controlFor } from './controls.ts';
 import { formBinder, formChildren, formUsesExpressions } from './expression-lower.ts';
 import { kindControlNode } from './kind-lower.ts';
 import { boardView } from './lower-board.ts';
-import { fieldsNode, inputExpression, withLinks } from './lower-fields.ts';
+import { fieldsNode, inputExpression, linkNode, withLinks } from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
 import { placedRegionBlocks, regionPath, regionTree } from './lower-regions.ts';
 import { summaryView } from './lower-summary.ts';
 import { pageParents, parentLink } from './page-parents.ts';
+import { isPanel, liftPanelLinks } from './panels.ts';
 import { referenceSource } from './references.ts';
 import type { ReferenceSource } from './references.ts';
 
@@ -81,8 +85,8 @@ export interface LoweredFile {
 export interface LoweredBundle {
   readonly manifest: FeatureManifest;
   /**
-   * `manifest.json` first, then `pages/<id>.json` in page-id order, `regions/<region>.json` in
-   * region order, then `storage.json`.
+   * `manifest.json` first, then `pages/<id>.json` and `ui/<id>.json` (panels) in page-id order,
+   * `regions/<region>.json` in region order, then `storage.json`.
    */
   readonly files: readonly LoweredFile[];
   /** Canonical digest of the manifest (what `eachform dev pin` records). */
@@ -379,6 +383,22 @@ export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: Capabilit
   return tree;
 }
 
+/** The UI tree of a panel on a host slot: its title, the page's views, then its own links. */
+function panelTree(page: PlanPage, plan: FeaturePlan, catalog: CapabilityCatalog): UiTree {
+  const lifted = liftPanelLinks(page);
+  const tree = pageTree(lifted.page, plan, catalog);
+  const heading = { type: 'text', value: page.title, tone: 'strong' };
+  const slotOnly: Scope = { prefix: 'data', record: false };
+  const links = lifted.links.map((link) => linkNode(link, slotOnly, plan));
+  const root =
+    tree.root.type === 'stack' && tree.root.gap === 'lg'
+      ? { ...tree.root, children: [heading, ...tree.root.children, ...links] }
+      : { type: 'stack', gap: 'md', children: [heading, tree.root, ...links] };
+  const panel = { ...tree, root };
+  validateValue('ui-tree', panel);
+  return panel;
+}
+
 /**
  * Lowers a plan that {@link checkPlan} accepted into bundle files. Validates every file it
  * produces as its protocol document.
@@ -394,6 +414,8 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
   const resources: Record<string, string> = {};
   const actions: Record<string, string> = {};
   const pageSurfaces: Record<string, string> = {};
+  const slots: Record<string, string> = {};
+  const ui: FeatureManifest['ui'] = {};
   const pages: NonNullable<FeatureManifest['pages']> = {};
   const files: LoweredFile[] = [];
   for (const [id, page] of Object.entries(plan.pages).toSorted(([a], [b]) => (a < b ? -1 : 1))) {
@@ -405,16 +427,25 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
         for (const name of stepActions(view)) actions[name] = range(`action:${name}`);
       }
     }
-    pageSurfaces[page.surface] = range(`pageSurface:${page.surface}`);
-    const tree = pageTree(page, plan, catalog);
+    const panel = isPanel(catalog, page);
+    if (panel) {
+      slots[page.surface] = range(`slot:${page.surface}`);
+    } else {
+      pageSurfaces[page.surface] = range(`pageSurface:${page.surface}`);
+    }
+    const tree = panel ? panelTree(page, plan, catalog) : pageTree(page, plan, catalog);
     // The resources reference fields read (ADR-0035).
     for (const source of Object.values(tree.data)) {
       if (source !== undefined && 'resource' in source) {
         resources[source.resource] = range(`resource:${source.resource}`);
       }
     }
-    const path = `pages/${id}.json`;
+    const path = `${panel ? 'ui' : 'pages'}/${id}.json`;
     files.push({ path, text: stableJson(tree) });
+    if (panel) {
+      ui[page.surface] = { path, digest: digestJson(tree) };
+      continue;
+    }
     pages[id] = {
       surface: page.surface,
       slug: page.slug,
@@ -424,9 +455,7 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
       ui: { path, digest: digestJson(tree) },
     };
   }
-  const slots: Record<string, string> = {};
   const components: Record<string, string> = {};
-  const ui: FeatureManifest['ui'] = {};
   const regions = Object.entries(plan.regions ?? {}).toSorted(([a], [b]) => (a < b ? -1 : 1));
   for (const [name, region] of regions) {
     if (region === undefined) continue;
@@ -465,6 +494,7 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
       actions,
       hooks: {},
       components,
+      // At least one when present (a feature with only panels or layouts has none).
       ...(Object.keys(pageSurfaces).length > 0 ? { pageSurfaces } : {}),
     },
     permissions: [...plan.permissions].toSorted(),
