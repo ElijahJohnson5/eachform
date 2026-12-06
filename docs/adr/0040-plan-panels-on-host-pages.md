@@ -49,13 +49,19 @@ The runtime refused queries and links in slot trees for the same reason.
 ## Consequences
 
 - A panel publish changes `manifest.ui`, which change facts leave unclassified. It therefore
-  floors to provider review even under Recommended. The review text says the feature "shows
-  something in <slot> on a page of the app" and "changes what the feature shows in <slot>",
-  still prefixed by the generic unclassified sentence. A `panel.added` policy class is a
+  floors to provider review even under Recommended. The deriver says it once: `panel.added`
+  (or `panel.removed`, `manifest.ui` for a change), with the slot it needs folded in. The tenant
+  reads "Adds a panel to the sidebar of the job details page: this kind of change is reviewed
+  before it goes live", the place taken from the contract's slot description (carried in the
+  decision's inputs, so a replay says the same). A policy class that lets panels go live is a
   follow-up.
-- A slot's `permissions` apply to every panel in it. The reference sidebar requires
-  `inspections.write` (from Installation Compliance's action), so plans that add a panel there
-  must request it. Splitting slot permissions per panel is a follow-up.
+- A slot's `permissions` apply to every panel in it: the server SDK requires them to cover every
+  action the slot allowlists, so they state every scope any panel there can use. The reference
+  sidebar allowlists Installation Compliance's `jobs.recordInspection`, so it requires
+  `inspections.write`, and a plan that adds a read-only panel there must request it too. Narrowing
+  it would mean dropping that action from the slot (breaking the inspection panel) or weakening
+  that rule, so Studio's changelog says why instead ("…, needed to show a panel in the sidebar of
+  the job details page"). A read-only slot for tenant panels is the follow-up.
 - Forms in panels are not supported. Writing from a host page means linking to a feature page.
 
 ## Verification

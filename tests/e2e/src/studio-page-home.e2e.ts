@@ -16,9 +16,10 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { JOBS, USERS } from './harness.ts';
+import { consolePage, ENV_PATH } from './m5/stack.ts';
 import { REPO } from './managed/stack.ts';
 import { signIn } from './pages.ts';
-import { approveWaiting } from './reviews.ts';
+import { approveWaiting, waitingReview } from './reviews.ts';
 import { featuresOf, setPreset, startBlankStack } from './studio-blank/stack.ts';
 import { liveInEditor, useTemplate } from './studio-blank/steps.ts';
 import {
@@ -181,6 +182,17 @@ describe('Customize on a job page', () => {
     await draft.getByText('Equipment on this job').waitFor(LONG);
     // With no equipment yet, the panel still offers the page that adds it.
     await draft.getByRole('link', { name: 'Add equipment' }).waitFor(LONG);
+    // What changed names the place, and says why a permission the panel never uses is asked for.
+    const drafted = editor(admin).getByTestId('authoring-turn').last();
+    await drafted
+      .getByText('Added the panel “Equipment on this job” to the sidebar of the job details page')
+      .waitFor(LONG);
+    await drafted
+      .getByText(
+        /Record an installation inspection.*needed to show a panel in the sidebar of the job details page/,
+      )
+      .waitFor(LONG);
+    expect(await drawer.textContent()).not.toContain('job.details');
     expect(await draft.textContent()).toContain('Real data · nothing you do here is saved');
     await previewed;
     await shot(admin, 'job-page-draft-in-place');
@@ -205,16 +217,30 @@ describe('Customize on a job page', () => {
     // A new panel on a host page is reviewed by the provider even under Recommended.
     await editor(admin).getByRole('button', { name: 'Publish', exact: true }).click();
     const dialog = admin.getByRole('dialog', { name: 'Publish to your team?' });
-    await dialog.waitFor(LONG);
-    await admin.waitForTimeout(3000);
-    await shot(admin, 'publish-dialog');
-    await dialog
+    const outlook = dialog
       .getByTestId('policy-outlook')
-      .and(admin.locator('[data-outcome="review"]'))
+      .and(admin.locator('[data-outcome="review"]'));
+    await outlook.waitFor(LONG);
+    // One plain reason, naming the place as the provider's contract describes it.
+    await outlook
+      .getByText(
+        'Adds a panel to the sidebar of the job details page: this kind of change is reviewed before it goes live.',
+      )
       .waitFor(LONG);
+    expect(await dialog.textContent()).not.toContain('job.details');
     await shot(admin, 'publish-dialog');
     await dialog.getByRole('button', { name: 'Publish', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
+    if (SCREENS !== undefined) {
+      // What the provider reviews in the Console.
+      const waiting = await waitingReview(eachform, APP_ENV, 'tenant-a', 'publish');
+      const owner = await consolePage(browser, stack().managementUrl);
+      await owner.setViewportSize({ width: 1280, height: 1000 });
+      await owner.goto(`${ENV_PATH}/reviews/${String(prop(waiting, 'id'))}`);
+      await owner.getByRole('button', { name: /^Approve and publish$/ }).waitFor(LONG);
+      await shot(owner, 'console-review');
+      await owner.context().close();
+    }
     await approveWaiting(eachform, APP_ENV, 'tenant-a', 'publish');
     await nextGeneration(before);
     await liveInEditor(admin);
@@ -241,6 +267,8 @@ describe('Customize on a job page', () => {
     expect((await saved).status()).toBe(200);
     await supervisor.goto(`/jobs/${JOB.id}`);
     await sidebar.getByText('Torque wrench').waitFor(LONG);
+    // A field left empty reads as a dash, and as "Not set" to a screen reader.
+    await sidebar.getByText('Not set').waitFor(LONG);
     await shot(sidebar, 'job-sidebar-published');
     // Another job's page lists only its own equipment.
     await supervisor.goto(`/jobs/${OTHER_JOB.id}`);
@@ -255,6 +283,14 @@ describe('Customize on a job page', () => {
     const row = drawer.getByTestId(`customization-${feature}`);
     await row.getByTestId('feature-where').getByText('Shows on this job page.').waitFor(LONG);
     await shot(admin, 'job-page-home-with-panel');
+    // Its history says what each version did, in the same words.
+    await row.getByRole('button', { name: 'History of Job equipment' }).click();
+    const history = drawer.getByTestId('studio-history');
+    await history.getByTestId('revision').first().waitFor(LONG);
+    await admin.waitForTimeout(500);
+    await shot(admin, 'job-page-history');
+    expect(await history.textContent()).not.toContain('job.details');
+    await history.getByRole('button', { name: 'All customizations' }).click();
     await row.getByRole('button', { name: /^(Change|Continue changing) Job equipment$/ }).click();
     await editor(admin)
       .getByRole('heading', { name: 'Job equipment', exact: true })
