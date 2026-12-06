@@ -43,11 +43,7 @@
     "renderer": { "$ref": "#/$defs/renderer" },
     "storage": { "$ref": "#/$defs/storage" },
     "roles": { "$ref": "#/$defs/declaredRoles" },
-    "diagnostics": {
-      "type": "array",
-      "maxItems": 512,
-      "items": { "$ref": "#/$defs/diagnostic" }
-    }
+    "diagnostics": { "type": "array", "maxItems": 512, "items": { "$ref": "#/$defs/diagnostic" } }
   },
   "$defs": {
     "capabilityKind": {
@@ -117,12 +113,16 @@
           "maxItems": 64,
           "items": { "$ref": "#/$defs/relationship" }
         },
-        "effect": {
-          "$ref": "#/$defs/effect"
-        },
+        "effect": { "$ref": "#/$defs/effect" },
         "roles": {
           "description": "Roles the host declares may use this capability (for example the roles its page-surface rule admits, or the roles that may run an action). Declared, never a grant: the host's own rule decides each request.",
           "$ref": "#/$defs/roleList"
+        },
+        "label": {
+          "description": "A short name people read for it in Studio and reviews (for example a host block's card title, `Inspection`), where the name and description are not enough. Provider metadata.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
         }
       }
     },
@@ -137,9 +137,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["description"],
-        "properties": {
-          "description": { "$ref": "common.schema.json#/$defs/description" }
-        }
+        "properties": { "description": { "$ref": "common.schema.json#/$defs/description" } }
       }
     },
     "effect": {
@@ -156,23 +154,15 @@
     },
     "relationship": {
       "title": "CapabilityRelationship",
-      "description": "A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target; `label` points at the name people read for each named entity.",
+      "description": "A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `places`: a replaceable region (a slot with a contract `region`, ADR-0031) lets a layout place the target host block (a `component`), in the order of the host's default screen. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target; `label` points at the name people read for each named entity.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "type": "string", "enum": ["reads", "triggers", "opens", "names"] },
+        "type": { "type": "string", "enum": ["reads", "triggers", "opens", "names", "places"] },
         "target": { "$ref": "#/$defs/capabilityId" },
-        "field": {
-          "type": "string",
-          "maxLength": 256,
-          "pattern": "^(/[A-Za-z0-9_]+){1,8}$"
-        },
-        "entity": {
-          "type": "string",
-          "maxLength": 64,
-          "pattern": "^[a-z][A-Za-z0-9]*$"
-        },
+        "field": { "type": "string", "maxLength": 256, "pattern": "^(/[A-Za-z0-9_]+){1,8}$" },
+        "entity": { "type": "string", "maxLength": 64, "pattern": "^[a-z][A-Za-z0-9]*$" },
         "label": {
           "description": "`names` on a list (ADR-0035): a JSON Pointer to the member of each element that people read as the entity's name (e.g. `/items/name` next to `field` `/items/id`), so a feature can offer and show references to the entity by name.",
           "type": "string",
@@ -265,11 +255,7 @@
           "additionalProperties": false,
           "required": ["entity"],
           "properties": {
-            "entity": {
-              "type": "string",
-              "maxLength": 64,
-              "pattern": "^[a-z][A-Za-z0-9]*$"
-            },
+            "entity": { "type": "string", "maxLength": 64, "pattern": "^[a-z][A-Za-z0-9]*$" },
             "context": {
               "description": "The route-context field that names the anchor entity, where a create or an anchored list takes it from.",
               "$ref": "common.schema.json#/$defs/fieldName"

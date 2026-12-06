@@ -82,8 +82,12 @@ describe('Home opened from a page', () => {
     expect(within(row).getByRole('button', { name: 'Change Equipment management' })).toBeDefined();
     // Not installed, so not on this page.
     expect(within(here).queryByTestId('customization-customer-issue-tracking')).toBeNull();
-    // A page with a region but no region editor yet: nothing is offered that does nothing.
-    expect(screen.queryByTestId('studio-rearrange')).toBeNull();
+    // The page has a region: Rearrange opens the region editor (E6-p).
+    const rearrange = screen.getByTestId('studio-rearrange');
+    expect(
+      within(rearrange).getByRole('heading', { name: 'Rearrange this job page' }),
+    ).toBeDefined();
+    expect(within(rearrange).getByRole('button', { name: 'Rearrange' })).toBeDefined();
     expect(screen.getByTestId('studio-elsewhere')).toBeDefined();
   });
 

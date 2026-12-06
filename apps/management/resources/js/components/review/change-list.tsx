@@ -14,14 +14,23 @@ const SIGNS = {
  * What a request changes for the tenant, one sentence per change, with a gutter mark per kind
  * (the sentence itself says it, so the mark is hidden from screen readers).
  */
-export function ChangeList({ summary }: { summary: ChangeSummary }) {
+export function ChangeList({
+  summary,
+  rearranges = false,
+}: {
+  summary: ChangeSummary;
+  /** The request also changes a page's layout (shown in its own section). */
+  rearranges?: boolean;
+}) {
   const changes = describeChanges(summary);
   if (changes.length === 0) {
     return (
       <p className="text-sm text-graphite">
         {summary.firstPublish
           ? 'Turns the feature on for this tenant, with nothing on its pages yet.'
-          : 'Nothing people see changes: the pages, records and permissions are the same as the installed revision.'}
+          : rearranges
+            ? 'The pages, records and permissions are the same as the installed revision; only a page’s layout changes (below).'
+            : 'Nothing people see changes: the pages, records and permissions are the same as the installed revision.'}
       </p>
     );
   }

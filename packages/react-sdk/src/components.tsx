@@ -30,6 +30,7 @@ import type {
   PanelFallbackProps,
   PanelProps,
   SelectProps,
+  ColumnsProps,
   StackProps,
   SubmitStatusProps,
   TextProps,
@@ -83,6 +84,7 @@ export type {
   RevealProps,
   SelectOptionProps,
   SelectProps,
+  ColumnsProps,
   StackProps,
   SubmitState,
   SubmitStatusProps,
@@ -104,6 +106,11 @@ export type {
 
 export function DefaultStack({ gap, children }: StackProps): ReactNode {
   return <div className={`eachform-stack eachform-stack--${gap}`}>{children}</div>;
+}
+
+/** A region row: cells side by side, stacked on a narrow screen (`.eachform-columns`). */
+export function DefaultColumns({ cells, children }: ColumnsProps): ReactNode {
+  return <div className={`eachform-columns eachform-columns--${cells}`}>{children}</div>;
 }
 
 export function DefaultText({ tone, children }: TextProps): ReactNode {
@@ -454,6 +461,7 @@ export function DefaultSubmitStatus({
 
 export const defaultComponents: HostComponents = {
   Stack: DefaultStack,
+  Columns: DefaultColumns,
   Text: DefaultText,
   Badge: DefaultBadge,
   Alert: DefaultAlert,

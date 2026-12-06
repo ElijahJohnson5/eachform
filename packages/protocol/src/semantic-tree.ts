@@ -6,6 +6,7 @@ import { KIND_FIELD_TYPES } from './field-kinds.ts';
 import { MAX_BOARDS, checkBoardNode } from './semantic-board.ts';
 import { has, isObject, object } from './semantic-json.ts';
 import type { JsonObject } from './semantic-json.ts';
+import { checkRegionLayout } from './semantic-region.ts';
 import { checkAggregates, checkSummaryNode } from './semantic-summary.ts';
 import { checkFormSteps } from './sequence.ts';
 
@@ -350,6 +351,7 @@ export function checkUiTree(tree: unknown): void {
   }
   checkAggregates(data);
   new TreeWalk(data).visit(isObject(tree) ? tree['root'] : undefined, 1);
+  checkRegionLayout(isObject(tree) ? tree['root'] : undefined);
 }
 
 /**

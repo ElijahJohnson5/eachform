@@ -8,6 +8,7 @@ import type {
   AccessClassOptions,
   PageSurfaceOptions,
   RegisteredPageSurface,
+  RegisteredRegion,
   RegisteredSlot,
   SlotOptions,
   SlotRecordOptions,
@@ -68,6 +69,7 @@ export function registerSlot<C extends SchemaSource, THost>(
   state: ServerState,
   name: string,
   options: SlotOptions<C, THost>,
+  region?: (slot: RegisteredSlot) => RegisteredRegion,
 ): void {
   const label = `slot ${name}`;
   assertNew(state.slots, name, label);
@@ -90,7 +92,7 @@ export function registerSlot<C extends SchemaSource, THost>(
     options.accessClasses as Readonly<Record<string, AccessClassOptions<unknown>>> | undefined,
     contextProperties(context.compiled.json),
   );
-  const record: RegisteredSlot = {
+  const slot: RegisteredSlot = {
     name,
     version: options.version,
     description: options.description,
@@ -102,6 +104,7 @@ export function registerSlot<C extends SchemaSource, THost>(
     ...(accessClasses.size > 0 ? { accessClasses } : {}),
     catalog: checkCatalogOptions(label, options.catalog),
   };
+  const record: RegisteredSlot = region ? { ...slot, region: region(slot) } : slot;
   commitRegistration(
     state,
     label,

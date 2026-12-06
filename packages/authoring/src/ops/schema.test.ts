@@ -160,6 +160,21 @@ const VALID: readonly PlanOp[] = [
     columnLimit: 8,
   },
   {
+    op: 'replaceRegion',
+    region: 'job.details.main',
+    definition: {
+      layout: [{ cells: [{ block: 'jobChecklist' }, { view: 'equipment' }] }],
+      views: [
+        {
+          id: 'equipment',
+          kind: 'list',
+          collection: 'equipment',
+          fields: [{ label: 'Name', value: { field: 'name' } }],
+        },
+      ],
+    },
+  },
+  {
     op: 'setFieldCondition',
     page: 'issues',
     view: 'edit',

@@ -110,11 +110,14 @@ export function buildBundle(sources: ContractSources): ContractBundle {
   for (const slot of sources.slots.values()) {
     const context = schemaKey('slot', slot.name, 'context');
     schemas[context] = slot.context.json;
+    const [first, ...rest] = slot.region?.blocks ?? [];
     slots[slot.name] = {
       version: slot.version,
       description: slot.description,
       context,
       permissions: [...slot.permissions],
+      // A replaceable region (ADR-0031): which blocks a layout may place.
+      ...(first === undefined ? {} : { region: { modes: ['replace'], blocks: [first, ...rest] } }),
     };
   }
   for (const component of sources.components.values()) {

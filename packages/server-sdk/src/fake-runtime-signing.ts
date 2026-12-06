@@ -132,6 +132,8 @@ export interface TestIndexOptions {
   readonly generation: number;
   /** Tenant to the hooks it has guards on (sorted for you). Default none. */
   readonly tenants?: Readonly<Record<string, readonly string[]>>;
+  /** Tenant to the slots (and regions) it has feature UI in (sorted for you). Default none. */
+  readonly slots?: Readonly<Record<string, readonly string[]>>;
   /** `utcSeconds`. */
   readonly issuedAt: string;
   /** `utcSeconds`, after `issuedAt`. */
@@ -140,14 +142,27 @@ export interface TestIndexOptions {
   readonly snapshot?: string;
 }
 
+/** `values` sorted and unique, or `undefined` when there are none. */
+function sorted(values: readonly string[] | undefined): [string, ...string[]] | undefined {
+  const [first, ...rest] = [...new Set(values ?? [])].toSorted();
+  return first === undefined ? undefined : [first, ...rest];
+}
+
 /** An `installation-index` document for tests (validated). */
 export function testInstallationIndex(options: TestIndexOptions): InstallationIndex {
+  const names = new Set([
+    ...Object.keys(options.tenants ?? {}),
+    ...Object.keys(options.slots ?? {}),
+  ]);
   const tenants: InstallationIndex['tenants'] = {};
-  for (const [tenant, hooks] of Object.entries(options.tenants ?? {}).toSorted(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  )) {
-    const [first, ...rest] = [...new Set(hooks)].toSorted();
-    if (first !== undefined) tenants[tenant] = { hooks: [first, ...rest] };
+  for (const tenant of [...names].toSorted()) {
+    const hooks = sorted(options.tenants?.[tenant]);
+    const slots = sorted(options.slots?.[tenant]);
+    if (hooks === undefined && slots === undefined) continue;
+    tenants[tenant] = {
+      ...(hooks === undefined ? {} : { hooks }),
+      ...(slots === undefined ? {} : { slots }),
+    };
   }
   const index: InstallationIndex = {
     protocol: 1,

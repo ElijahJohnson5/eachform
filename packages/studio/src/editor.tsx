@@ -17,6 +17,7 @@ import { PreviewPane } from './preview-pane.tsx';
 import type { EditControls } from './preview-pane.tsx';
 import { PublishDialog, usePublish } from './publish.tsx';
 import type { PublishFlow } from './publish.tsx';
+import { RegionEditor } from './region-editor.tsx';
 import { FeatureTitle } from './rename.tsx';
 import { knownFeature, useStudioSession } from './session.tsx';
 import { draftStatus, featureStatus } from './status.ts';
@@ -33,6 +34,12 @@ type Tab = 'chat' | 'preview' | 'changes';
 const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: 'chat', label: 'Chat' },
   { id: 'preview', label: 'Preview' },
+  { id: 'changes', label: 'Changes' },
+];
+/** Rearranging a region: the region editor is the second tab. */
+const REGION_TABS: readonly { readonly id: Tab; readonly label: string }[] = [
+  { id: 'chat', label: 'Chat' },
+  { id: 'preview', label: 'Layout' },
   { id: 'changes', label: 'Changes' },
 ];
 
@@ -119,6 +126,7 @@ export function Editor({
   conversation,
   prompt,
   called = null,
+  region = null,
   place = null,
 }: {
   /** The feature, or `null` to start a new feature of the organization's own. */
@@ -126,6 +134,8 @@ export function Editor({
   readonly conversation: string | null;
   readonly prompt: string | null;
   readonly called?: string | null;
+  /** A region to rearrange (ADR-0031): the region editor takes the preview's place. */
+  readonly region?: string | null;
   /** The host slot the conversation drafts for ("Add something here"), if any. */
   readonly place?: string | null;
 }): ReactNode {
@@ -140,7 +150,8 @@ export function Editor({
   const root = useRef<HTMLDivElement>(null);
   const width = useWidth(root);
   const split = width >= SPLIT_WIDTH;
-  const [tab, setTab] = useState<Tab>('chat');
+  // Rearranging a region opens on its layout; the chat is one tab away.
+  const [tab, setTab] = useState<Tab>(region === null ? 'chat' : 'preview');
   const [editing, setEditing] = useState(false);
   const uid = useId();
   const { view, phase } = state;
@@ -188,13 +199,14 @@ export function Editor({
     rememberConversation(client.instance, feature, null);
     navigate({ name: 'editor', feature, conversation: null, prompt: null, place: drafting });
   };
+  const tabs = region === null ? TABS : REGION_TABS;
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const index = TABS.findIndex((candidate) => candidate.id === tab);
+    const index = tabs.findIndex((candidate) => candidate.id === tab);
     const next =
       event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1 : null;
     if (next === null) return;
     event.preventDefault();
-    const target = TABS[(next + TABS.length) % TABS.length];
+    const target = tabs[(next + tabs.length) % tabs.length];
     if (!target) return;
     setTab(target.id);
     document.getElementById(`${uid}-tab-${target.id}`)?.focus();
@@ -220,11 +232,27 @@ export function Editor({
       problem={problem}
     />
   );
+  const regionOutline =
+    region === null ? undefined : view?.regions?.find((candidate) => candidate.name === region);
   const panes: Record<Tab, ReactNode> = {
     chat,
-    preview: view ? (
-      <PreviewPane view={view} name={name} working={state.turns.working} edit={editControls} />
-    ) : null,
+    preview:
+      view && region !== null ? (
+        regionOutline ? (
+          <RegionEditor
+            region={regionOutline}
+            view={view}
+            busy={state.busy}
+            onSave={(batch) => state.turns.edit(batch)}
+          />
+        ) : (
+          <p className="ef-empty" data-testid="region-unavailable">
+            {name} can’t rearrange this page.
+          </p>
+        )
+      ) : view ? (
+        <PreviewPane view={view} name={name} working={state.turns.working} edit={editControls} />
+      ) : null,
     changes: view ? <ChangesPane view={view} /> : null,
   };
   const changeCount =
@@ -314,7 +342,7 @@ export function Editor({
       ) : (
         <div className="ef-editor__tabs">
           <div className="ef-tabs" role="tablist" aria-label="Editor">
-            {TABS.map((candidate) => (
+            {tabs.map((candidate) => (
               <button
                 key={candidate.id}
                 id={`${uid}-tab-${candidate.id}`}
@@ -334,7 +362,7 @@ export function Editor({
               </button>
             ))}
           </div>
-          {TABS.map((candidate) => (
+          {tabs.map((candidate) => (
             <div
               key={candidate.id}
               id={`${uid}-panel-${candidate.id}`}

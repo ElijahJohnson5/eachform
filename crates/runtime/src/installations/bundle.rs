@@ -4,14 +4,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use eachform_protocol::{
-    ContractBundle, Document, FeatureManifest, FeatureStorage, decode, semver,
+    ContractBundle, Document, FeatureManifest, FeatureStorage, check_page_not_region,
+    check_region_tree, decode, semver,
 };
 
 use super::files::{
     check_pin, json_digest, max_bytes, panel_id, read_inside, read_pinned, resolve_inside,
 };
 use super::panels::{check_references, check_servable, check_servable_page, load_panel};
-use super::trees::{check_page_tree, check_slot_tree};
+use super::trees::{check_page_tree, check_region_access, check_slot_tree};
 use super::{ConfigError, LoadedFeature, MAX_AUX_FILE_BYTES, fail};
 use crate::sandbox::{MAX_MODULE_BYTES, SandboxEngine};
 
@@ -119,7 +120,20 @@ fn load_feature_dir(
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         let mut panel = load_panel(panel_id(&file.path), &bytes)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        check_slot_tree(&manifest, &panel.tree, storage.as_ref())
+        // A replaceable region's tree (ADR-0031) reads records like a page (records and queries
+        // through the region's access classes) and never writes; a slot's lists records through
+        // access classes and has no page-only constructs (ADR-0040).
+        let region = contract
+            .slots
+            .get(slot)
+            .is_some_and(|definition| definition.region.is_some());
+        if region {
+            check_region_access(&panel.tree, storage.as_ref())
+        } else {
+            check_slot_tree(&manifest, &panel.tree, storage.as_ref())
+        }
+        .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        check_region_tree(contract, &manifest, slot, &panel.tree)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_references(&manifest, storage.as_ref(), contract, &mut panel)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
@@ -139,6 +153,7 @@ fn load_feature_dir(
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         let mut panel = load_panel(page_id.clone(), &bytes)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        check_page_not_region(&panel.tree).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_page_tree(&manifest, page, &panel.tree, storage.as_ref())
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_references(&manifest, storage.as_ref(), contract, &mut panel)

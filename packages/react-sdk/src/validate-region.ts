@@ -1,141 +1,120 @@
 /**
- * EXPERIMENTAL (E6-x, ADR-0031 tentative): the browser's check of a region resolution
- * (`@eachform/server/regions-experimental` `experimentalResolveRegion`). The same layout rules as
- * the server (`region-layout.ts` there), plus: every placed block must be one the host supplied,
- * every placed panel must be present and valid (`validatePanel`) and belong to the occupying
- * feature. Anything else is not a replacement, and the region renders the host's default.
+ * The browser's check of a region resolution (`EachformServer.resolveRegion`, ADR-0031) before
+ * anything renders. A replacement is a slot panel (`validatePanel`) whose tree is a region
+ * layout: a root `stack` of rows, a row a `columns` node (1-3 cells) or one cell, a host block
+ * only as a row or a cell, never twice, and only one the host supplied. Anything else is not a
+ * replacement, and the region shows its default.
  */
 
-import type { ValidPanel } from './protocol.ts';
+import type { UiNode, UiTree, ValidPanel } from './protocol.ts';
+import { childNodes as children } from './validate-region-shape.ts';
 import { isPlainObject, validatePanel } from './validate.ts';
-
-export type RegionCell = { readonly block: string } | { readonly panel: string };
-
-export interface RegionRow {
-  readonly cells: readonly RegionCell[];
-}
 
 /** A replacement the browser checked and may render. */
 export interface ValidRegion {
   readonly feature: string;
-  readonly rows: readonly RegionRow[];
-  /** The placed panels by panel id. */
-  readonly panels: ReadonlyMap<string, ValidPanel>;
+  readonly panel: ValidPanel;
+  /** The blocks it places, in layout order. */
+  readonly blocks: readonly string[];
 }
 
 export type RegionCheck =
-  | { readonly kind: 'default' }
+  | { readonly kind: 'default'; readonly blocks: readonly string[] }
   | { readonly kind: 'replaced'; readonly region: ValidRegion }
   | { readonly kind: 'invalid'; readonly message: string };
 
-export const REGION_LIMITS: {
-  readonly maxRows: number;
-  readonly maxCellsPerRow: number;
-  readonly maxPanels: number;
-} = Object.freeze({ maxRows: 8, maxCellsPerRow: 3, maxPanels: 8 });
-
-const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const RESOLUTION_KEYS = new Set(['status', 'region', 'feature', 'layout', 'blocks', 'panels']);
-
-function isSlug(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 64 && SLUG.test(value);
-}
-
-class Invalid extends Error {}
-
-function fail(message: string): never {
-  throw new Invalid(message);
-}
-
-function cellOf(value: unknown, at: string, blocks: ReadonlySet<string>, seen: Set<string>) {
-  if (!isPlainObject(value) || Object.keys(value).length !== 1) {
-    fail(`${at} must have exactly one of block or panel`);
-  }
-  const { block, panel } = value;
-  if (block !== undefined) {
-    if (typeof block !== 'string' || !blocks.has(block)) fail(`${at}.block is not supplied`);
-    if (seen.has(`block:${block}`)) fail(`${at}.block is placed twice`);
-    seen.add(`block:${block}`);
-    return { block };
-  }
-  if (!isSlug(panel)) fail(`${at} must have exactly one of block or panel`);
-  if (seen.has(`panel:${panel}`)) fail(`${at}.panel is placed twice`);
-  seen.add(`panel:${panel}`);
-  return { panel };
-}
-
-function rowsOf(layout: unknown, blocks: ReadonlySet<string>): RegionRow[] {
-  if (!isPlainObject(layout) || Object.keys(layout).length !== 1) fail('layout must be { rows }');
-  const { rows } = layout;
-  if (!Array.isArray(rows) || rows.length === 0 || rows.length > REGION_LIMITS.maxRows) {
-    fail(`layout must have 1-${REGION_LIMITS.maxRows} rows`);
-  }
-  const seen = new Set<string>();
-  return rows.map((row: unknown, index): RegionRow => {
-    const at = `rows[${index}]`;
-    if (!isPlainObject(row) || Object.keys(row).length !== 1) fail(`${at} must be { cells }`);
-    const { cells } = row;
-    if (
-      !Array.isArray(cells) ||
-      cells.length === 0 ||
-      cells.length > REGION_LIMITS.maxCellsPerRow
-    ) {
-      fail(`${at} must have 1-${REGION_LIMITS.maxCellsPerRow} cells`);
+/**
+ * Problems of `tree` as a layout of a region whose host supplies `blocks`; empty when it is one.
+ * Also used by Studio's region editor on the trees it builds.
+ */
+export function regionLayoutProblems(tree: UiTree, blocks: ReadonlySet<string>): string[] {
+  const problems: string[] = [];
+  const placed = new Set<string>();
+  const visit = (node: UiNode, where: 'row' | 'cell' | 'inside'): void => {
+    if (node.type === 'columns' && where !== 'row') {
+      problems.push('a columns row sits inside another node');
     }
-    return {
-      cells: cells.map((cell: unknown, cellIndex) =>
-        cellOf(cell, `${at}.cells[${cellIndex}]`, blocks, seen),
-      ),
-    };
-  });
+    if (node.type === 'hostBlock') {
+      if (where === 'inside') problems.push(`block ${node.block} sits inside another node`);
+      if (!blocks.has(node.block)) problems.push(`block ${node.block} is not supplied`);
+      if (placed.has(node.block)) problems.push(`block ${node.block} is placed twice`);
+      placed.add(node.block);
+    }
+    if (node.type === 'button' || node.type === 'form' || node.type === 'link') {
+      problems.push('a layout shows and never writes');
+    }
+    const next = node.type === 'columns' ? 'cell' : 'inside';
+    for (const child of children(node)) visit(child, next);
+  };
+  if (tree.root.type !== 'stack') return ['the root of a layout is a stack'];
+  for (const row of tree.root.children) visit(row, 'row');
+  return [...new Set(problems)];
 }
 
-function panelsOf(value: unknown, feature: string): Map<string, ValidPanel> {
-  if (!Array.isArray(value) || value.length > REGION_LIMITS.maxPanels)
-    fail('panels must be a list');
-  const panels = new Map<string, ValidPanel>();
-  value.forEach((raw: unknown, index) => {
-    const checked = validatePanel(raw);
-    if (!checked.ok) fail(`panels[${index}]: ${checked.code} at ${checked.path}`);
-    if (checked.value.feature !== feature) fail(`panels[${index}] is another feature's`);
-    if (panels.has(checked.value.panelId)) fail(`panels[${index}] is listed twice`);
-    panels.set(checked.value.panelId, checked.value);
-  });
-  return panels;
+/** The blocks `tree` places, in document order. */
+export function placedBlocks(tree: UiTree): string[] {
+  const out: string[] = [];
+  const visit = (node: UiNode): void => {
+    if (node.type === 'hostBlock') out.push(node.block);
+    for (const child of children(node)) visit(child);
+  };
+  visit(tree.root);
+  return out;
+}
+
+function stringList(value: unknown): readonly string[] | null {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : null;
 }
 
 /**
- * Checks `resolution` for region `name`, given the blocks the host supplied. Anything but a
- * well-formed replacement whose every placed block and panel is present is `default` (an
- * explicit default) or `invalid` (to report); both render the region's children.
+ * Checks what `resolveRegion` returned for region `name`, against the blocks the host supplied.
+ * The default carries the region's blocks in order; a default that lists a block the host did
+ * not supply is invalid (the default screen's cards are exactly the region's blocks).
  */
 export function checkRegion(
-  resolution: unknown,
+  value: unknown,
   name: string,
   supplied: ReadonlySet<string>,
 ): RegionCheck {
-  if (!isPlainObject(resolution) || resolution['status'] !== 'replaced') return { kind: 'default' };
-  try {
-    if (!Object.keys(resolution).every((key) => RESOLUTION_KEYS.has(key))) {
-      fail('unknown member');
-    }
-    if (resolution['region'] !== name) fail(`resolution is for another region`);
-    const { feature } = resolution;
-    if (!isSlug(feature)) fail('feature must be a feature id');
-    const rows = rowsOf(resolution['layout'], supplied);
-    const panels = panelsOf(resolution['panels'], feature);
-    const placed = rows.flatMap((row) => row.cells);
-    const placedBlocks = placed.flatMap((cell) => ('block' in cell ? [cell.block] : []));
-    const blocks = resolution['blocks'];
-    if (!Array.isArray(blocks) || blocks.join('\n') !== placedBlocks.join('\n')) {
-      fail('blocks do not match the layout');
-    }
-    for (const cell of placed) {
-      if ('panel' in cell && !panels.has(cell.panel)) fail(`panel ${cell.panel} is missing`);
-    }
-    return { kind: 'replaced', region: { feature, rows, panels } };
-  } catch (error) {
-    if (error instanceof Invalid) return { kind: 'invalid', message: error.message };
-    throw error;
+  if (!isPlainObject(value) || value['region'] !== name) {
+    return { kind: 'invalid', message: `not a resolution of region ${name}` };
   }
+  const blocks = stringList(value['blocks']);
+  if (blocks === null) return { kind: 'invalid', message: 'blocks must be block names' };
+  const missing = blocks.filter((block) => !supplied.has(block));
+  if (missing.length > 0) {
+    return { kind: 'invalid', message: `blocks not supplied: ${missing.join(', ')}` };
+  }
+  if (value['status'] === 'default') return { kind: 'default', blocks };
+  if (value['status'] !== 'replaced' || typeof value['feature'] !== 'string') {
+    return { kind: 'invalid', message: 'status must be default or replaced' };
+  }
+  const checked = validatePanel(value['panel']);
+  if (!checked.ok) return { kind: 'invalid', message: `panel: ${checked.message}` };
+  if (checked.value.feature !== value['feature']) {
+    return { kind: 'invalid', message: 'the panel is of another feature' };
+  }
+  const problems = regionLayoutProblems(checked.value.tree, supplied);
+  if (problems.length > 0) return { kind: 'invalid', message: problems.join('; ') };
+  return {
+    kind: 'replaced',
+    region: {
+      feature: value['feature'],
+      panel: checked.value,
+      blocks: placedBlocks(checked.value.tree),
+    },
+  };
+}
+
+/** The default layout of a region: its blocks, one per row, in order. */
+export function defaultRegionTree(blocks: readonly string[]): UiTree {
+  return {
+    protocol: 1,
+    data: {},
+    root: {
+      type: 'stack',
+      gap: 'lg',
+      children: blocks.map((block): UiNode => ({ type: 'hostBlock', block })),
+    },
+  };
 }

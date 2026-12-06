@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/installation-index.schema.json",
   "title": "InstallationIndex",
-  "description": "Which tenants have guards on which hooks in one snapshot generation (payload type `eachform/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.",
+  "description": "Which tenants have guards on which hooks, and installed UI in which slots, in one snapshot generation (payload type `eachform/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard; a slot missing from a tenant's `slots` is proven to have no installed panel for that tenant, so the host SDK may render a replaceable region's default without asking the runtime (ADR-0031), under the same verification, lease and generation conditions. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks, slots and external tenant ids only, never feature logic or UI. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` and `slots` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,22 +24,30 @@
     "issuedAt": { "$ref": "common.schema.json#/$defs/utcSeconds" },
     "notAfter": { "$ref": "common.schema.json#/$defs/utcSeconds" },
     "tenants": {
-      "description": "External tenant id to the hooks that have at least one guard for that tenant.",
+      "description": "External tenant id to the hooks that have at least one guard, and the slots that have at least one installed UI tree, for that tenant.",
       "type": "object",
       "maxProperties": 4096,
       "propertyNames": { "$ref": "common.schema.json#/$defs/opaqueId" },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["hooks"],
         "properties": {
           "hooks": {
             "type": "array",
             "minItems": 1,
             "maxItems": 64,
+            "items": { "$ref": "common.schema.json#/$defs/primitiveName" },
+            "description": "Hooks with at least one guard. Omitted when there are none."
+          },
+          "slots": {
+            "description": "Slots (also replaceable regions) in which at least one installed feature has a UI tree for this tenant. Omitted when there are none.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
             "items": { "$ref": "common.schema.json#/$defs/primitiveName" }
           }
-        }
+        },
+        "minProperties": 1
       }
     }
   }

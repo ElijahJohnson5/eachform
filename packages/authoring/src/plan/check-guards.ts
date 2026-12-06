@@ -5,7 +5,7 @@
  *
  * Codes (`error`):
  *
- * - `plan.empty`: the plan has neither pages nor guards
+ * - `plan.empty`: the plan has no pages, regions or guards
  * - `plan.guard.unavailable`: the hook is not in the catalog or not authorable;
  *   `plan.guard.not_a_guard`: the contract's hook is not a `guard` that fails closed (`deny`)
  * - `plan.guard.rule_id`: two rules of one guard share an id
@@ -69,13 +69,14 @@ function memberPointers(schema: unknown, root: unknown, prefix = '', depth = 4):
 function checkShape(ctx: CheckContext): boolean {
   const { plan, report } = ctx;
   const pages = Object.keys(plan.pages).length > 0;
+  const regions = plan.regions !== undefined;
   const guards = plan.guards !== undefined;
-  if (!pages && !guards) {
+  if (!pages && !regions && !guards) {
     report(
       'plan.empty',
       '/pages',
-      'the plan has no pages and no guards, so it would build an empty feature',
-      'Add at least one page (`pages`) or one guard (`guards`).',
+      'the plan has no pages, regions or guards, so it would build an empty feature',
+      'Add at least one page (`pages`), region layout (`regions`) or guard (`guards`).',
     );
   }
   return guards;

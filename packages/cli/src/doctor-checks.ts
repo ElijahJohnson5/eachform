@@ -16,6 +16,7 @@ import {
   clientImportsOfServer,
   importsServerOnly,
   installedVersion,
+  experimentalRegionImports,
   mapsWithoutBoard,
   mapsWithoutSummary,
   resolveUserTodo,
@@ -307,8 +308,10 @@ export function serverChecks(
           ),
     );
   }
-  const components = (description.registrations['components'] ?? []).filter((name) =>
-    /^[A-Za-z][A-Za-z0-9_]*$/u.test(name),
+  // A region's blocks are rendered by the host itself (`blocks`), not from a components map.
+  const blocks = new Set(description.registrations['blocks'] ?? []);
+  const components = (description.registrations['components'] ?? []).filter(
+    (name) => /^[A-Za-z][A-Za-z0-9_]*$/u.test(name) && !blocks.has(name),
   );
   const unmapped = unmappedComponents(project.root, components);
   findings.push(
@@ -349,6 +352,18 @@ export function serverChecks(
         1,
         'EF0156',
         "conditional fields open with the SDK's default Reveal while your inputs are styled: map Reveal",
+      ),
+    );
+  }
+  const experimental = experimentalRegionImports(project.root);
+  if (experimental.length > 0) {
+    findings.push(
+      problem(
+        'fail',
+        'regions',
+        1,
+        'EF0158',
+        `${experimental.slice(0, 3).join(', ')} import${experimental.length === 1 ? 's' : ''} the removed regions-experimental entry`,
       ),
     );
   }

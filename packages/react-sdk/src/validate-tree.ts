@@ -2,10 +2,12 @@
 
 import {
   COLLECTION_NAME_PATTERN,
+  COMPONENT_NAME_PATTERN,
   DATA_KEY_PATTERN,
   FIELD_NAME_PATTERN,
   INPUT_FIELD_PATTERN,
   LIMITS,
+  MAX_COLUMNS,
   PAGE_SLUG_PATTERN,
   PRIMITIVE_NAME_PATTERN,
   UI_PROTOCOL_VERSION,
@@ -66,6 +68,7 @@ import {
   unreachable,
 } from './validate-primitives.ts';
 import type { PlainObject } from './validate-primitives.ts';
+import { checkRegionShape } from './validate-region-shape.ts';
 import { aggregate, summaryNode } from './validate-summary.ts';
 
 function node(
@@ -331,6 +334,19 @@ function node(
       return summaryNode(raw, path, scope, ctx);
     case 'board':
       return boardNode(raw, path, scope, ctx);
+    case 'hostBlock': {
+      keys(raw, path, ['type', 'block'], []);
+      const block = patterned(raw['block'], `${path}/block`, COMPONENT_NAME_PATTERN, 64);
+      return { type, block };
+    }
+    case 'columns': {
+      keys(raw, path, ['type', 'children'], []);
+      const at = `${path}/children`;
+      const cells = bounded(raw['children'], at, 'cells', MAX_COLUMNS);
+      const [first, ...rest] = cells.map((item, i) => child(item, `${at}/${i}`));
+      if (first === undefined) throw new Invalid('bad_type', at, 'a row has at least one cell');
+      return { type, children: [first, ...rest] };
+    }
     default:
       return unreachable(type);
   }
@@ -506,5 +522,6 @@ export function tree(value: unknown, path: string): UiTree {
     buttons: 0,
   };
   const root = node(raw['root'], `${path}/root`, 1, scope, TOP_LEVEL);
+  checkRegionShape(root, `${path}/root`);
   return { protocol: UI_PROTOCOL_VERSION, data, root };
 }

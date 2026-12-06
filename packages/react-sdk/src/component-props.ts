@@ -28,6 +28,16 @@ export interface StackProps {
   readonly children: ReactNode;
 }
 
+/**
+ * One row of a region layout (ADR-0031): `cells` cells side by side at equal width on a wide
+ * screen, stacked on a narrow one. Each child is one cell (a host block or feature content).
+ */
+export interface ColumnsProps {
+  /** 1-3. */
+  readonly cells: number;
+  readonly children: ReactNode;
+}
+
 export interface TextProps {
   readonly tone: TextTone;
   /** Plain text. */
@@ -300,6 +310,8 @@ export interface SummaryProps {
 /** Semantic components a feature tree renders through. Override any subset on the provider. */
 export interface HostComponents {
   readonly Stack: ComponentType<StackProps>;
+  /** A region layout's row (ADR-0031). */
+  readonly Columns: ComponentType<ColumnsProps>;
   readonly Text: ComponentType<TextProps>;
   readonly Badge: ComponentType<BadgeProps>;
   readonly Alert: ComponentType<AlertProps>;

@@ -33,10 +33,13 @@ export type Route =
       /** The host slot the draft is for, when started from "Add something here". */
       readonly place?: string | null;
     }
-  /** The region editor for a page's region (`region-editor.ts`, E6-p). */
-  | { readonly name: 'rearrange'; readonly region: string }
   /** A revision the provider offers: a template to start using, or an update. */
   | { readonly name: 'offer'; readonly feature: string; readonly offer: string }
+  /**
+   * Rearrange a region of a host screen (ADR-0031): with `feature` the customization its layout
+   * lives in (`null`: a new one), without it Studio asks which.
+   */
+  | { readonly name: 'rearrange'; readonly region: string; readonly feature?: string | null }
   | { readonly name: 'history'; readonly feature: string };
 
 export interface StudioSession {

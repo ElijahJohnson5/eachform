@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use super::bundle::load_feature;
 use super::files::{check_pin, json_digest, max_bytes, read_file, read_inside};
-use super::trees::check_page_slugs;
+use super::trees::{check_page_slugs, check_region_occupants};
 use super::{
     ConfigError, Header, Installation, InstallationEntry, Installations, MAX_REPORTED_ERRORS, fail,
 };
@@ -166,6 +166,7 @@ impl Installations {
             // Stable order everywhere: by feature id.
             installs.sort_by(|a, b| a.feature_id().cmp(b.feature_id()));
             check_page_slugs(&at, installs)?;
+            check_region_occupants(&at, installs, &contract)?;
         }
 
         Ok(Self {

@@ -3,7 +3,7 @@
 // Home opened from a page of the app ("Customize" on a job): about that page first. What the
 // organization already shows there, each with Change; a prompt that adds something to this page
 // (the draft goes in the page's slot, previews in place and is published there); "Rearrange this
-// page" where the page has a region and a region editor is wired (`region-editor.ts`); and,
+// page" where the page has a replaceable region (the region editor, `region-screen.tsx`); and,
 // second, the way to everything else. The page is what the host said in the entry (a hint): the
 // relay and the plan checker decide what a draft may do.
 
@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { featureName } from './format.ts';
 import { CustomizationRow, Home, NEW, Prompt, refinable } from './home.tsx';
 import { capitalized, pageWord, thisPage } from './page-words.ts';
-import { REGION_EDITOR } from './region-editor.ts';
+import { RearrangeScreen } from './region-screen.tsx';
 import { useStudioSession } from './session.tsx';
 import type { StudioSession } from './session.tsx';
 import { rememberedPlace } from './storage.ts';
@@ -221,20 +221,28 @@ export function PageHome(): ReactNode {
           here={{ page, place }}
         />
       ) : null}
-      {entry.region !== undefined && REGION_EDITOR !== null ? (
-        <RearrangeCard region={entry.region} />
-      ) : null}
+      {entry.region !== undefined ? <RearrangeCard region={entry.region} /> : null}
       <Elsewhere onNew={startElsewhere} />
     </div>
   );
 }
 
-/** The `rearrange` route: the region editor, or this page's Home while there is none. */
-export function Rearrange({ region }: { readonly region: string }): ReactNode {
-  const { entry, navigate } = useStudioSession();
-  const Editor = REGION_EDITOR;
-  if (Editor === null) return <PageHome />;
+/**
+ * The `rearrange` route: the region editor in the customization `feature` (`null`: a new one;
+ * absent: Studio asks which, or goes to the one this region was last rearranged in).
+ */
+export function Rearrange({
+  region,
+  feature,
+}: {
+  readonly region: string;
+  readonly feature?: string | null;
+}): ReactNode {
   return (
-    <Editor region={region} context={entry.context} onDone={() => navigate({ name: 'home' })} />
+    <RearrangeScreen
+      key={`${region}:${feature === undefined ? 'ask' : (feature ?? 'new')}`}
+      region={region}
+      {...(feature === undefined ? {} : { feature })}
+    />
   );
 }

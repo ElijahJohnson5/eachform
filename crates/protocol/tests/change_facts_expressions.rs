@@ -27,6 +27,7 @@ fn read(path: &str) -> Value {
 struct Built {
     manifest: Value,
     pages: BTreeMap<String, Value>,
+    ui: BTreeMap<String, Value>,
     storage: Option<Value>,
 }
 
@@ -44,9 +45,19 @@ impl Built {
             })
             .collect();
         let storage = Some(read(&format!("{root}/storage.json")));
+        let ui = manifest["ui"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(slot, file)| {
+                let path = file["path"].as_str().unwrap();
+                (slot.clone(), read(&format!("{root}/{path}")))
+            })
+            .collect();
         Self {
             manifest,
             pages,
+            ui,
             storage,
         }
     }
@@ -65,6 +76,7 @@ impl Built {
         Revision {
             manifest: &self.manifest,
             pages: &self.pages,
+            ui: &self.ui,
             storage: self.storage.as_ref(),
         }
     }

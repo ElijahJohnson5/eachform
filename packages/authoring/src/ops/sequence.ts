@@ -36,6 +36,7 @@ import {
   setViewFields,
   setViewFilter,
 } from './apply-pages.ts';
+import { replaceRegion } from './apply-regions.ts';
 import { setSummaryGroups, setSummaryTiles } from './apply-summary.ts';
 import type { OpFailure } from './failures.ts';
 import { normalizePlan } from './normalize.ts';
@@ -102,6 +103,8 @@ function mutate(plan: FeaturePlan, op: PlanOp, context: ApplyContext): OpFailure
       return setSummaryGroups(plan, op);
     case 'setBoard':
       return setBoard(plan, op);
+    case 'replaceRegion':
+      return replaceRegion(plan, op);
     case 'setFieldCondition':
       return setFieldCondition(plan, op);
     case 'addComputedField':

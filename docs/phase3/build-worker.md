@@ -203,6 +203,7 @@ container starts (`crates/build-worker/src/source/`).
   | `storage.json`                       | no       | `feature-storage` document                                   |
   | `ui/<name>.json`                     | no       | `ui-tree` documents. No subfolders. `<name>` is the panel id |
   | `pages/<name>.json`                  | no       | Page `ui-tree` documents of a declarative bundle             |
+  | `regions/<name>.json`                | no       | Region layout `ui-tree` documents (ADR-0031)                 |
   | `hooks/<name>.ts`, `hooks/**/<x>.ts` | no       | Guard entry points (directly in `hooks/`) and helpers        |
   | `tests/acceptance.json`              | no       | Acceptance fixtures                                          |
   | `**/<name>.md`                       | no       | Documentation. Never built or shipped                        |

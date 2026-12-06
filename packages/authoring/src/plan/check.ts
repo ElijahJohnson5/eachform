@@ -66,6 +66,11 @@
  * Page audiences (ADR-0023), `check-audience.ts`: `plan.audience.unknown_role` (not a role the
  * catalog declares), `plan.audience.excluded` (warning: the surface's declared roles leave it out).
  *
+ * Regions (ADR-0031), `check-regions.ts`: `plan.region.unavailable`, `plan.region.mode`,
+ * `plan.region.block_unknown`, `plan.region.block_twice`, `plan.region.view_unknown`,
+ * `plan.region.view_twice`, `plan.region.view_unused` (warning), `plan.region.view_kind`,
+ * `plan.region.empty`, `plan.region.with_guards`.
+ *
  * Guards (ADR-0022, ADR-0026: with or without pages), `check-guards.ts`: `plan.empty`,
  * `plan.guard.unavailable`, `plan.guard.not_a_guard`, `plan.guard.rule_id`,
  * `plan.guard.field_unknown`, `plan.guard.condition_type`, `plan.guard.condition_value`,
@@ -81,6 +86,7 @@ import { checkGuards } from './check-guards.ts';
 import { checkPages } from './check-pages.ts';
 import { checkPermissions } from './check-permissions.ts';
 import { checkCatalogContract, checkPins } from './check-pins.ts';
+import { checkRegions } from './check-regions.ts';
 import type { Report } from './check-support.ts';
 import { checkContext, list } from './check-support.ts';
 
@@ -157,6 +163,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
   checkPins(ctx, catalogDigest, contractDigest);
   checkCollections(ctx);
   checkPages(ctx);
+  checkRegions(ctx);
   checkAudience(ctx);
   checkUnusedCollections(ctx);
   checkGuards(ctx);

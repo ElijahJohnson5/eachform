@@ -99,10 +99,17 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
   const permissionText = (name: string): string | null =>
     contract.permissions[name]?.description ?? null;
   const mode = options.mode ?? (options.adapter.step ? 'tools' : 'single-shot');
-  /** Host slots a draft may put a panel in ("Add something here"): the authorable slots. */
+  /**
+   * Host slots a draft may put a panel in ("Add something here"): the authorable slots, except
+   * replaceable regions (they take a layout, ADR-0031).
+   */
   const places = Object.values(catalog.capabilities)
     .flatMap((capability) =>
-      capability?.kind === 'slot' && capability.authorable ? [capability.name] : [],
+      capability?.kind === 'slot' &&
+      capability.authorable &&
+      !capability.relationships.some((edge) => edge.type === 'places')
+        ? [capability.name]
+        : [],
     )
     .toSorted();
 

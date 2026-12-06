@@ -1,0 +1,30 @@
+{
+  "protocol": 1,
+  "data": {
+    "equipment": {
+      "query": {
+        "collection": "equipment",
+        "where": {
+          "jobId": {
+            "bind": "slot.jobId"
+          }
+        },
+        "limit": 50
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "gap": "lg",
+    "children": [
+      {
+        "type": "columns",
+        "children": []
+      },
+      {
+        "type": "hostBlock",
+        "block": "jobPhotos"
+      }
+    ]
+  }
+}

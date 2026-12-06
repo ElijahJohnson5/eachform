@@ -244,7 +244,13 @@ fn check_index(
         index
             .tenants
             .iter()
-            .map(|(tenant, hooks)| format!("{tenant}:{}", hooks.hooks.join("+")))
+            .map(|(tenant, entry)| {
+                format!(
+                    "{tenant}:{}:{}",
+                    entry.hooks.join("+"),
+                    entry.slots.join("+")
+                )
+            })
             .collect()
     };
     let (derived_tenants, signed_tenants) = (tenants(&derived), tenants(&candidate.index));

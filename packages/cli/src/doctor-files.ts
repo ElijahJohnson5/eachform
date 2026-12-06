@@ -231,6 +231,26 @@ export function mapsWithoutBoard(root: string): string[] {
   return mapsWithout(root, 'Board');
 }
 
+/**
+ * Source files importing the E6-x experiment's `regions-experimental` entry points, which E6-p
+ * removed (ADR-0031), relative to `root`.
+ */
+export function experimentalRegionImports(root: string): string[] {
+  const found: string[] = [];
+  for (const file of sourceFiles(root)) {
+    try {
+      if (statSync(file).size > 512 * 1024) continue;
+      const source = readFileSync(file, 'utf8');
+      if (/['"]@eachform\/(?:server|react)\/regions-experimental['"]/u.test(source)) {
+        found.push(relative(root, file));
+      }
+    } catch {
+      // unreadable: not ours to judge
+    }
+  }
+  return found;
+}
+
 /** Client modules mapping `List` or `ListItem` but not `component`, relative to `root`. */
 function mapsWithout(root: string, component: string): string[] {
   const found: string[] = [];

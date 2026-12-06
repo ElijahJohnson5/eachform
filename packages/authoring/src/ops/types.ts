@@ -25,6 +25,7 @@ import type {
   PlanLink,
   PlanPage,
   PlanRecordCondition,
+  PlanRegion,
   PlanSort,
   PlanSummaryGroup,
   PlanSummaryTile,
@@ -336,6 +337,16 @@ export interface RemoveComputedFieldOp {
 }
 
 /** Escape hatch: the whole plan (the single-shot fallback adapter, repairs). */
+/**
+ * Regions (ADR-0031): the feature's whole layout of replaceable region `region` (its rows and
+ * read-only views, as in the plan), or `null` to give the region the app's usual layout back.
+ */
+export interface ReplaceRegionOp {
+  readonly op: 'replaceRegion';
+  readonly region: string;
+  readonly definition: PlanRegion | null;
+}
+
 export interface ReplacePlanOp {
   readonly op: 'replacePlan';
   readonly plan: FeaturePlan;
@@ -370,6 +381,7 @@ export type PlanOp =
   | SetSummaryTilesOp
   | SetSummaryGroupsOp
   | SetBoardOp
+  | ReplaceRegionOp
   | SetFieldConditionOp
   | AddComputedFieldOp
   | RemoveComputedFieldOp
@@ -407,6 +419,7 @@ export const PLAN_OP_KINDS: readonly PlanOpKind[] = [
   'setSummaryTiles',
   'setSummaryGroups',
   'setBoard',
+  'replaceRegion',
   'setFieldCondition',
   'addComputedField',
   'removeComputedField',

@@ -25,6 +25,7 @@ import {
 import { boardAddedLines, boardLines } from './changelog-board.ts';
 import { expressionLines } from './changelog-expressions.ts';
 import { isSlot, slotNeeding, slotWords } from './changelog-panels.ts';
+import { regionLines } from './changelog-regions.ts';
 import { summaryAddedLine, summaryLines } from './changelog-summary.ts';
 import { viewFieldLines } from './changelog-views.ts';
 import {
@@ -64,6 +65,7 @@ export function changeLines(
   before: FeaturePlan,
   after: FeaturePlan,
   contract: unknown,
+  catalog?: unknown,
   result?: FeaturePlan,
 ): string[] {
   switch (op.op) {
@@ -289,6 +291,8 @@ export function changeLines(
       return summaryLines(before, after, op);
     case 'setBoard':
       return boardLines(before, after, op);
+    case 'replaceRegion':
+      return regionLines(op, before, catalog, contract);
     case 'replacePlan':
       return [replaceLine(before, after)];
     default:

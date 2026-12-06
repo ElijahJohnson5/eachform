@@ -52,9 +52,9 @@ export const CATALOG_VERSION = 2;
 
 /**
  * Node types a renderer may not use on a page: buttons (page forms write records through the
- * page submit route and never trigger host actions).
+ * page submit route and never trigger host actions) and region layout nodes (ADR-0031).
  */
-const NON_PAGE_NODES: ReadonlySet<string> = new Set(['button']);
+const NON_PAGE_NODES: ReadonlySet<string> = new Set(['button', 'columns', 'hostBlock']);
 
 /** What the plan compiler supports for feature-owned collections (catalog `storage`). */
 export const STORAGE_SUPPORT = {
@@ -154,8 +154,13 @@ interface Entry {
   readonly catalog: CatalogOptions | undefined;
   /** The registration kind and name its schema warnings are filed under. */
   readonly warningsOf?: { readonly kind: RegistrationWarning['kind']; readonly name: string };
-  /** Whether plans can use this capability (components: never; slots: with access classes). */
+  /**
+   * Whether plans can use this capability (components: never; slots: replaceable regions, and
+   * slots with access classes for panels).
+   */
   readonly plannable: boolean;
+  /** Short name people read (regions and blocks). */
+  readonly label?: string | undefined;
 }
 
 /** A surface's resource and action allowlists, as relationships. */
@@ -184,6 +189,11 @@ export function exportCatalog(
 ): ExportedCatalog {
   const entries: Entry[] = [];
   for (const slot of sources.slots.values()) {
+    // A replaceable region (ADR-0031) places its blocks and is what a plan's `regions` reshape.
+    const places = (slot.region?.blocks ?? []).map((block) => ({
+      type: 'places' as const,
+      target: `component:${block}`,
+    }));
     entries.push({
       kind: 'slot',
       name: slot.name,
@@ -191,13 +201,15 @@ export function exportCatalog(
       description: slot.description,
       permissions: slot.permissions,
       schemas: { context: schemaKey('slot', slot.name, 'context') },
-      relationships: allowlists(slot.resources, slot.actions),
+      relationships: [...allowlists(slot.resources, slot.actions), ...places],
       catalog: slot.catalog,
       warningsOf: { kind: 'slot', name: slot.name },
       // A plan may place a panel in a slot whose panels reach their records through access
       // classes (lists anchored to the slot context); a slot with only a record rule keyed by
-      // feature id can never admit a new feature's collections.
-      plannable: (slot.accessClasses?.size ?? 0) > 0,
+      // feature id can never admit a new feature's collections. A replaceable region takes a
+      // layout (ADR-0031).
+      plannable: slot.region !== undefined || (slot.accessClasses?.size ?? 0) > 0,
+      label: slot.region?.label,
     });
   }
   for (const surface of sources.pageSurfaces?.values() ?? []) {
@@ -290,6 +302,7 @@ export function exportCatalog(
       catalog: component.catalog,
       warningsOf: { kind: 'component', name: component.name },
       plannable: false,
+      label: component.label,
     });
   }
 
@@ -390,7 +403,7 @@ export function exportCatalog(
         ),
       );
     }
-    if (!optedIn && entry.plannable && entry.kind !== 'navigation') {
+    if (!optedIn && entry.plannable && entry.kind !== 'navigation' && entry.kind !== 'slot') {
       diagnose(
         'catalog.not_opted_in',
         'info',
@@ -416,6 +429,7 @@ export function exportCatalog(
       schemas: { ...entry.schemas },
       relationships,
       ...(roles === undefined ? {} : { roles }),
+      ...(entry.label === undefined ? {} : { label: entry.label }),
     };
   }
   const roles = catalogRoles(sources.roles);
@@ -443,8 +457,8 @@ export function exportCatalog(
 }
 
 /**
- * The catalog `storage` section: fixed support plus the access classes of each page surface and
- * of each slot that has some (panels list records there too).
+ * The catalog `storage` section: fixed support plus the access classes of each page surface, of
+ * each slot that has some (panels list records there too) and of each replaceable region.
  */
 function storageSupport(sources: ContractSources): StorageSupport {
   const surfaces: Record<string, SurfaceStorage> = {};
@@ -455,7 +469,10 @@ function storageSupport(sources: ContractSources): StorageSupport {
     for (const [name, accessClass] of named) accessClasses[name] = catalogAccessClass(accessClass);
     surfaces[slot.name] = { accessClasses };
   }
-  for (const surface of sources.pageSurfaces?.values() ?? []) {
+  const regions = [...sources.slots.values()].flatMap((slot) =>
+    slot.region ? [slot.region.surface] : [],
+  );
+  for (const surface of [...(sources.pageSurfaces?.values() ?? []), ...regions]) {
     const accessClasses: Record<string, AccessClass> = {};
     const named = [...surface.accessClasses].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     for (const [name, accessClass] of named) accessClasses[name] = catalogAccessClass(accessClass);

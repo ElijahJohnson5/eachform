@@ -547,7 +547,6 @@ eachform.pageSurface('custom.page', {
   },
 });
 
-// EXPERIMENT (E6-x): the job page's main column as a replaceable region of three host blocks
-// (src/server/eachform-regions.ts). Exported in the contract as one more slot and three
-// components; nothing else about the integration changes.
+// The job page's main column as a replaceable region of three host blocks (ADR-0031,
+// src/server/eachform-regions.ts): one more slot and three components in the contract.
 registerJobRegion(eachform);

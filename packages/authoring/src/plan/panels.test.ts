@@ -193,6 +193,13 @@ describe('a plan page on an authorable slot', () => {
     expect(errors(plan)).toEqual([['plan.panel.slot_taken', '/pages/kit-panel-2/surface']]);
   });
 
+  it('does not go in a replaceable region: the region takes a layout (ADR-0031)', () => {
+    const plan = kitPlan();
+    const panel = pagesOf(plan)['kit-panel'];
+    if (panel) panel['surface'] = 'job.details.main';
+    expect(errors(plan)).toContainEqual(['plan.panel.region', '/pages/kit-panel/surface']);
+  });
+
   it('cannot be linked to: it has no address', () => {
     const plan = kitPlan();
     const add = pagesOf(plan)['add-kit'];

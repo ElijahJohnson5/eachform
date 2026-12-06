@@ -62,6 +62,19 @@ pub struct SlotDefinition {
     pub context: String,
     /// Permissions needed to render into the slot.
     pub permissions: Vec<String>,
+    /// Present when the slot is a replaceable region (ADR-0031).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<RegionDefinition>,
+}
+
+/// A replaceable region of a host screen (ADR-0031): which host blocks a layout may place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RegionDefinition {
+    /// How a feature may change it (`replace`, the only mode in v1).
+    pub modes: Vec<String>,
+    /// The host blocks (contract components), in the order of the host's default screen.
+    pub blocks: Vec<String>,
 }
 
 /// A host-owned page namespace features place pages on.

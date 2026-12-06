@@ -16,6 +16,7 @@ import { NameThisTenant } from '@/components/installations/tenant-name.tsx';
 import { PagePreview, isPreviewFixtures } from '@/components/preview/page-preview.tsx';
 import { ChangeList } from '@/components/review/change-list.tsx';
 import { DecisionPanel } from '@/components/review/decision-panel.tsx';
+import { RegionLayouts, isRegionFact } from '@/components/review/region-layout.tsx';
 import { WhoItAffects } from '@/components/review/who-it-affects.tsx';
 import { StudioStatePill, TechnicalDetails } from '@/components/status.tsx';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -144,10 +145,22 @@ export default function Show({ org, app, environment, detail }: Props) {
                   Open the preview below to see the revision.
                 </EmptyState>
               ) : (
-                <ChangeList summary={request.summary} />
+                <ChangeList
+                  summary={request.summary}
+                  rearranges={detail.regions.some(isRegionFact)}
+                />
               )}
             </Section>
           )}
+
+          {detail.regions.some(isRegionFact) ? (
+            <Section
+              title="How the page changes"
+              description={`${tenant}’s layout, sketched with the app’s own cards. Their people see it with their own data, as the app allows.`}
+            >
+              <RegionLayouts facts={detail.regions.filter(isRegionFact)} />
+            </Section>
+          ) : null}
 
           <WhoItAffects review={review} vocabulary={detail.vocabulary} />
 
@@ -271,6 +284,9 @@ function ProblemAlert({ problem, tenant }: { problem: DecisionProblem; tenant: s
 
 function PreviewSection({ detail, org, app }: { detail: ReviewDetail; org: string; app: string }) {
   const fixtures = isPreviewFixtures(detail.fixtures) ? detail.fixtures : null;
+  // A region's layout is not a panel: "How the page changes" sketches it.
+  const layouts = new Set(detail.regions.filter(isRegionFact).map((fact) => fact.region));
+  const panelSlots = detail.slots.filter((slot) => !layouts.has(slot));
   const pages = useMemo<PreviewPageSpec[]>(
     () =>
       detail.pages.map((page) => ({
@@ -304,9 +320,9 @@ function PreviewSection({ detail, org, app }: { detail: ReviewDetail; org: strin
           The pages can’t be shown without the offer’s preview data.
         </EmptyState>
       ) : null}
-      {detail.slots.length > 0 && (
+      {panelSlots.length > 0 && (
         <p className="text-sm">
-          It also adds panels to {list(detail.slots.map((slot) => `“${slot}”`))}.{' '}
+          It also adds panels to {list(panelSlots.map((slot) => `“${slot}”`))}.{' '}
           <Link
             href={artifactPreview}
             className="font-semibold underline decoration-rule-strong underline-offset-4"
@@ -315,7 +331,7 @@ function PreviewSection({ detail, org, app }: { detail: ReviewDetail; org: strin
           </Link>
         </p>
       )}
-      {pages.length === 0 && detail.slots.length === 0 && (
+      {pages.length === 0 && panelSlots.length === 0 && (
         <EmptyState title="Nothing to preview">This revision has no pages or panels.</EmptyState>
       )}
     </Section>

@@ -20,7 +20,9 @@ use crate::actions::installation_history::{self, StorageIssue};
 use crate::actions::policy_decisions::{self, Decider, Evaluation};
 use crate::actions::publication_requests::{lock_scope, policy_denied, tenant_actor};
 use crate::actions::studio::Principal;
-use crate::actions::{audit, catalogs, change_facts, contracts, installation_rules, snapshots, studio_features};
+use crate::actions::{
+    audit, catalogs, change_facts, contracts, installation_rules, region_occupancy, snapshots, studio_features,
+};
 use crate::models::{
     Artifact, Environment, ExternalTenant, Feature, Installation, InstallationRevision, PublicationKind,
     PublicationRequest, PublicationState,
@@ -114,6 +116,9 @@ pub async fn prepare(
                 ),
             )
         })?;
+    if let Some(message) = region_occupancy::conflict(environment, tenant.id, feature.id, &target).await? {
+        return Err(Refusal::plain("region_occupied", message));
+    }
     let issues = installation_history::storage_issues(&target, &history).await?;
     if !issues.is_empty() {
         return Err(Refusal::with(

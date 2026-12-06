@@ -17,7 +17,7 @@
 
 import { readFileSync } from 'node:fs';
 
-import { DOCUMENTS, indexHasGuard, parseUtcSeconds } from '@eachform/protocol';
+import { DOCUMENTS, indexHasGuard, indexHasPanel, parseUtcSeconds } from '@eachform/protocol';
 import type { InstallationIndex, TrustRoot } from '@eachform/protocol';
 import { SignatureError, parseTrustRoot, verifyEnvelope } from '@eachform/protocol/signature';
 
@@ -416,6 +416,16 @@ export class InstallationIndexCache {
       return { allowed: false, reason: 'tenant_has_guard' };
     }
     return { allowed: true, generation: usable.index.generation };
+  }
+
+  /**
+   * Whether the cached index proves `tenant` has no feature UI in `slot` (ADR-0031: a region
+   * render then skips the runtime). Only a usable index proves anything; it is as fresh as its
+   * generation, so an install the process has not heard of yet shows on a later render.
+   */
+  provesNoPanel(tenant: string, slot: string): boolean {
+    const usable = this.#usable(this.#nowSeconds());
+    return typeof usable !== 'string' && !indexHasPanel(usable.index, tenant, slot);
   }
 
   status(): InstallationIndexStatus {

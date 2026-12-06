@@ -88,6 +88,18 @@ function checkContractBundle(bundle: unknown): void {
       }
     }
   }
+  // A region's blocks are declared components (ADR-0031).
+  const components = object(bundle, 'components');
+  for (const [name, slot] of Object.entries(object(bundle, 'slots'))) {
+    const region = isObject(slot) ? slot['region'] : undefined;
+    for (const block of list(isObject(region) ? region['blocks'] : undefined)) {
+      if (!has(components, block)) {
+        throw new Error(
+          `slots.${name}.region.blocks names \`${String(block)}\`, which is not a component`,
+        );
+      }
+    }
+  }
 }
 
 function checkFeatureManifest(manifest: unknown): void {

@@ -5,11 +5,30 @@
  * as dry runs) under a "Previewing draft" ribbon instead of the installed page. The override is
  * module state in the browser: it is never sent to the server, other tabs and other people never
  * see it, and Studio clears it when the drawer closes. Server renders always see none.
+ *
+ * Regions (ADR-0031) preview the same way: `EachformRegion` renders the draft's layout of a region
+ * the override names, in place on the host page, with its live (or sample) data.
  */
 
 import { useSyncExternalStore } from 'react';
 
 import type { EachformBrowserClient } from './client-types.ts';
+import type { JsonObject, UiTree, ValidPanel } from './protocol.ts';
+
+/** A draft's layout of one region (ADR-0031), as Studio previews it in place. */
+export interface RegionDraft {
+  /**
+   * The layout to show: a region layout tree (the saved draft's, or the one the admin is
+   * arranging, unsaved), or `null` for the region's default (the draft drops its layout).
+   */
+  readonly tree: UiTree | null;
+  /**
+   * The data of the draft's layout for a region context: a panel whose `data` covers every data
+   * key `tree` uses (feature content only moves between cells, it is never new), or `null` when
+   * the draft has nothing to read for it. Not called for a layout without data.
+   */
+  readonly read: (context: JsonObject, signal: AbortSignal) => Promise<ValidPanel | null>;
+}
 
 export interface DraftOverride {
   /** Who set it (Studio's conversation id); `clear` with another id leaves it. */
@@ -30,6 +49,8 @@ export interface DraftOverride {
   readonly note: string;
   /** Answers `fetchPage` for the draft's pages and takes their form submits (never the host's). */
   readonly client: EachformBrowserClient;
+  /** The regions the draft lays out, by region name (ADR-0031). */
+  readonly regions?: Readonly<Record<string, RegionDraft>>;
 }
 
 let current: DraftOverride | null = null;
@@ -82,6 +103,16 @@ export const draftOverride: {
 export function useDraftOverride(slug: string | undefined): DraftOverride | null {
   const override = useSyncExternalStore(subscribe, draftOverride.get, () => null);
   return override !== null && slug !== undefined && override.slugs.includes(slug) ? override : null;
+}
+
+/** The override's draft of region `name`, if the tab has one that covers it. */
+export function useDraftRegion(
+  name: string,
+): { readonly override: DraftOverride; readonly region: RegionDraft } | null {
+  const override = useSyncExternalStore(subscribe, draftOverride.get, () => null);
+  const region =
+    override?.regions && Object.hasOwn(override.regions, name) ? override.regions[name] : undefined;
+  return override !== null && region !== undefined ? { override, region } : null;
 }
 
 /** The override's panel for slot `name` (its slug), if the tab has one that covers it. */

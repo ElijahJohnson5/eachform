@@ -147,12 +147,14 @@ describe('buildSourceBundle', () => {
     const manifest = '{\n  "id": "plan-feature",\n  "protocol": 1\n}\n';
     put('manifest.json', manifest);
     put('pages/list.json', '{"protocol":1}\n');
+    put('regions/job-details-main.json', '{"protocol":1}\n');
     const built = buildSourceBundle(dir);
     expect(built.bundle.feature).toBe('plan-feature');
     expect(Object.keys(built.bundle.files).toSorted()).toEqual([
       'README.md',
       'manifest.json',
       'pages/list.json',
+      'regions/job-details-main.json',
       'storage.json',
       'tests/acceptance.json',
       'ui/panel.json',

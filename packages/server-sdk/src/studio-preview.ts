@@ -19,12 +19,21 @@
  *   classes (its records are read through them), and its resource allowlist applies. Slots
  *   have no `open` check; the access classes and resources still decide every read.
  *
+ * A draft's region layout (ADR-0031) previews the same way, in place on the host page: the
+ * region's own access classes and resource allowlist, its blocks re-checked; there is no page
+ * `authorize` (the admin is on the host's page already).
+ *
  * Nothing here logs a value: drops are logged by reason only (`eachform.studio.preview_*`),
  * never with the pipeline's `detail`. The data goes back to the relay, which answers the
  * admin's browser and nothing else.
  */
 
-import { DEFAULT_QUERY_LIMIT, aggregateRecords, validateValue } from '@eachform/protocol';
+import {
+  DEFAULT_QUERY_LIMIT,
+  aggregateRecords,
+  regionTreeProblems,
+  validateValue,
+} from '@eachform/protocol';
 import type {
   CollectionDefinition,
   FeatureStorage,
@@ -60,6 +69,8 @@ export interface StudioPreviewPage {
   readonly audience: readonly string[] | null;
   /** The lowered UI tree (validated here again). */
   readonly tree: unknown;
+  /** Set for a region layout: `surface` then names the region (ADR-0031). */
+  readonly region?: true;
 }
 
 export interface StudioPreviewRequest {
@@ -84,6 +95,8 @@ export type StudioPreviewRefusal =
 
 export type StudioPreviewResult =
   | { readonly kind: 'ok'; readonly page: { slug: string; title: string; panel: SlotPanel } }
+  /** A region layout's preview: the panel the host page renders in place of the region. */
+  | { readonly kind: 'region'; readonly region: { name: string; panel: SlotPanel } }
   /** Uniform: no such surface or record, not for this admin, or `authorize` said no. */
   | { readonly kind: 'not_found' }
   | { readonly kind: 'refused'; readonly code: StudioPreviewRefusal }
@@ -308,8 +321,11 @@ export async function resolveStudioPreview(
   }
 
   const surfaces = [...deps.pages.pageSurfaces.values()];
-  const surface =
-    page.surface === null
+  const region =
+    page.region && page.surface !== null ? deps.pages.slots.get(page.surface) : undefined;
+  const surface = page.region
+    ? region?.region?.surface
+    : page.surface === null
       ? surfaces.length === 1
         ? surfaces[0]
         : undefined
@@ -329,6 +345,9 @@ export async function resolveStudioPreview(
   } catch {
     return withheld('invalid_tree', { kind: 'refused', code: 'invalid_tree' });
   }
+  if (region?.region && regionTreeProblems(tree, { blocks: region.region.blocks }).length > 0) {
+    return withheld('invalid_tree', { kind: 'refused', code: 'invalid_tree' });
+  }
   const authorable = deps.authorableResources();
   for (const source of Object.values(tree.data)) {
     if (source !== undefined && 'resource' in source && !authorable.has(source.resource)) {
@@ -344,7 +363,8 @@ export async function resolveStudioPreview(
   const reads = previewReads(page, tree, pageContext, input.installed);
   if (reads === 'not_found') return withheld('record', { kind: 'not_found' });
 
-  if (surface) {
+  // A region has no page `authorize`: the admin is on the host's page already.
+  if (surface && page.region !== true) {
     const allowed = await pageAuthorized(deps.pages, surface, {
       context: trusted,
       host,
@@ -397,6 +417,10 @@ export async function resolveStudioPreview(
       aggregate === undefined
         ? { items: [], truncated: false }
         : aggregateRecords(aggregate, [], false);
+  }
+  if (page.region && surface !== undefined) {
+    log('eachform.studio.preview_served', {});
+    return { kind: 'region', region: { name: surface.name, panel: { ...served, data } } };
   }
   const view = { slug: page.slug, title: page.title, panel: { ...served, data } };
   try {

@@ -1,8 +1,9 @@
 /**
  * `POST authoring/conversations/<id>/preview` (E4, ADR-0030): one page of the admin's draft with
  * live data, read only. The browser names the conversation, which draft (`draft`: the saved one;
- * `working`: what a running turn of theirs is changing), the page slug and the route context;
- * never a resource, collection or tenant. The relay:
+ * `working`: what a running turn of theirs is changing), the page slug (or, for a region layout
+ * previewed in place on the host page, the region, ADR-0031) and the route context; never a
+ * resource, collection or tenant. The relay:
  *
  * 1. opens a Studio session (admin only) and asks the control plane whether the environment's
  *    publish policy allows live previews (`preview.data`, ADR-0028): anything but
@@ -51,6 +52,8 @@ export interface PreviewRelayDeps {
 
 const MAX_BODY_BYTES = 8 * 1024;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** The contract's `primitiveName` (a region is a slot). */
+const REGION = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)*$/;
 const MAX_CONTEXT_MEMBERS = 16;
 
 /** What the browser sends. */
@@ -58,7 +61,9 @@ export interface PreviewBody {
   readonly source: 'draft' | 'working';
   /** With `working`: the running turn. */
   readonly turnId?: string;
-  readonly slug: string;
+  /** Exactly one of `slug` (a page) and `region` (a region layout). */
+  readonly slug?: string;
+  readonly region?: string;
   /** Scalars only (a route context), validated again by the page surface. */
   readonly pageContext: JsonObject;
 }
@@ -91,16 +96,23 @@ export async function readPreviewBody(request: Request): Promise<PreviewBody | u
     return undefined;
   }
   if (!isJsonObject(value)) return undefined;
-  const { source, turnId, slug, pageContext } = value;
+  const { source, turnId, slug, region, pageContext } = value;
   const keys = Object.keys(value);
   const allowed = source === 'working' ? 4 : 3;
+  const target =
+    typeof slug === 'string' && slug.length <= 64 && SLUG.test(slug) && region === undefined
+      ? { slug }
+      : typeof region === 'string' &&
+          region.length <= 128 &&
+          REGION.test(region) &&
+          slug === undefined
+        ? { region }
+        : undefined;
   if (
     (source !== 'draft' && source !== 'working') ||
     keys.length !== allowed ||
     (source === 'working' ? typeof turnId !== 'string' || !UUID.test(turnId) : 'turnId' in value) ||
-    typeof slug !== 'string' ||
-    slug.length > 64 ||
-    !SLUG.test(slug) ||
+    target === undefined ||
     !isJsonObject(pageContext) ||
     Object.keys(pageContext).length > MAX_CONTEXT_MEMBERS ||
     !Object.values(pageContext).every(scalar)
@@ -108,8 +120,8 @@ export async function readPreviewBody(request: Request): Promise<PreviewBody | u
     return undefined;
   }
   return source === 'working' && typeof turnId === 'string'
-    ? { source, turnId, slug, pageContext }
-    : { source, slug, pageContext };
+    ? { source, turnId, ...target, pageContext }
+    : { source, ...target, pageContext };
 }
 
 function member(value: unknown, key: string): unknown {
@@ -188,28 +200,11 @@ export async function previewPage(deps: PreviewRelayDeps, id: string): Promise<R
           });
     if (!isJsonObject(preview)) return respond(404, { code: 'not_found' });
     if (preview['feature'] !== conversation.feature) return unavailable();
-    const pages = Array.isArray(preview['pages']) ? preview['pages'] : [];
-    const found = pages.find((page) => member(page, 'slug') === body.slug);
-    const pageId = member(found, 'id');
-    const title = member(found, 'title');
-    const audience = member(found, 'audience');
-    // A panel the draft puts in a host slot previews in that slot.
-    const slot = member(found, 'slot');
-    if (!isJsonObject(found) || typeof pageId !== 'string' || typeof title !== 'string') {
-      return respond(404, { code: 'not_found' });
-    }
-    const page: StudioPreviewPage = {
-      feature: conversation.feature,
-      id: pageId,
-      slug: body.slug,
-      title,
-      surface: typeof slot === 'string' ? slot : surfaceOf(conversation, pageId),
-      audience:
-        Array.isArray(audience) && audience.every((role) => typeof role === 'string')
-          ? audience
-          : null,
-      tree: found['tree'],
-    };
+    const page =
+      body.region === undefined
+        ? draftPage(conversation, preview, body)
+        : draftRegion(conversation, preview, body.region);
+    if (!page) return respond(404, { code: 'not_found' });
     const result = await deps.preview({
       request,
       author: context,
@@ -221,6 +216,8 @@ export async function previewPage(deps: PreviewRelayDeps, id: string): Promise<R
     switch (result.kind) {
       case 'ok':
         return respond(200, { page: result.page });
+      case 'region':
+        return respond(200, { region: result.region });
       case 'not_found':
         return respond(404, { code: 'not_found' });
       case 'refused':
@@ -233,4 +230,56 @@ export async function previewPage(deps: PreviewRelayDeps, id: string): Promise<R
   } catch {
     return unavailable();
   }
+}
+
+/** The draft page the body names by slug. */
+function draftPage(
+  conversation: AuthoringConversation,
+  preview: JsonObject,
+  body: PreviewBody,
+): StudioPreviewPage | undefined {
+  const pages = Array.isArray(preview['pages']) ? preview['pages'] : [];
+  const found = pages.find((page) => member(page, 'slug') === body.slug);
+  const pageId = member(found, 'id');
+  const title = member(found, 'title');
+  const audience = member(found, 'audience');
+  // A panel the draft puts in a host slot previews in that slot.
+  const slot = member(found, 'slot');
+  if (!isJsonObject(found) || typeof pageId !== 'string' || typeof title !== 'string') {
+    return undefined;
+  }
+  return {
+    feature: conversation.feature,
+    id: pageId,
+    slug: body.slug ?? '',
+    title,
+    surface: typeof slot === 'string' ? slot : surfaceOf(conversation, pageId),
+    audience:
+      Array.isArray(audience) && audience.every((role) => typeof role === 'string')
+        ? audience
+        : null,
+    tree: found['tree'],
+  };
+}
+
+/** The draft's layout of `region` (the engine's preview lists one per reshaped region). */
+function draftRegion(
+  conversation: AuthoringConversation,
+  preview: JsonObject,
+  region: string,
+): StudioPreviewPage | undefined {
+  const regions = Array.isArray(preview['regions']) ? preview['regions'] : [];
+  const found = regions.find((entry) => member(entry, 'region') === region);
+  const panelId = member(found, 'id');
+  if (!isJsonObject(found) || typeof panelId !== 'string') return undefined;
+  return {
+    feature: conversation.feature,
+    id: panelId,
+    slug: '',
+    title: '',
+    surface: region,
+    audience: null,
+    tree: found['tree'],
+    region: true,
+  };
 }

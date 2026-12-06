@@ -1,99 +1,100 @@
 /**
- * EXPERIMENTAL (E6-x, ADR-0031 tentative): registering host blocks and replaceable regions.
+ * Host blocks and replaceable regions (ADR-0031).
  *
  * - A **block** is a contract component (`componentName`, e.g. `jobChecklist`) whose props are
  *   exactly the context of the regions that offer it. The host renders it with its own data and
  *   permission checks; a layout only names it.
- * - A **region** is a slot (the runtime serves installations into it like any slot, with the same
- *   allowlists and record authorization) plus the blocks a replacement may arrange and, for the
- *   experiment, the trusted replacement layouts by occupying feature id. The layouts stand in for
- *   what a signed artifact will carry in E6-p.
+ * - A **region** is a slot the contract marks `region: { modes: ['replace'], blocks }`. What one
+ *   installed feature puts in it is that tenant's layout of the region: a UI tree that arranges
+ *   the blocks (`hostBlock`, `columns`) and may add read-only content of the feature's own
+ *   records, read through the region's access classes like a page's. Layouts come only from
+ *   signed artifacts; there is no host code per tenant.
  *
- * Region metadata (`modes`, `blocks`, `replacements`) is SDK-side only: the contract exports the
- * region as a slot and the blocks as components, nothing more.
+ * Hiding a block is presentation only: the default screen's blocks are exactly the region's
+ * `blocks`, and a layout that leaves one out only stops showing it. Never use a region to keep
+ * data from someone; the host's own checks decide what each block shows.
  */
 
 import { canonicalBytes } from '@eachform/protocol';
+import type { RecordOperation } from '@eachform/protocol';
 
 import { EachformConfigError } from './errors.ts';
-import { BLOCK_NAME, REGION_LIMITS, SLUG, checkRegionLayout } from './region-layout.ts';
-import type { RegionLayout } from './region-layout.ts';
-import type { SlotOptions } from './registry.ts';
+import type {
+  AccessClassOptions,
+  ComponentOptions,
+  RegisteredPageSurface,
+  RegisteredRegion,
+  RegisteredSlot,
+  SlotOptions,
+} from './registry.ts';
 import { compileSchema } from './schema.ts';
 import type { SchemaSource } from './schema.ts';
-import { registerComponent } from './server-registration.ts';
+import { componentLabel, registerComponent } from './server-registration.ts';
 import type { ServerState } from './server-state.ts';
 import { registerSlot } from './server-surfaces.ts';
+import { contextProperties, registerAccessClasses } from './server-validation.ts';
 
-/** Options of `experimentalBlock`. */
-export interface BlockOptions {
-  readonly version: string;
-  readonly description: string;
+/** A block's name: a contract component name. */
+const BLOCK_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
+/** Most blocks a region offers (the contract's bound). */
+const MAX_BLOCKS = 16;
+/** Operations a region's access classes may allow: a region shows and never writes. */
+const REGION_OPERATIONS: ReadonlySet<RecordOperation> = new Set(['list', 'read']);
+/** Default wait for the runtime before a region shows its default, in ms. */
+export const DEFAULT_REGION_TIMEOUT_MS = 450;
+
+/** Options of `EachformServer.block`. */
+export interface BlockOptions extends ComponentOptions {
+  /** Short name people read in Studio and the Console (e.g. `Inspection`). */
+  readonly label: string;
   /**
-   * The block's props: must be the same JSON Schema as the context of every region offering it.
-   * The block gets that context (re-resolved by the host), never props from a layout.
+   * The block's props: the same JSON Schema as the context of every region offering it. The
+   * block gets that context (re-resolved by the host), never props from a layout.
    */
   readonly props: SchemaSource;
 }
 
-/** The only region mode of the experiment: a replacement takes the whole region. */
+/** The only region mode: a layout takes the whole region. */
 export type RegionMode = 'replace';
 
-/** Options of `experimentalRegion`: a slot's options plus the region's own. */
-export interface RegionOptions<C extends SchemaSource, THost = undefined> extends SlotOptions<
-  C,
-  THost
+/** Options of `EachformServer.region`: a slot's options plus the region's own. */
+export interface RegionOptions<C extends SchemaSource, THost = undefined> extends Omit<
+  SlotOptions<C, THost>,
+  'actions' | 'records'
 > {
-  /** Exactly `['replace']`. */
-  readonly modes: readonly RegionMode[];
-  /** Registered blocks (`experimentalBlock`) a replacement may arrange, at most 16. */
+  /** Short name people read (e.g. `The job page`). */
+  readonly label: string;
+  /** Default `['replace']`, the only mode. */
+  readonly modes?: readonly RegionMode[];
+  /**
+   * The registered blocks (`EachformServer.block`) a layout may place, 1-16, in the order the
+   * host's default screen shows them.
+   */
   readonly blocks: readonly string[];
   /**
-   * Trusted replacement layouts by the feature id that occupies the region. Applied only while
-   * the runtime serves that feature in this region for the tenant (its installation), so the
-   * installation lifecycle (install, disable, rollback) decides who gets it. Stand-in for the
-   * layout a signed artifact will carry (E6-p).
+   * Access classes (as on a page surface) through which a layout reads the feature's own
+   * records; `list` and `read` only. Default none: layouts show blocks and resource data only.
    */
-  readonly replacements?: Readonly<Record<string, RegionLayout>>;
+  readonly accessClasses?: Readonly<Record<string, AccessClassOptions<THost>>>;
+  /**
+   * How long a render waits for the runtime before showing the default, in ms (100-5 000).
+   * Default 450: a region is on the critical path of a host page.
+   */
+  readonly timeoutMs?: number;
 }
 
-/** A registered region (SDK-side). */
-export interface RegisteredRegion {
-  readonly name: string;
-  readonly blocks: ReadonlySet<string>;
-  readonly replacements: ReadonlyMap<string, RegionLayout>;
-}
-
-interface RegionRegistry {
-  readonly blocks: Set<string>;
-  readonly regions: Map<string, RegisteredRegion>;
-}
-
-const registries = new WeakMap<ServerState, RegionRegistry>();
-
-/** The experiment's registry of a server, created on first use. */
-export function regionRegistry(state: ServerState): RegionRegistry {
-  let registry = registries.get(state);
-  if (registry === undefined) {
-    registry = { blocks: new Set(), regions: new Map() };
-    registries.set(state, registry);
-  }
-  return registry;
-}
-
-/** `experimentalBlock`: a contract component the host renders for a region. */
+/** `EachformServer.block`. */
 export function registerBlock(state: ServerState, name: string, options: BlockOptions): void {
   if (!BLOCK_NAME.test(name)) {
     throw new EachformConfigError(
       `block ${name}: a block name is a component name (letters and digits, starting lower-case)`,
     );
   }
-  registerComponent(state, name, {
-    version: options.version,
-    description: options.description,
-    props: options.props,
-  });
-  regionRegistry(state).blocks.add(name);
+  componentLabel(`block ${name}`, options.label);
+  if (options.label === undefined) {
+    throw new EachformConfigError(`block ${name}: label is required (people read it)`);
+  }
+  registerComponent(state, name, options);
 }
 
 function sameJson(a: unknown, b: unknown): boolean {
@@ -106,59 +107,90 @@ function regionBlocks(
   label: string,
   blocks: readonly string[],
   context: SchemaSource,
-): Set<string> {
-  if (blocks.length === 0 || blocks.length > REGION_LIMITS.maxBlocks) {
-    throw new EachformConfigError(`${label}: blocks must list 1-${REGION_LIMITS.maxBlocks} blocks`);
+): string[] {
+  if (!Array.isArray(blocks) || blocks.length === 0 || blocks.length > MAX_BLOCKS) {
+    throw new EachformConfigError(`${label}: blocks must list 1-${MAX_BLOCKS} blocks`);
   }
   const contextJson = compileSchema(context, 'input', `${label} context`).json;
-  const known = regionRegistry(state).blocks;
-  const checked = new Set<string>();
+  const checked: string[] = [];
   for (const block of blocks) {
-    if (checked.has(block))
+    if (checked.includes(block)) {
       throw new EachformConfigError(`${label}: block ${block} is listed twice`);
+    }
     const component = state.components.get(block);
-    if (!known.has(block) || component === undefined) {
-      throw new EachformConfigError(
-        `${label}: block ${block} is not registered (experimentalBlock)`,
-      );
+    if (component?.label === undefined) {
+      throw new EachformConfigError(`${label}: block ${block} is not registered (block())`);
     }
     if (!sameJson(component.props.json, contextJson)) {
       throw new EachformConfigError(
         `${label}: block ${block} must take exactly the region's context as its props`,
       );
     }
-    checked.add(block);
+    checked.push(block);
   }
   return checked;
 }
 
-/** `experimentalRegion`: the slot, then the region's blocks and trusted layouts. */
+function regionTimeout(label: string, value: number | undefined): number {
+  if (value === undefined) return DEFAULT_REGION_TIMEOUT_MS;
+  if (!Number.isInteger(value) || value < 100 || value > 5000) {
+    throw new EachformConfigError(`${label}: timeoutMs must be an integer from 100 to 5000`);
+  }
+  return value;
+}
+
+/** `EachformServer.region`: the slot with its region. */
 export function registerRegion<C extends SchemaSource, THost>(
   state: ServerState,
   name: string,
   options: RegionOptions<C, THost>,
 ): void {
   const label = `region ${name}`;
-  const registry = regionRegistry(state);
-  if (registry.regions.has(name)) throw new EachformConfigError(`${label} is already registered`);
-  if (options.modes.length !== 1 || options.modes[0] !== 'replace') {
-    throw new EachformConfigError(`${label}: modes must be ['replace'] (the only mode so far)`);
+  const modes = options.modes ?? ['replace'];
+  if (modes.length !== 1 || modes[0] !== 'replace') {
+    throw new EachformConfigError(`${label}: modes must be ['replace'] (the only mode)`);
   }
+  componentLabel(label, options.label);
   const blocks = regionBlocks(state, label, options.blocks, options.context);
-  const replacements = new Map<string, RegionLayout>();
-  for (const [feature, layout] of Object.entries(options.replacements ?? {})) {
-    if (feature.length > 64 || !SLUG.test(feature)) {
-      throw new EachformConfigError(`${label}: replacement key ${feature} is not a feature id`);
+  const timeoutMs = regionTimeout(label, options.timeoutMs);
+  const contextFields = contextProperties(compileSchema(options.context, 'input', label).json);
+  const accessClasses = registerAccessClasses(
+    label,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- THost only types host code
+    options.accessClasses as Readonly<Record<string, AccessClassOptions<unknown>>> | undefined,
+    contextFields,
+  );
+  for (const accessClass of accessClasses.values()) {
+    for (const operation of accessClass.operations) {
+      if (!REGION_OPERATIONS.has(operation)) {
+        throw new EachformConfigError(
+          `${label}: access class ${accessClass.name} allows ${operation}; a region only lists and reads`,
+        );
+      }
     }
-    const problems = checkRegionLayout(layout, blocks);
-    if (problems.length > 0) {
-      throw new EachformConfigError(
-        `${label}: replacement ${feature} is invalid: ${problems.join('; ')}`,
-      );
-    }
-    replacements.set(feature, layout);
   }
-  const { modes: _modes, blocks: _blocks, replacements: _replacements, ...slot } = options;
-  registerSlot(state, name, slot);
-  registry.regions.set(name, { name, blocks, replacements });
+  const {
+    label: regionLabel,
+    modes: _modes,
+    blocks: _blocks,
+    accessClasses: _accessClasses,
+    timeoutMs: _timeoutMs,
+    ...slot
+  } = options;
+  registerSlot(state, name, slot, (registered: RegisteredSlot): RegisteredRegion => {
+    const surface: RegisteredPageSurface = {
+      name,
+      version: registered.version,
+      description: registered.description,
+      context: registered.context,
+      permissions: registered.permissions,
+      recordContext: undefined,
+      accessClasses,
+      slot: registered,
+      navigation: undefined,
+      // A region is part of a host page the host already authorized; never a page of its own.
+      authorize: () => false,
+    };
+    return { blocks, label: regionLabel, surface, timeoutMs };
+  });
 }

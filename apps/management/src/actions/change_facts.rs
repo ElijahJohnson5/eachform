@@ -171,12 +171,16 @@ async fn derive_for(
     };
     let installed_pages = installed.as_ref().map(|(_, contents)| pages(contents));
     let candidate_pages = pages(&candidate_contents);
+    let installed_ui = installed.as_ref().map(|(_, contents)| ui(contents));
+    let candidate_ui = ui(&candidate_contents);
     let installed_revision = installed
         .as_ref()
         .zip(installed_pages.as_ref())
-        .map(|((artifact, contents), pages)| Revision {
+        .zip(installed_ui.as_ref())
+        .map(|(((artifact, contents), pages), ui)| Revision {
             manifest: &artifact.manifest,
             pages,
+            ui,
             storage: contents.storage_document.as_ref(),
         });
     let facts = derive_change_facts(
@@ -184,6 +188,7 @@ async fn derive_for(
         Revision {
             manifest: &candidate.manifest,
             pages: &candidate_pages,
+            ui: &candidate_ui,
             storage: candidate_contents.storage_document.as_ref(),
         },
         Authority {
@@ -196,6 +201,11 @@ async fn derive_for(
     validate_value(Document::ChangeFacts, &document).map_err(|error| RegistryError::conflict(error.to_string()))?;
     let digest = change_facts_digest(&facts).map_err(|error| RegistryError::conflict(error.to_string()))?;
     Ok(Derived { document, digest })
+}
+
+/// Each slot's tree (a panel's, or a replaceable region's layout), by slot.
+fn ui(contents: &RevisionContents) -> BTreeMap<String, Value> {
+    contents.panels.iter().cloned().collect()
 }
 
 fn pages(contents: &RevisionContents) -> BTreeMap<String, Value> {

@@ -45,6 +45,36 @@ export interface RenderOptions {
   readonly formatValue: ValueFormatter;
   /** Host URLs of referenced entities (provider `entityHref`). */
   readonly entityHref?: EntityHref;
+  /**
+   * A region layout's host blocks (ADR-0031): the host's own elements, by block name. Only a
+   * region passes them; a `hostBlock` without one renders nothing.
+   */
+  readonly blocks?: Readonly<Record<string, ReactNode>>;
+  /**
+   * A region layout's feature content cells (ADR-0031): wraps each row or cell that is not a host
+   * block (e.g. in the host's panel card), so the feature's content sits beside the host's cards
+   * looking like one. Only a region passes it.
+   */
+  readonly regionCell?: (content: ReactNode) => ReactNode;
+}
+
+/** Leaves the host's layout alone: the cell marker has no box of its own. */
+const CELL_STYLE = { display: 'contents' } as const;
+
+/**
+ * A region row or cell: a host block as it is, feature content through `regionCell`. Each cell
+ * is marked `data-region-cell` (`block:<name>`, or `content` for the feature's own), for host
+ * styles and tests; the marker takes no space.
+ */
+function regionPart(node: UiNode, scope: Scope, options: RenderOptions): ReactNode {
+  const rendered = renderNode(node, scope, options);
+  if (node.type === 'columns') return rendered;
+  const block = node.type === 'hostBlock';
+  return (
+    <div data-region-cell={block ? `block:${node.block}` : 'content'} style={CELL_STYLE}>
+      {block || !options.regionCell ? rendered : options.regionCell(rendered)}
+    </div>
+  );
 }
 
 /** Calls the formatter and guarantees a string even if a host formatter misbehaves. */
@@ -281,6 +311,26 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
       });
       return <Summary key={key} {...props} />;
     }
+    case 'hostBlock':
+      return (
+        <Fragment key={key}>
+          {options.blocks && Object.hasOwn(options.blocks, node.block)
+            ? options.blocks[node.block]
+            : null}
+        </Fragment>
+      );
+    case 'columns': {
+      const { Columns } = components;
+      return (
+        <Columns key={key} cells={node.children.length}>
+          {node.children.map((child, index) => (
+            // Cells have no identity beyond their position in an immutable tree.
+            // oxlint-disable-next-line react/no-array-index-key
+            <Fragment key={index}>{regionPart(child, scope, options)}</Fragment>
+          ))}
+        </Columns>
+      );
+    }
     default:
       // Unreachable for validated trees; render nothing rather than guess.
       return null;
@@ -289,5 +339,19 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
 
 /** Renders a tree that `validateTree` accepted. Never call this with unvalidated input. */
 export function renderTree(tree: UiTree, scope: Scope, options: RenderOptions): ReactNode {
-  return renderNode(tree.root, scope, options);
+  const { root } = tree;
+  if (options.regionCell === undefined || root.type !== 'stack') {
+    return renderNode(root, scope, options);
+  }
+  // A region layout: the root stack's children are its rows.
+  const { Stack } = options.components;
+  return (
+    <Stack gap={root.gap ?? 'md'}>
+      {root.children.map((row, index) => (
+        // Rows have no identity beyond their position in an immutable tree.
+        // oxlint-disable-next-line react/no-array-index-key
+        <Fragment key={index}>{regionPart(row, scope, options)}</Fragment>
+      ))}
+    </Stack>
+  );
 }

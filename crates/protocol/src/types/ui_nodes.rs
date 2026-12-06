@@ -277,6 +277,17 @@ pub enum UiNode {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         column_limit: Option<u32>,
     },
+    /// A host block in a region layout (ADR-0031): the host renders its own component with the
+    /// region's context; the node carries the name only.
+    HostBlock {
+        /// The contract component.
+        block: String,
+    },
+    /// One row of a region layout: 1-3 cells side by side (ADR-0031).
+    Columns {
+        /// The cells.
+        children: Vec<UiNode>,
+    },
 }
 
 /// What submitting a form does: write or create the record, then call the action.

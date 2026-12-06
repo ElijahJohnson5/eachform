@@ -10,6 +10,7 @@
 import { canonicalize } from '@eachform/protocol';
 import type { FeaturePlan, PlanView } from '@eachform/protocol';
 
+import { regionChange } from './ops/changelog-regions.ts';
 import { viewRuleSentences } from './ops/describe-expressions.ts';
 import { choiceLabel, fieldLabel } from './ops/describe.ts';
 import {
@@ -55,7 +56,7 @@ export interface DraftChange {
   readonly after: unknown;
 }
 
-type Plan = Pick<FeaturePlan, 'feature' | 'pages' | 'collections' | 'permissions'>;
+type Plan = Pick<FeaturePlan, 'feature' | 'pages' | 'collections' | 'permissions' | 'regions'>;
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].toSorted();
 
@@ -179,7 +180,7 @@ export function reviewOf(plan: Plan, permissionText: (name: string) => string | 
 const same = (a: unknown, b: unknown): boolean => canonicalize(a) === canonicalize(b);
 
 /** What `draft` changes against `base`, in a stable order. */
-export function changesOf(base: Plan, draft: Plan): DraftChange[] {
+export function changesOf(base: Plan, draft: Plan, catalog?: unknown): DraftChange[] {
   const changes: DraftChange[] = [];
   const add = (kind: string, subject: string, before: unknown, after: unknown): void => {
     changes.push({ kind, subject, before, after });
@@ -243,6 +244,19 @@ export function changesOf(base: Plan, draft: Plan): DraftChange[] {
   }
   for (const name of sorted(base.permissions)) {
     if (!draft.permissions.includes(name)) add('permission_removed', name, name, null);
+  }
+  // A region's layout (ADR-0031): the sentence its changelog line says, in the present tense.
+  const regions = sorted([...Object.keys(base.regions ?? {}), ...Object.keys(draft.regions ?? {})]);
+  for (const region of regions) {
+    const before = base.regions?.[region] ?? null;
+    const after = draft.regions?.[region] ?? null;
+    if (same(before, after)) continue;
+    add(
+      'region_layout',
+      region,
+      before === null ? null : 'custom',
+      regionChange(region, after, asPlan(base), catalog),
+    );
   }
   return changes;
 }

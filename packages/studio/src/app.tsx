@@ -69,10 +69,15 @@ function screen(route: Route): ReactNode {
           place={route.place ?? null}
         />
       );
-    case 'rearrange':
-      return <Rearrange region={route.region} />;
     case 'offer':
       return <OfferView key={route.offer} feature={route.feature} offer={route.offer} />;
+    case 'rearrange':
+      return (
+        <Rearrange
+          region={route.region}
+          {...(route.feature === undefined ? {} : { feature: route.feature })}
+        />
+      );
     default:
       return <History key={route.feature} feature={route.feature} />;
   }

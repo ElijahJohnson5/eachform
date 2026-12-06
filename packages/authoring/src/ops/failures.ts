@@ -26,7 +26,8 @@ export type Element =
   | 'choice'
   | 'link'
   | 'step'
-  | 'input';
+  | 'input'
+  | 'region';
 
 const tick = (value: string): string => `\`${value}\``;
 

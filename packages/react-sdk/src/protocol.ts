@@ -380,6 +380,10 @@ export const COLLECTION_NAME_PATTERN: RegExp = /^[a-z][a-zA-Z0-9]{0,31}$/;
 
 /** `pageSlug` in `common.schema.json`: a `link` node's target page. */
 export const PAGE_SLUG_PATTERN: RegExp = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** A contract component's name (`componentName`): a region layout's host block (ADR-0031). */
+export const COMPONENT_NAME_PATTERN: RegExp = /^[a-z][A-Za-z0-9]*$/;
+/** Most cells side by side in a region layout's `columns` row. */
+export const MAX_COLUMNS = 3;
 
 /** `recordId` in `common.schema.json`. */
 export const RECORD_ID_PATTERN: RegExp = /^[A-Za-z0-9_-]{1,64}$/;

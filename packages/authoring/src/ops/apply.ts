@@ -30,6 +30,7 @@ type Scope =
   | { readonly kind: 'all' }
   | { readonly kind: 'feature' }
   | { readonly kind: 'permissions' }
+  | { readonly kind: 'region'; readonly region: string }
   | { readonly kind: 'page'; readonly page: string; readonly view?: string }
   | { readonly kind: 'collection'; readonly collection: string; readonly field?: string };
 
@@ -90,6 +91,8 @@ function scopesOf(op: PlanOp, before: FeaturePlan): Scope[] {
     case 'addComputedField':
     case 'removeComputedField':
       return [pageScope(op.page, op.view)];
+    case 'replaceRegion':
+      return [{ kind: 'region', region: op.region }];
     case 'replacePlan':
       return [{ kind: 'all' }];
     default:
@@ -104,6 +107,7 @@ function scopeAt(plan: FeaturePlan, pointer: string): Scope | undefined {
   const [root, key, member, index, sub] = pointer.split('/').slice(1).map(unescape);
   if (root === 'feature') return { kind: 'feature' };
   if (root === 'permissions') return { kind: 'permissions' };
+  if (root === 'regions' && key !== undefined) return { kind: 'region', region: key };
   if (root === 'pages' && key !== undefined) {
     const page = pageOf(plan, key);
     if (page === undefined || member !== 'views' || index === undefined) return pageScope(key);
@@ -138,6 +142,8 @@ function covers(op: Scope, target: Scope): boolean {
         op.page === target.page &&
         (op.view === undefined || op.view === target.view)
       );
+    case 'region':
+      return op.kind === 'region' && op.region === target.region;
     case 'collection':
       return (
         op.kind === 'collection' &&
@@ -221,7 +227,7 @@ export function applyOps(
   const changelog: ChangeLine[] = ops.flatMap((op, index) => {
     const before = states[index] ?? start;
     const after = states[index + 1] ?? result;
-    return changeLines(op, before, after, inputs.contract, result).map((text) => ({
+    return changeLines(op, before, after, inputs.contract, inputs.catalog, result).map((text) => ({
       op: index,
       text,
     }));

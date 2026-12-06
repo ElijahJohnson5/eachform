@@ -782,6 +782,23 @@ if needed.
 This is the step from add-ons to adaptive. Start with the time-boxed feasibility experiment that
 the final review requested, then productize only what the experiment proves.
 
+**Status (2026-12-05):** E6-x done (`docs/phase4/e6x-region-experiment.md`). E6-p done on
+`wp/e6-regions` (ADR-0031 accepted, with what changed from the sketch below): a tenant admin
+rearranges the job page from Studio (Customize, then "Rearrange this job page": region editor or chat), previews it
+in place, and publishes it after review. Navigation customization (§11.2) is not started.
+
+| §13 layer       | Replaceable regions (E6-p)                                                                                                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Protocol        | `hostBlock` and `columns` (1–3) ui-tree nodes; contract `region: { modes, blocks }`; plan `regions`; catalog region and block labels; installation index lists UI slots; `region.replace` facts; Rust and TS fixtures |
+| Checker         | `plan.region.*` codes: a known region, blocks it offers, each at most once, 1–3 cells a row, at most 8 rows, views read-only through the region's access classes                                                      |
+| Lowering        | `regions/<kebab>.json` per region, deterministic; plans without regions keep their digests                                                                                                                            |
+| Runtime and SDK | Runtime refuses misplaced layouts and a second occupant; `eachform.region()`, `block()`, `resolveRegion()` (index skip, 450 ms); `EachformRegion` with a host-mappable `Columns` and a default; host re-checks        |
+| Catalog         | Region and blocks with labels and `places` edges; `doctor` leaves blocks to the host and fails on the removed experimental entry (EF0158)                                                                             |
+| Authoring       | `replaceRegion` and its inverse, changelog lines, tool docs, seven evals                                                                                                                                              |
+| Studio          | Region editor (drag and keyboard, hide and show, beside, 1–3 columns) next to the chat, in-place preview through `draftOverride`, plain review text                                                                   |
+| Policy          | `region.replace`, review in every preset; management refuses a second layout at install, rollback, publish and restore; Console "How the page changes"                                                                |
+| Tests           | Unit across layers; `regions.e2e.ts` and `studio-regions.e2e.ts`; keyboard and screen reader (announcer) in the editor                                                                                                |
+
 ### 11.1 Regions and host blocks
 
 ```tsx

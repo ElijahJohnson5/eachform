@@ -51,7 +51,10 @@ export {
 } from './checks.ts';
 export { base64Decode, base64Encode, base64urlDecode, base64urlEncode } from './encoding.ts';
 export type { Stage } from './errors.ts';
-export { indexHasGuard, installationIndexFor } from './installations.ts';
+export { indexHasGuard, indexHasPanel, installationIndexFor } from './installations.ts';
+export { checkRegionLayout, isRegionLayout, placedBlocks } from './semantic-region.ts';
+export { regionTreeProblems } from './region-tree.ts';
+export type { RegionRules } from './region-tree.ts';
 export { formatUtcSeconds, nowUnixSeconds, parseUtcSeconds } from './utc.ts';
 export { ProtocolError } from './errors.ts';
 export type { AggregateGroup, AggregateResult, MeasureResult } from './aggregate.ts';

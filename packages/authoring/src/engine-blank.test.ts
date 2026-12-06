@@ -276,6 +276,36 @@ describe('a new feature from blank', () => {
       refusal: { code: 'no_draft' },
     });
   });
+
+  it('takes a layout from the region editor as a first draft, and no other edit', () => {
+    const authoring = engine();
+    const layout = {
+      op: 'replaceRegion',
+      region: 'job.details.main',
+      definition: {
+        layout: [{ cells: [{ block: 'jobPhotos' }] }, { cells: [{ block: 'jobSummary' }] }],
+      },
+    };
+    const unnamed = { ...blank, name: null };
+    if (!authoring.edit) throw new Error('no edits');
+    const answer = authoring.edit({
+      conversation: unnamed,
+      expectedVersion: 0,
+      edit: { ops: { opsVersion: 1, ops: [layout] } },
+    });
+    if (answer.kind !== 'save') throw new Error(`refused: ${JSON.stringify(answer.refusal)}`);
+    const plan = Object(answer.save.draft?.plan);
+    expect(plan.feature.description).toBe('Rearranges the job page.');
+    expect(Object.keys(plan.regions)).toEqual(['job.details.main']);
+    expect(answer.save.turn?.inverse ?? null).toBeNull();
+    // Anything else still waits for a first draft from a request.
+    const page = authoring.edit({
+      conversation: unnamed,
+      expectedVersion: 0,
+      edit: { ops: { opsVersion: 1, ops: [{ ...layout, definition: null }] } },
+    });
+    expect(page).toMatchObject({ kind: 'refuse', refusal: { code: 'no_draft' } });
+  });
 });
 
 function manifestOf(plan: unknown): string {

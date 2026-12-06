@@ -138,8 +138,9 @@ describe('Customize on a job page', () => {
     await here.getByRole('heading', { name: 'On this job page' }).waitFor();
     await here.getByText('Nothing is customized on this job page yet.').waitFor();
     await drawer.getByLabel('Add something to this job page').waitFor();
-    // The page has a region, but no region editor is wired yet: nothing that does nothing.
-    expect(await drawer.getByTestId('studio-rearrange').count()).toBe(0);
+    // The page has a region: Rearrange opens the region editor (E6-p, `studio-regions.e2e.ts`).
+    const rearrange = drawer.getByTestId('studio-rearrange');
+    expect(await rearrange.getByRole('button', { name: 'Rearrange', exact: true }).count()).toBe(1);
     await drawer.getByTestId('studio-elsewhere').waitFor();
     await shot(admin, 'job-page-home');
   });

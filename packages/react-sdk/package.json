@@ -26,11 +26,6 @@
       "@eachform/source": "./src/default-styles.ts",
       "types": "./dist/default-styles.d.ts",
       "default": "./dist/default-styles.js"
-    },
-    "./regions-experimental": {
-      "@eachform/source": "./src/regions-experimental.ts",
-      "types": "./dist/regions-experimental.d.ts",
-      "default": "./dist/regions-experimental.js"
     }
   },
   "publishConfig": {
@@ -46,10 +41,6 @@
       "./styles": {
         "types": "./dist/default-styles.d.ts",
         "default": "./dist/default-styles.js"
-      },
-      "./regions-experimental": {
-        "types": "./dist/regions-experimental.d.ts",
-        "default": "./dist/regions-experimental.js"
       }
     }
   },

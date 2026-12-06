@@ -22,6 +22,10 @@ import type {
   ResolvePageOptions,
 } from './page-route.ts';
 import { handlePageSubmitRequest } from './page-submit.ts';
+import { registerBlock, registerRegion } from './region-register.ts';
+import type { BlockOptions, RegionOptions } from './region-register.ts';
+import { resolveRegion } from './region-resolve.ts';
+import type { RegionResolution, ResolveRegionOptions } from './region-resolve.ts';
 import type {
   ActionOptions,
   HookOptions,
@@ -83,8 +87,6 @@ function authorableResources(catalog: () => ExportedCatalog): ReadonlySet<string
 
 /** Reads a server's storage service; assigned in the class's static block (declared first: TDZ). */
 let storageOf: (server: EachformServer<never>) => StorageService | undefined;
-/** Reads a server's whole state, for SDK-internal modules outside the class (experimental regions). */
-let stateOf: (server: EachformServer<never>) => ServerState;
 
 /**
  * The host's server-side Eachform integration: contract registration and export, guard
@@ -102,7 +104,6 @@ export class EachformServer<THost = undefined> {
 
   static {
     storageOf = (server) => server.#state.storageService;
-    stateOf = (server) => server.#state;
   }
 
   /**
@@ -239,6 +240,32 @@ export class EachformServer<THost = undefined> {
    */
   pageSurface<C extends SchemaSource>(name: string, options: PageSurfaceOptions<C, THost>): void {
     registerPageSurface(this.#state, name, options);
+  }
+
+  /**
+   * Registers a host block (ADR-0031): a contract component the host renders inside a region,
+   * with the region's context as its props. Register blocks before the regions that offer them.
+   */
+  block(name: string, options: BlockOptions): void {
+    registerBlock(this.#state, name, options);
+  }
+
+  /**
+   * Registers a replaceable region (ADR-0031): a slot whose installed feature, one per tenant,
+   * rearranges the listed blocks (and may add read-only content of its own records). The
+   * default is the blocks in order; hiding one is presentation, never access control.
+   */
+  region<C extends SchemaSource>(name: string, options: RegionOptions<C, THost>): void {
+    registerRegion(this.#state, name, options);
+  }
+
+  /**
+   * A region for the signed-in actor, for a server-rendered page (pass what `resolveContext`
+   * would return). Never throws for runtime or tenant state: anything but a clean layout is the
+   * default ({@link RegionResolution}).
+   */
+  resolveRegion(context: unknown, options: ResolveRegionOptions): Promise<RegionResolution> {
+    return resolveRegion(this.#state, context, options);
   }
 
   /**
@@ -500,16 +527,6 @@ export class EachformServer<THost = undefined> {
 export function featureStorage<THost>(server: EachformServer<THost>): StorageService | undefined {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the accessor ignores THost
   return storageOf(server as unknown as EachformServer<never>);
-}
-
-/**
- * SDK-internal: a server's state, for the experimental region modules (`regions-experimental.ts`),
- * which register through the same registries without growing the class. Not exported from any
- * entry point.
- */
-export function serverStateOf<THost>(server: EachformServer<THost>): ServerState {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the accessor ignores THost
-  return stateOf(server as unknown as EachformServer<never>);
 }
 
 /**

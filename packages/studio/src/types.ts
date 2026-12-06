@@ -353,6 +353,35 @@ export interface AuthoringPreview {
     readonly slot?: string | null;
   })[];
   readonly fixtures: PreviewFixtureData | null;
+  /** The regions the draft rearranges (ADR-0031): name, panel id and layout tree. */
+  readonly regions?: readonly {
+    readonly region: string;
+    readonly id: string;
+    readonly tree: unknown;
+  }[];
+}
+
+/** A plan region cell as the plan has it (ADR-0031). */
+export type RegionPlanCell = { readonly block: string } | { readonly view: string };
+
+/**
+ * A region the conversation may rearrange (ADR-0031): its label, its cards in their usual order,
+ * the draft's layout of it (`null`: the usual one) and the feature content it may show.
+ */
+export interface RegionOutline {
+  readonly name: string;
+  readonly label: string;
+  readonly blocks: readonly { readonly block: string; readonly label: string }[];
+  readonly layout: {
+    readonly layout: readonly { readonly cells: readonly RegionPlanCell[] }[];
+    readonly views?: readonly JsonObject[];
+  } | null;
+  readonly panels: readonly {
+    readonly id: string;
+    readonly title: string;
+    /** The plan view a cell places (sent back whole). */
+    readonly view: JsonObject;
+  }[];
 }
 
 /** A build of a saved draft for review (ADR-0024). */
@@ -395,6 +424,8 @@ export interface AuthoringView {
     /** What edit mode changes (absent from an older relay: no edit mode). */
     readonly outline?: DraftOutline;
   } | null;
+  /** The regions it may rearrange (absent from an older relay: none). */
+  readonly regions?: readonly RegionOutline[];
   /** Builds of this conversation's drafts, newest first. */
   readonly candidates?: readonly DraftBuild[];
   /** The change Undo takes back (E3-b), if any. */

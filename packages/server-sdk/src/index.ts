@@ -23,6 +23,14 @@ export type { EachformStudioOptions } from './server-handler.ts';
 export type { StudioPreviewSource } from './studio-preview.ts';
 export type { EachformDescription } from './server-describe.ts';
 export type { EachformUser, ResolveUser } from './server-user.ts';
+export { DEFAULT_REGION_TIMEOUT_MS } from './region-register.ts';
+export type { BlockOptions, RegionMode, RegionOptions } from './region-register.ts';
+export { regionBlocks } from './region-resolve.ts';
+export type {
+  RegionDefaultReason,
+  RegionResolution,
+  ResolveRegionOptions,
+} from './region-resolve.ts';
 export type {
   ActionHandle,
   ActionInvokeOptions,

@@ -11,10 +11,12 @@
   "notAfter": "2026-12-04T10:00:00Z",
   "tenants": {
     "tenant-a": {
-      "hooks": ["job.beforeAssign", "job.beforeComplete"]
+      "hooks": ["job.beforeAssign", "job.beforeComplete"],
+      "slots": ["job.details.sidebar"]
     },
     "tenant-b": {
-      "hooks": ["job.beforeComplete"]
+      "hooks": ["job.beforeComplete"],
+      "slots": ["job.details.sidebar"]
     }
   }
 }

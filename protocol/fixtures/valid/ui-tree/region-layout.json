@@ -1,0 +1,63 @@
+{
+  "protocol": 1,
+  "data": {
+    "equipment": {
+      "query": {
+        "collection": "equipment",
+        "where": {
+          "jobId": {
+            "bind": "slot.jobId"
+          }
+        },
+        "limit": 50
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "gap": "lg",
+    "children": [
+      {
+        "type": "columns",
+        "children": [
+          {
+            "type": "hostBlock",
+            "block": "jobChecklist"
+          },
+          {
+            "type": "stack",
+            "gap": "md",
+            "children": [
+              {
+                "type": "text",
+                "value": "Equipment on site",
+                "tone": "strong"
+              },
+              {
+                "type": "list",
+                "items": {
+                  "bind": "data.equipment.items"
+                },
+                "item": {
+                  "type": "keyValue",
+                  "items": [
+                    {
+                      "label": "Serial",
+                      "value": {
+                        "bind": "item.body.serial"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "hostBlock",
+        "block": "jobPhotos"
+      }
+    ]
+  }
+}

@@ -5,6 +5,8 @@
  * - `plan.panel.navigation`: a panel is not in the navigation (it has no route)
  * - `plan.panel.audience`: a panel has no audience of its own (the host page decides who sees it)
  * - `plan.panel.slot_taken`: another page of the plan is already the panel in that slot
+ * - `plan.panel.region`: the slot is a replaceable region (ADR-0031): its layout shows the
+ *   feature's views (`regions`), not a panel
  * - `plan.panel.view_kind`: a panel shows lists, resource views and summaries only
  * - `plan.link.panel` (`check-links.ts`): nothing links to a panel
  */
@@ -46,8 +48,17 @@ export function checkPanelPage(
       'Remove audience from the panel, and give the pages it links to an audience instead.',
     );
   }
+  const slot = ctx.catalog.capabilities[`slot:${page.surface}`];
+  const region = slot?.relationships.some((relationship) => relationship.type === 'places');
   const taken = slots.get(page.surface);
-  if (taken !== undefined) {
+  if (region) {
+    report(
+      'plan.panel.region',
+      `${at}/surface`,
+      `\`${page.surface}\` is a part of a page people rearrange, so its layout shows the feature's views, not a panel`,
+      `Remove the page and add its view to the layout in regions["${page.surface}"].`,
+    );
+  } else if (taken !== undefined) {
     report(
       'plan.panel.slot_taken',
       `${at}/surface`,

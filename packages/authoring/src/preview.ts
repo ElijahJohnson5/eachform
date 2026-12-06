@@ -24,9 +24,18 @@ export interface DraftPreviewPage {
   readonly tree: unknown;
 }
 
+/** A region the draft rearranges (ADR-0031): its name, panel id and layout tree. */
+export interface DraftPreviewRegion {
+  readonly region: string;
+  readonly id: string;
+  readonly tree: unknown;
+}
+
 export interface DraftPreview {
   readonly feature: string;
   readonly pages: readonly DraftPreviewPage[];
+  /** The regions the draft rearranges, in region order. */
+  readonly regions: readonly DraftPreviewRegion[];
   readonly storage: unknown;
   readonly fixtures: {
     readonly pageContext: Readonly<Record<string, unknown>>;
@@ -107,6 +116,13 @@ export function previewOf(
       tree: text === undefined ? null : JSON.parse(text),
     });
   }
+  const regions: DraftPreviewRegion[] = [];
+  for (const [region, ref] of Object.entries(bundle.manifest.ui)) {
+    const text = ref === undefined ? undefined : files.get(ref.path);
+    if (ref === undefined || text === undefined) continue;
+    const id = ref.path.replace(/^.*\//, '').replace(/\.json$/, '');
+    regions.push({ region, id, tree: JSON.parse(text) });
+  }
   const storageText = files.get(STORAGE_PATH);
   const storage: unknown = storageText === undefined ? null : JSON.parse(storageText);
   const collections = new Set(
@@ -119,6 +135,7 @@ export function previewOf(
   return {
     feature: bundle.manifest.id,
     pages,
+    regions,
     storage,
     fixtures: fixtures
       ? {

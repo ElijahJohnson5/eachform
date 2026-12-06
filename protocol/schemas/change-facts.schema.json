@@ -2,16 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/change-facts.schema.json",
   "title": "ChangeFacts",
-  "description": "Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `automation.added` and `region.replace` are reserved (E5, E6) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); none of the three is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.",
+  "description": "Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `region.replace` (ADR-0031) reports a replaceable region whose layout the candidate adds, changes or removes, with the arrangement in plain terms (rows of host blocks and the feature's own content, and the host blocks it hides); every policy reviews it (its floor). `automation.added` is reserved (E5) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); neither is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.",
   "type": "object",
   "additionalProperties": false,
   "required": ["changeFacts", "feature", "installed", "candidate", "contract", "catalog", "facts"],
   "properties": {
-    "changeFacts": {
-      "description": "Change facts format version.",
-      "type": "integer",
-      "const": 1
-    },
+    "changeFacts": { "description": "Change facts format version.", "type": "integer", "const": 1 },
     "feature": { "$ref": "common.schema.json#/$defs/featureId" },
     "installed": {
       "description": "The tenant's installed revision the facts are derived against; null when nothing is installed.",
@@ -61,6 +57,7 @@
         { "$ref": "#/$defs/recordsOperations" },
         { "$ref": "#/$defs/capabilityUse" },
         { "$ref": "#/$defs/guardChange" },
+        { "$ref": "#/$defs/regionReplace" },
         { "$ref": "#/$defs/reserved" },
         { "$ref": "#/$defs/unclassified" },
         { "$ref": "#/$defs/limits" }
@@ -257,11 +254,7 @@
         "required": { "$ref": "#/$defs/fields" }
       }
     },
-    "collectionVersion": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 9007199254740991
-    },
+    "collectionVersion": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
     "schemaAdditive": {
       "title": "SchemaAdditiveFact",
       "description": "An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, new values of existing choice fields (`choices`), and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.",
@@ -394,12 +387,12 @@
     },
     "reserved": {
       "title": "ReservedFact",
-      "description": "Reserved fact kinds: `automation.added` (E5) and `region.replace` (E6). Not emitted by the v1 deriver.",
+      "description": "Reserved fact kind `automation.added` (E5). Not emitted by the v1 deriver.",
       "type": "object",
       "additionalProperties": false,
       "required": ["fact", "subject"],
       "properties": {
-        "fact": { "enum": ["automation.added", "region.replace"] },
+        "fact": { "enum": ["automation.added"] },
         "subject": { "type": "string", "minLength": 1, "maxLength": 160 }
       }
     },
@@ -426,6 +419,63 @@
         "fact": { "const": "limits" },
         "pages": { "type": "integer", "minimum": 0, "maximum": 1024 },
         "collections": { "type": "integer", "minimum": 0, "maximum": 1024 }
+      }
+    },
+    "regionCell": {
+      "title": "RegionFactCell",
+      "description": "One cell of a region layout: a host block (`block`, with the `label` people read for it from the catalog), or the feature's own content (`content`: the title it shows, empty when it has none).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["block", "label"],
+          "properties": {
+            "block": { "$ref": "common.schema.json#/$defs/componentName" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 160 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["content"],
+          "properties": { "content": { "type": "string", "maxLength": 160 } }
+        }
+      ]
+    },
+    "regionReplace": {
+      "title": "RegionReplaceFact",
+      "description": "A replaceable region of a host screen (ADR-0031) whose layout the candidate adds (`added`), changes (`changed`) or stops replacing, giving the host's default back (`removed`). `label` is how people know the region (the catalog's label or description). `rows` is the candidate's arrangement in order (empty for `removed`), each row's cells side by side; `hidden` lists the region's host blocks the arrangement leaves out (presentation only: the host still decides what each block shows).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "region", "label", "change", "rows", "hidden"],
+      "properties": {
+        "fact": { "const": "region.replace" },
+        "region": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "change": { "enum": ["added", "changed", "removed"] },
+        "rows": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": { "$ref": "#/$defs/regionCell" }
+          }
+        },
+        "hidden": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["block", "label"],
+            "properties": {
+              "block": { "$ref": "common.schema.json#/$defs/componentName" },
+              "label": { "type": "string", "minLength": 1, "maxLength": 160 }
+            }
+          }
+        }
       }
     }
   }

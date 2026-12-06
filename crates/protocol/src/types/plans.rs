@@ -134,13 +134,16 @@ pub struct Capability {
     /// Roles the host declares may use it (declared, never a grant).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roles: Option<Vec<String>>,
+    /// Short name people read (e.g. a host block's card title).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// A known relationship of a capability.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CapabilityRelationship {
-    /// `reads`, `triggers`, `opens` or `names`.
+    /// `reads`, `triggers`, `opens`, `names` or `places` (ADR-0031).
     #[serde(rename = "type")]
     pub relationship: String,
     /// Target capability id.
@@ -206,9 +209,57 @@ pub struct FeaturePlan {
     pub collections: Option<BTreeMap<String, PlanCollection>>,
     /// Pages by page id (empty in a plan that only has guards).
     pub pages: BTreeMap<String, PlanPage>,
+    /// Reshaped replaceable regions by region name (ADR-0031).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regions: Option<BTreeMap<String, PlanRegion>>,
     /// Deny-only rules by guard hook (ADR-0022).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guards: Option<BTreeMap<String, super::PlanGuard>>,
+}
+
+/// A reshaped region in a plan (ADR-0031).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanRegion {
+    /// The rows, in order.
+    pub layout: Vec<PlanRegionRow>,
+    /// The region's own read-only views, by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<Vec<PlanView>>,
+}
+
+/// One row of a region layout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanRegionRow {
+    /// Its cells, side by side.
+    pub cells: Vec<PlanRegionCell>,
+}
+
+/// One cell of a region layout: a host block or one of the region's views.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PlanRegionCell {
+    /// A host block by name.
+    Block(PlanBlockCell),
+    /// One of the region's views by id.
+    View(PlanViewCell),
+}
+
+/// A region cell that places a host block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanBlockCell {
+    /// The block (a contract component the region offers).
+    pub block: String,
+}
+
+/// A region cell that places one of the region's views.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanViewCell {
+    /// The view id.
+    pub view: String,
 }
 
 /// A feature-owned collection in a plan.

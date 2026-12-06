@@ -39,6 +39,8 @@ export interface EachformDescription {
     readonly hooks: readonly string[];
     readonly pageSurfaces: readonly string[];
     readonly components: readonly string[];
+    /** The components regions offer as host blocks (ADR-0031): the host renders them itself. */
+    readonly blocks: readonly string[];
     readonly permissions: readonly string[];
   };
 }
@@ -73,6 +75,9 @@ export function describeServer(
       hooks: sorted(state.hooks.keys()),
       pageSurfaces: sorted(state.pageSurfaces.keys()),
       components: sorted(state.components.keys()),
+      blocks: sorted(
+        new Set([...state.slots.values()].flatMap((slot) => slot.region?.blocks ?? [])),
+      ),
       permissions: sorted(state.permissions.keys()),
     },
   };

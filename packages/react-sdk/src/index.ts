@@ -59,6 +59,7 @@ export {
   DefaultReferenceSelect,
   DefaultReveal,
   DefaultSelect,
+  DefaultColumns,
   DefaultStack,
   DefaultSubmitStatus,
   DefaultSummary,
@@ -97,6 +98,7 @@ export type {
   RevealProps,
   SelectOptionProps,
   SelectProps,
+  ColumnsProps,
   StackProps,
   SubmitState,
   SubmitStatusProps,
@@ -125,8 +127,22 @@ export type {
   EachformPageData,
   EachformPageProps,
 } from './eachform-page.tsx';
-export { draftOverride, useDraftOverride, useDraftShown } from './draft-override.ts';
-export type { DraftOverride } from './draft-override.ts';
+export {
+  draftOverride,
+  useDraftOverride,
+  useDraftRegion,
+  useDraftShown,
+} from './draft-override.ts';
+export type { DraftOverride, RegionDraft } from './draft-override.ts';
+export { EachformRegion } from './eachform-region.tsx';
+export type { EachformRegionProps } from './eachform-region.tsx';
+export {
+  checkRegion,
+  defaultRegionTree,
+  placedBlocks,
+  regionLayoutProblems,
+} from './validate-region.ts';
+export type { RegionCheck, ValidRegion } from './validate-region.ts';
 export type { EachformSlotProps } from './eachform-slot.tsx';
 export type {
   EachformErrorEvent,

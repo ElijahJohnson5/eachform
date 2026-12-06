@@ -1,7 +1,7 @@
 //! What a built revision contains, read back from its artifact files: the manifest, each page with
-//! its UI tree, its slot panels' trees, the storage declaration, and the record operations its
-//! pages and panels need. Used by the
-//! Studio preview and review, by publication requests (the proposed grants) and by the Console's
+//! its UI tree, its slot panels' trees (a replaceable region's layout is one, ADR-0031), the
+//! storage declaration, and the record operations its pages and panels need. Used by the Studio
+//! preview and review, by publication requests (the proposed grants) and by the Console's
 //! page preview. Nothing here is trusted beyond the artifact the build worker verified.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +32,7 @@ pub struct RevisionPage {
 pub struct RevisionContents {
     pub manifest: FeatureManifest,
     pub pages: Vec<RevisionPage>,
-    /// The trees of its slot panels (manifest `ui`), by slot name.
+    /// The trees of its slot panels (manifest `ui`, region layouts included), by slot name.
     pub panels: Vec<(String, Value)>,
     pub storage: Option<FeatureStorage>,
     pub storage_document: Option<Value>,

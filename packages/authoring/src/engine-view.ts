@@ -15,6 +15,7 @@ import { jsonObject } from './json.ts';
 import { publishedRefusal, refusal } from './loop.ts';
 import { blankPlan } from './ops/blank.ts';
 import { normalizePlan } from './ops/normalize.ts';
+import { regionsOutline } from './outline-regions.ts';
 import { outlineOf } from './outline.ts';
 import { previewOf } from './preview.ts';
 import { changesOf, reviewOf } from './review.ts';
@@ -71,10 +72,15 @@ export function conversationView(
       : null;
   let draft = null;
   let draftNotice: string | null = null;
+  // The regions the conversation may rearrange (ADR-0031), from what the draft is now: also
+  // before its first draft, so Studio's region editor can start from the usual layout.
+  let current: FeaturePlan | undefined =
+    start?.base?.plan ?? blankPlan(conversation.feature, plans.pins);
   if (conversation.draft && start) {
     const evaluation = plans.evaluate(conversation.feature)(conversation.draft.plan);
     if (evaluation.ok && evaluation.lowered && evaluation.checked) {
       const plan = evaluation.checked;
+      current = plan;
       // Both normalized: a single `view` and a `views` list of one are the same page.
       const before = normalizePlan(start.base?.plan ?? blankPlan(conversation.feature, plans.pins));
       const after = normalizePlan(plan);
@@ -86,8 +92,8 @@ export function conversationView(
         preview: previewOf(evaluation.lowered, fixtures, plan),
         review: reviewOf(plan, permissionText),
         changes: blank
-          ? navigationFirst(after, changesOf(before, after))
-          : changesOf(before, after),
+          ? navigationFirst(after, changesOf(before, after, catalog))
+          : changesOf(before, after, catalog),
         // Notes in the administrator's words; developer-only warnings are left out.
         warnings: tenantNotes(evaluation.draft.warnings, pageTitles(plan.pages), words),
         outline: outlineOf(plan, catalog, start.published),
@@ -121,6 +127,7 @@ export function conversationView(
           }
         : null,
     draft,
+    regions: current === undefined ? [] : regionsOutline(current, catalog),
     candidates: conversation.candidates,
     undo: target ? { turnId: target.turnId, changes: target.changes } : null,
   });
