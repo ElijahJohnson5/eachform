@@ -111,7 +111,15 @@ export const fieldOpsComponents: Partial<HostComponents> = {
             className={`font-medium ${item.kind === 'money' || item.kind === 'date' || item.kind === 'dateTime' ? 'tabular-nums' : ''} ${item.kind === 'longText' ? 'whitespace-pre-line [li_&]:line-clamp-3' : ''}`}
             dir="auto"
           >
-            {item.href === undefined ? (
+            {item.value === '' ? (
+              // No value: the dash the summaries show for one, and words for screen readers.
+              <>
+                <span aria-hidden="true" className="font-normal text-slate-400">
+                  —
+                </span>
+                <span className="sr-only">Not set</span>
+              </>
+            ) : item.href === undefined ? (
               item.value
             ) : (
               <NextLink
