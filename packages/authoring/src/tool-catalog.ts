@@ -150,6 +150,9 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
         referenceEntities: referableEntities(catalog),
         listSort:
           'A list view may take "sort": { "field": <top-level field>, "direction": "asc" | "desc" }; without it, records are listed by creation time.',
+        // Child pages and return after save (ADR-0039).
+        afterSave:
+          'A page that is not in the navigation and is opened only from one other page is that page\'s child: its address and breadcrumbs sit under it, and its edit and create forms return there after saving and say what they saved ("Added {name}"). Change it with setAfterSave on the form: false stays on the form, { "message": "Checked out {equipment}" } says something else ({field} is what the form sent for that field), { "page": <page id> } returns to another page on the same surface, null restores the default.',
         ...(storage.viewKinds.includes('board')
           ? {
               board:
@@ -176,6 +179,11 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
             surface,
             accessClass: name,
             ...accessClass,
+            ...(accessClass.writable === undefined
+              ? {}
+              : {
+                  writableNote: `List links to form pages writing these records are shown only where the anchor's ${accessClass.writable.field} is not ${accessClass.writable.not.join(' or ')}; the host still decides every write.`,
+                }),
             recordContext: support?.recordContext ?? null,
             rolesNote: HOST_DECIDES_NOTE,
           }),

@@ -36,6 +36,7 @@ import {
   setPageTitle,
   setViewFields,
   setViewFilter,
+  setAfterSave,
 } from './apply-pages.ts';
 import { replaceRegion } from './apply-regions.ts';
 import { setSummaryGroups, setSummaryTiles } from './apply-summary.ts';
@@ -88,6 +89,8 @@ function mutate(plan: FeaturePlan, op: PlanOp, context: ApplyContext): OpFailure
       return setViewFields(plan, op);
     case 'setViewFilter':
       return setViewFilter(plan, op);
+    case 'setAfterSave':
+      return setAfterSave(plan, op);
     case 'addLink':
       return addLink(plan, op);
     case 'removeLink':

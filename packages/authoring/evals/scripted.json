@@ -6014,5 +6014,96 @@
   },
   "unsupported-menu-hide-jobs": {
     "outcome": "unsupported"
+  },
+  "refine-after-save-back-to-equipment": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setAfterSave",
+            "page": "job-equipment",
+            "view": "add",
+            "afterSave": {
+              "page": "equipment",
+              "message": "Added {name}"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-after-save-logged-issue": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setAfterSave",
+            "page": "job-issues",
+            "view": "log",
+            "afterSave": {
+              "page": "issue-queue",
+              "message": "Logged {summary}"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-after-save-stay": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setAfterSave",
+            "page": "job-issues",
+            "view": "log",
+            "afterSave": false
+          }
+        ]
+      }
+    ]
+  },
+  "refine-after-save-usual-again": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setAfterSave",
+            "page": "job-issues",
+            "view": "log",
+            "afterSave": null
+          }
+        ]
+      }
+    ]
+  },
+  "refine-after-save-edit-to-attention": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setAfterSave",
+            "page": "equipment-edit",
+            "view": "item",
+            "afterSave": {
+              "page": "equipment-attention"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-after-save-host-page": {
+    "outcome": "unsupported"
   }
 }

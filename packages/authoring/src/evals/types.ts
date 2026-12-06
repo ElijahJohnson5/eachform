@@ -10,6 +10,7 @@ import type { FeaturePlan } from '@eachform/protocol';
 
 import type { ConversationLine } from '../adapter.ts';
 import type { ResultOption } from '../result.ts';
+import type { AfterSaveAssertion } from './assert-after-save.ts';
 import type { BoardAssertion } from './assert-board.ts';
 import type { ExpressionAssertion } from './assert-expressions.ts';
 import type { MenuAssertion } from './assert-navigation.ts';
@@ -170,7 +171,8 @@ export type Assertion =
   | BoardAssertion
   | RegionAssertion
   | MenuAssertion
-  | ExpressionAssertion;
+  | ExpressionAssertion
+  | AfterSaveAssertion;
 
 export type EvalOutcome = 'applied' | 'clarify' | 'unsupported';
 

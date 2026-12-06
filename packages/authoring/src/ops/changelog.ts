@@ -22,6 +22,7 @@ import {
   viewOf,
   viewsOver,
 } from './access.ts';
+import { afterSaveLines } from './changelog-after-save.ts';
 import { boardAddedLines, boardLines } from './changelog-board.ts';
 import { expressionLines } from './changelog-expressions.ts';
 import { navigationLines } from './changelog-navigation.ts';
@@ -292,6 +293,8 @@ export function changeLines(
       return summaryLines(before, after, op);
     case 'setBoard':
       return boardLines(before, after, op);
+    case 'setAfterSave':
+      return afterSaveLines(after, op);
     case 'replaceRegion':
       return regionLines(op, before, catalog, contract);
     case 'arrangeMenu':

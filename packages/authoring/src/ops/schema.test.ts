@@ -106,6 +106,12 @@ const VALID: readonly PlanOp[] = [
     limit: null,
   },
   {
+    op: 'setAfterSave',
+    page: 'job-equipment',
+    view: 'add',
+    afterSave: { message: 'Added {name}' },
+  },
+  {
     op: 'addLink',
     page: 'equipment',
     view: 'view',

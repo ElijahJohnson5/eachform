@@ -20,6 +20,7 @@ import type {
   FieldSchema,
   MenuProfile,
   NavigationEntry,
+  PlanAfterSave,
   PlanBinding,
   PlanCollection,
   PlanComputation,
@@ -28,10 +29,10 @@ import type {
   PlanRecordCondition,
   PlanRegion,
   PlanSort,
-  PlanSummaryGroup,
-  PlanSummaryTile,
   PlanStep,
   PlanStepBinding,
+  PlanSummaryGroup,
+  PlanSummaryTile,
   PlanView,
   SummaryView,
 } from '@eachform/protocol';
@@ -218,6 +219,19 @@ export interface SetViewFilterOp {
   readonly sort?: PlanSort | null;
 }
 
+/**
+ * Where an edit or create form goes after it saved (ADR-0039): `false` stays on the form; an
+ * object returns to `page` (default: the page the form was opened from) and says `message`
+ * there (`{field}` is what the form sent for that field); `null` the default (back to the page
+ * it was opened from, saying what it saved).
+ */
+export interface SetAfterSaveOp {
+  readonly op: 'setAfterSave';
+  readonly page: string;
+  readonly view: string;
+  readonly afterSave: PlanAfterSave | null;
+}
+
 /** A link to another page (at most one per target page in a view), before the link to `before`. */
 export interface AddLinkOp {
   readonly op: 'addLink';
@@ -385,6 +399,7 @@ export type PlanOp =
   | RemoveViewOp
   | SetViewFieldsOp
   | SetViewFilterOp
+  | SetAfterSaveOp
   | AddLinkOp
   | RemoveLinkOp
   | AddActionStepOp
@@ -424,6 +439,7 @@ export const PLAN_OP_KINDS: readonly PlanOpKind[] = [
   'removeView',
   'setViewFields',
   'setViewFilter',
+  'setAfterSave',
   'addLink',
   'removeLink',
   'addActionStep',

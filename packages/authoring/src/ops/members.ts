@@ -38,6 +38,7 @@ export type MemberKind =
   | 'view'
   | 'viewFields'
   | 'where'
+  | 'afterSave'
   | 'link'
   | 'step'
   | 'stepBinding'
@@ -122,6 +123,7 @@ export const OP_MEMBERS: Readonly<Record<PlanOpKind, Readonly<Record<string, Mem
     limit: m('limit', { optional: true, nullable: true }),
     sort: m('sort', { optional: true, nullable: true }),
   },
+  setAfterSave: { page, view, afterSave: m('afterSave', NULLABLE) },
   addLink: { page, view, link: m('link'), before: m('pageId', OPTIONAL) },
   removeLink: { page, view, to: m('pageId') },
   addActionStep: { page, view, step: m('step'), before: m('stepId', OPTIONAL) },
@@ -191,6 +193,8 @@ export const OP_SUMMARIES: Readonly<Record<PlanOpKind, string>> = {
   setViewFields: 'Set a view’s fields, complete and in order: what it shows, labels, badges.',
   setViewFilter:
     'Set which records a collection list shows (`where`, null: all), its `limit`, and their order (`sort`: { field, direction }; null: by creation time).',
+  setAfterSave:
+    'Set where an edit or create form goes after saving (null: back to the page it was opened from, saying what it saved; false: stay on the form; { page?, message? }: return to `page` and say `message` there, `{field}` standing for what the form sent).',
   addLink: 'Add a link to another page (one per target page in a view).',
   removeLink: 'Remove the view’s link to page `to`.',
   addActionStep: 'Add a step to an action form, before step `before` or last.',
@@ -353,6 +357,8 @@ function placed(kind: MemberKind, value: unknown): { doc: Doc; at: string } | un
       return { doc: inView({ fields: value }), at: `${V}/fields` };
     case 'where':
       return { doc: inView({ where: value }), at: `${V}/where` };
+    case 'afterSave':
+      return { doc: inView({ kind: 'create', afterSave: value }), at: `${V}/afterSave` };
     case 'link':
       return { doc: inView({ links: [value] }), at: `${V}/links/0` };
     case 'step':

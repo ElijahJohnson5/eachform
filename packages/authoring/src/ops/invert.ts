@@ -208,6 +208,13 @@ function candidate(op: PlanOp, before: FeaturePlan, after: FeaturePlan): PlanOp[
     case 'setViewFields':
     case 'setViewFilter':
       return restoreView(op, before);
+    case 'setAfterSave': {
+      const page = pageOf(before, op.page);
+      const view = page === undefined ? undefined : viewOf(page, op.view)?.view;
+      if (view === undefined) return [];
+      const was = 'afterSave' in view ? view.afterSave : undefined;
+      return [{ ...op, afterSave: was === undefined ? null : structuredClone(was) }];
+    }
     case 'addLink':
       return [{ op: 'removeLink', page: op.page, view: op.view, to: op.link.page }];
     case 'removeLink': {

@@ -31,6 +31,7 @@ import type {
   SetPageTitleOp,
   SetViewFieldsOp,
   SetViewFilterOp,
+  SetAfterSaveOp,
 } from './types.ts';
 
 type Result = OpFailure | undefined;
@@ -275,5 +276,22 @@ export function removeLink(plan: FeaturePlan, op: RemoveLinkOp): Result {
   links.splice(index, 1);
   if (links.length === 0) delete found.view.links;
   else found.view.links = links;
+  return undefined;
+}
+
+export function setAfterSave(plan: FeaturePlan, op: SetAfterSaveOp): Result {
+  const found = locate(plan, op.page, op.view);
+  if (isFailure(found)) return found;
+  const { view } = found;
+  if (!isCollectionView(view) || (view.kind !== 'edit' && view.kind !== 'create')) {
+    return failure(
+      'ops.view.kind',
+      `view \`${op.view}\` of page \`${op.page}\` is not a form that saves a record`,
+      'Set where a form goes after saving only on an `edit` or `create` view.',
+    );
+  }
+  // The checker refuses a page or message the form cannot use (plan.after_save.*).
+  if (op.afterSave === null) delete view.afterSave;
+  else view.afterSave = op.afterSave === false ? false : { ...op.afterSave };
   return undefined;
 }

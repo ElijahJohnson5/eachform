@@ -82,6 +82,8 @@ export function changeNoun(op: PlanOp, plan: FeaturePlan): string {
       return `change to the fields on ${placeName(plan, op.page, op.view)}`;
     case 'setViewFilter':
       return `change to what ${placeName(plan, op.page, op.view)} lists`;
+    case 'setAfterSave':
+      return `change to where ${quote(placeName(plan, op.page, op.view))} goes after saving`;
     case 'addLink':
       return `new link ${quote(op.link.label)}`;
     case 'removeLink':

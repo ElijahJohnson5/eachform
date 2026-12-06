@@ -3444,5 +3444,134 @@
         }
       ]
     }
+  },
+  {
+    "id": "refine-after-save-back-to-equipment",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "After adding equipment for a job, take me back to the Equipment page and say which piece was added.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "afterSave",
+          "page": "job-equipment",
+          "view": "add",
+          "goes": {
+            "page": "equipment"
+          },
+          "messageFields": ["name"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-after-save-logged-issue",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "When someone logs an issue, send them back to the issue queue and tell them which issue they logged.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "afterSave",
+          "page": "job-issues",
+          "view": "log",
+          "goes": {
+            "page": "issue-queue"
+          },
+          "messageFields": ["summary"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-after-save-stay",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "setup": [
+      {
+        "op": "setAfterSave",
+        "page": "job-issues",
+        "view": "log",
+        "afterSave": {
+          "page": "issue-queue",
+          "message": "Logged {summary}"
+        }
+      }
+    ],
+    "request": "Actually, keep people on the form after they log an issue so they can log several in a row.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "afterSave",
+          "page": "job-issues",
+          "view": "log",
+          "goes": "stay"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-after-save-usual-again",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "setup": [
+      {
+        "op": "setAfterSave",
+        "page": "job-issues",
+        "view": "log",
+        "afterSave": {
+          "page": "issue-queue",
+          "message": "Logged {summary}"
+        }
+      }
+    ],
+    "request": "Go back to what logging an issue did before: no more jumping to the queue.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "afterSave",
+          "page": "job-issues",
+          "view": "log",
+          "goes": "default"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-after-save-edit-to-attention",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "When I save changes to a piece of equipment, take me to the equipment needing attention list.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "afterSave",
+          "page": "equipment-edit",
+          "view": "item",
+          "goes": {
+            "page": "equipment-attention"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "unsupported-after-save-host-page",
+    "category": "unsupported",
+    "base": "customer-issue-tracking",
+    "request": "After logging an issue, open that job’s own page in FieldOps.",
+    "expect": {
+      "outcome": "unsupported",
+      "assert": [
+        {
+          "kind": "unchanged"
+        }
+      ]
+    }
   }
 ]
