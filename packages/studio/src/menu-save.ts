@@ -16,10 +16,15 @@ export interface DraftContent {
   readonly menus?: readonly MenuOutline[];
 }
 
-/** Whether the draft would hold nothing once `menu` is dropped: no pages, regions or other menus. */
+/**
+ * Whether the draft would hold nothing once `menu` is dropped: no pages, regions or other menus.
+ * The preview lists every host slot the draft fills as a region, menus included.
+ */
 export function arrangesOnly(view: DraftContent, menu: string): boolean {
   const preview = view.draft?.preview ?? view.installed?.preview;
-  if ((preview?.pages.length ?? 0) > 0 || (preview?.regions?.length ?? 0) > 0) return false;
+  const menus = new Set([menu, ...(view.menus ?? []).map((other) => other.name)]);
+  const regions = (preview?.regions ?? []).filter((region) => !menus.has(region.region));
+  if ((preview?.pages.length ?? 0) > 0 || regions.length > 0) return false;
   return !(view.menus ?? []).some((other) => other.name !== menu && other.profile !== null);
 }
 

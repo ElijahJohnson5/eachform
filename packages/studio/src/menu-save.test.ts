@@ -26,7 +26,11 @@ function view(
     feature: 'studio-tenant-1',
     pages: Array.from({ length: pages }, () => page),
     fixtures: null,
-    regions: Array.from({ length: regions }, () => ({ region: 'r', id: 'x', tree: {} })),
+    // The preview lists the menu's own tree as a region too.
+    regions: [
+      { region: MENU, id: 'app-navigation', tree: {} },
+      ...Array.from({ length: regions }, () => ({ region: 'r', id: 'x', tree: {} })),
+    ],
   };
   return { draft: { preview }, installed: null, menus };
 }
