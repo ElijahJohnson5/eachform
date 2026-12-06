@@ -210,7 +210,7 @@ fn install() -> HookOptions {
     )
 }
 
-fn slot(description: &str, context: Value) -> SlotOptions {
+fn slot(description: &str, context: Value) -> SlotOptions<ConsoleSession> {
     SlotOptions {
         version: VERSION.to_owned(),
         description: description.to_owned(),
@@ -221,7 +221,7 @@ fn slot(description: &str, context: Value) -> SlotOptions {
     }
 }
 
-fn custom_page() -> PageSurfaceOptions {
+fn custom_page() -> PageSurfaceOptions<ConsoleSession> {
     PageSurfaceOptions {
         version: VERSION.to_owned(),
         description: "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}.".to_owned(),
@@ -246,7 +246,7 @@ fn block(label: &str, description: &str) -> ComponentOptions {
     }
 }
 
-fn overview() -> RegionOptions {
+fn overview() -> RegionOptions<ConsoleSession> {
     RegionOptions {
         version: VERSION.to_owned(),
         description: "The body of an application's overview: what needs attention, then recent activity.".to_owned(),
