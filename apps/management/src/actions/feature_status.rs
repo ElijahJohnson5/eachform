@@ -15,7 +15,7 @@ use crate::actions::guard_rollouts::{self, Rollout};
 use crate::actions::{environments, installation_history, snapshots};
 use crate::models::{
     Artifact, DeploymentSnapshot, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
-    PublicationRequest, PublicationState,
+    PublicationRequest, PublicationState, TurnedOffBy,
 };
 use crate::support::errors::OrNotFound;
 
@@ -66,6 +66,8 @@ pub struct TenantStatus {
     pub environment: String,
     pub tenant: TenantRef,
     pub state: InstallState,
+    /// Who turned it off (ADR-0042): the tenant in Studio, or the provider.
+    pub turned_off_by: Option<TurnedOffBy>,
     /// The revision the tenant should run (installed and enabled, or turned off).
     pub revision: Option<Revision>,
     /// Why it is still deploying or blocked, when the guard rollout says.
@@ -130,6 +132,7 @@ async fn in_environment(environment: &Environment, feature: &Feature) -> laravel
                 environment: environment.name.clone(),
                 tenant: TenantRef::from(tenant),
                 state: InstallState::NotInstalled,
+                turned_off_by: None,
                 revision: None,
                 reason: None,
                 waiting: None,
@@ -180,6 +183,7 @@ async fn installed(
         environment: environment.name.clone(),
         tenant: TenantRef::from(tenant),
         state,
+        turned_off_by: installation.turned_off_by,
         revision: Some(Revision {
             version: artifact.version.clone(),
             artifact_digest: artifact.digest.clone(),

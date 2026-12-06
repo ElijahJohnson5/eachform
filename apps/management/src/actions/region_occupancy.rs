@@ -1,14 +1,16 @@
 //! One layout per replaceable region per tenant (ADR-0031), and one profile per host menu
-//! (ADR-0041). Two installed features that both replace a region, or both arrange a menu, cannot
+//! (ADR-0041). Two enabled features that both replace a region, or both arrange a menu, cannot
 //! both be shown, and which one wins must never depend on install order; the runtime refuses such
-//! a snapshot, so publishing, installing, rolling back and restoring refuse it first, in words a
-//! tenant admin can act on (`region_occupied`, `navigation_occupied`).
+//! a snapshot, so publishing, installing, rolling back, restoring and turning on refuse it first,
+//! in words a tenant admin can act on (`region_occupied`, `navigation_occupied`). A turned-off
+//! installation holds no place (ADR-0042): its layout or menu is gone for the team, so another
+//! customization may take the place, and turning the first on again is then refused.
 
 use eachform_protocol::ContractBundle;
 use laravel::str::Uuid;
 
 use crate::actions::{catalogs, contracts, studio_base};
-use crate::models::{Artifact, Environment, Feature, Installation};
+use crate::models::{Artifact, DesiredState, Environment, Feature, Installation};
 use crate::support::errors::Refusal;
 use crate::support::json;
 
@@ -85,9 +87,9 @@ pub enum Reader {
     Provider,
 }
 
-/// Why `artifact` of feature `feature_id` cannot be this tenant's: another of its installed
-/// features (enabled or turned off; turning one on again must not make two) already replaces a
-/// region it replaces, or arranges a menu it arranges. `None` when nothing is in the way. The
+/// Why `artifact` of feature `feature_id` cannot be this tenant's: another of its enabled
+/// features already replaces a region it replaces, or arranges a menu it arranges (a turned-off
+/// one holds nothing; turning it on again runs this check). `None` when nothing is in the way. The
 /// feature in the way is named as Studio Home and the Console show it, never by its id.
 pub async fn conflict(
     environment: &Environment,
@@ -119,7 +121,8 @@ async fn find_conflict(
         .filter(
             Installation::environment_id.eq(environment.id)
                 & Installation::tenant_id.eq(tenant_id)
-                & Installation::feature_id.ne(feature_id),
+                & Installation::feature_id.ne(feature_id)
+                & Installation::desired_state.eq(DesiredState::Enabled),
         )
         .get()
         .await?;
@@ -155,7 +158,7 @@ fn message(name: Option<&str>, own: bool, place: &str, reader: Reader) -> String
             "{name}, from your provider, already rearranges {place} for your organization, {one}. Change the layout in {name}, or give {place} its usual layout there first."
         ),
         (Reader::Tenant, Some(name), true) => format!(
-            "{name} already rearranges {place} for your organization, {one}. Change the layout in {name}, or give {place} its usual layout there first."
+            "{name} already rearranges {place} for your organization, {one}. Turn {name} off first, or change the layout there."
         ),
         (Reader::Tenant, None, _) => format!(
             "Another of your organization\u{2019}s customizations already rearranges {place}, {one}. Change the layout there, or give {place} its usual layout first."
@@ -182,7 +185,7 @@ fn menu_message(name: Option<&str>, own: bool, menu: &str, reader: Reader) -> St
             "{name}, from your provider, already arranges {menu} for your organization, {one}. Change the menu in {name}, or give {menu} its usual order there first."
         ),
         (Reader::Tenant, Some(name), true) => format!(
-            "{name} already arranges {menu} for your organization, {one}. Change the menu in {name}, or give {menu} its usual order there first."
+            "{name} already arranges {menu} for your organization, {one}. Turn {name} off first, or change the menu there."
         ),
         (Reader::Tenant, None, _) => format!(
             "Another of your organization\u{2019}s customizations already arranges {menu}, {one}. Change the menu there, or give {menu} its usual order first."
@@ -218,7 +221,7 @@ mod tests {
     fn menus_read_like_regions_in_their_own_words() {
         assert_eq!(
             menu_message(Some("Team menu"), true, "the main menu", Reader::Tenant),
-            "“Team menu” already arranges the main menu for your organization, and a menu has one arrangement at a time. Change the menu in “Team menu”, or give the main menu its usual order there first."
+            "“Team menu” already arranges the main menu for your organization, and a menu has one arrangement at a time. Turn “Team menu” off first, or change the menu there."
         );
         assert_eq!(
             menu_message(Some("Equipment management"), false, "the main menu", Reader::Provider),
@@ -238,7 +241,7 @@ mod tests {
         );
         assert_eq!(
             message(Some("Crew board"), true, "the job page", Reader::Tenant),
-            "“Crew board” already rearranges the job page for your organization, and a page has one layout at a time. Change the layout in “Crew board”, or give the job page its usual layout there first."
+            "“Crew board” already rearranges the job page for your organization, and a page has one layout at a time. Turn “Crew board” off first, or change the layout there."
         );
         assert_eq!(
             message(None, true, "the job page", Reader::Tenant),

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::actions::publication_requests::{self, Ask};
 use crate::actions::studio_features::{self, Rename};
 use crate::actions::studio_rollbacks::{self, RollbackAsk};
+use crate::actions::studio_switches::{self, Switch, SwitchAsk};
 use crate::actions::{publication_status, studio_catalog};
 use crate::http::api;
 use crate::support::json;
@@ -53,6 +54,24 @@ pub async fn rename(Params(feature): Params<String>, request: Request) -> larave
     let ask: Rename = json::decode(api::body(&request), studio_features::MAX_NAME_BYTES)?;
     let renamed = studio_features::rename(&principal, &api::trace(&request), &feature, ask).await?;
     Ok(no_store(StatusCode::OK, renamed))
+}
+
+/// `POST /api/v1/studio/features/{feature}/turn-off` (ADR-0042): turn one of the tenant's own
+/// features off for its team.
+pub async fn turn_off(Params(feature): Params<String>, request: Request) -> laravel::Result<Response> {
+    switch(feature, request, Switch::Off).await
+}
+
+/// `POST /api/v1/studio/features/{feature}/turn-on` (ADR-0042): turn it on again.
+pub async fn turn_on(Params(feature): Params<String>, request: Request) -> laravel::Result<Response> {
+    switch(feature, request, Switch::On).await
+}
+
+async fn switch(feature: String, request: Request, to: Switch) -> laravel::Result<Response> {
+    let principal = api::studio(&request).await?;
+    let ask: SwitchAsk = json::decode(api::body(&request), studio_switches::MAX_BODY_BYTES)?;
+    let done = studio_switches::switch(&principal, &api::trace(&request), &feature, ask, to).await?;
+    Ok(no_store(StatusCode::OK, done))
 }
 
 /// `POST /api/v1/studio/features/{feature}/rollback`.

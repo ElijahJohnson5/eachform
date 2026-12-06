@@ -1,8 +1,9 @@
 //! One layout per replaceable region per tenant (ADR-0031): installing a feature that replaces a
 //! region another of the tenant's features already replaces is refused in plain words, naming
 //! that feature as people see it (its display name, else a name made from its id; never the id);
-//! other tenants are unaffected, and once the other feature lets go, the install goes through.
-//! (A tenant's own feature without a display name cannot be installed; `region_occupancy`'s unit
+//! other tenants are unaffected, and once the other feature lets go (turned off: only enabled
+//! installations hold a region, ADR-0042), the install goes through and turning the first one on
+//! again is refused the same way. (A tenant's own feature without a display name cannot be installed; `region_occupancy`'s unit
 //! tests cover how it would read.)
 
 mod support;
@@ -42,7 +43,7 @@ struct Holder {
 }
 
 /// An approved artifact whose install for tenant-a is refused because `holder` (installed for
-/// tenant-a, turned off) already lays out the region; returns the refusal's message, the
+/// tenant-a, enabled) already lays out the region; returns the refusal's message, the
 /// artifact and the holder's installation.
 async fn refused_by(
     app: &Application,
@@ -80,7 +81,7 @@ async fn refused_by(
         grants: Names::new(Vec::<String>::new()),
         collections: Names::new(Vec::<String>::new()),
         collection_operations: CollectionOperations::default(),
-        desired_state: DesiredState::Disabled,
+        desired_state: DesiredState::Enabled,
     })
     .await?;
 
@@ -120,9 +121,25 @@ async fn a_tenant_has_one_layout_of_a_region(app: Application) -> laravel::Resul
     // Another tenant has no layout of the region: nothing in the way.
     install(&app, &fx, "tenant-b", &artifact).await.assert_ok();
 
-    // Once the other feature lets go of the region, tenant-a can take it.
-    holding.delete().await?;
+    // Turned off, the other feature lets go of the region (ADR-0042): tenant-a can take it.
+    app.post(fx.env_url("/installations/tenant-a/job-workbench/disable"))
+        .token(&fx.publisher_token)
+        .json(json!({ "reason": "make room" }))
+        .await
+        .assert_ok();
     install(&app, &fx, "tenant-a", &artifact).await.assert_ok();
+    // Turning it on again would make two: refused, naming what holds it now.
+    let refused = app
+        .post(fx.env_url("/installations/tenant-a/job-workbench/enable"))
+        .token(&fx.publisher_token)
+        .json(json!({ "reason": "back" }))
+        .await;
+    refused.assert_status(409);
+    assert_eq!(refused.json()["code"], "region_occupied");
+    let message = refused.json()["message"].as_str().unwrap_or_default().to_owned();
+    assert!(message.starts_with("“Installation compliance” already "), "{message}");
+    let held = Installation::find_or_fail(holding.id).await?;
+    assert_eq!(held.desired_state, DesiredState::Disabled);
     Ok(())
 }
 

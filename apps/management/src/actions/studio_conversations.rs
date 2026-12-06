@@ -156,7 +156,18 @@ pub async fn start(principal: &Principal, start: Start) -> laravel::Result<Value
         };
         require_fresh_contract(principal, &start)?;
         let base = installed(principal, &feature).await?;
-        if base.is_none() && !(feature.is_tenant_made() && !ever_installed(principal, &feature).await?) {
+        let ever = base.is_some() || ever_installed(principal, &feature).await?;
+        if base.is_none() && ever {
+            // Turned off (ADR-0042): a draft refines what the team runs, so it is turned on first.
+            return Err(Refusal::plain(
+                "not_installed",
+                format!(
+                    "\u{201c}{}\u{201d} is turned off for your organization. Turn it on again to change it.",
+                    studio_base::feature_label(&feature)
+                ),
+            ));
+        }
+        if base.is_none() && !feature.is_tenant_made() {
             return Err(Refusal::plain(
                 "not_installed",
                 format!(

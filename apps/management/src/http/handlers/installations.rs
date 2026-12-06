@@ -11,7 +11,7 @@ use crate::actions::installations::{self, DesiredInstallation};
 use crate::actions::{drafts, environments, feature_status, releases, snapshots};
 use crate::http::handlers::{console_nav, installation_disables};
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
-use crate::models::{Artifact, DesiredState, ExternalTenant, User};
+use crate::models::{Artifact, DesiredState, ExternalTenant, Installation, TurnedOffBy, User};
 use crate::support::names::Names;
 
 #[laravel::input]
@@ -69,6 +69,42 @@ pub struct Cell {
     pub changed_at: Timestamp,
     /// The generation that first published the current desired state; `None` while pending.
     pub carried_by: Option<i64>,
+    /// Who turned it off (ADR-0042), when it is off.
+    pub turned_off: Option<TurnedOff>,
+}
+
+/// Who turned an installation off and when: the tenant in Studio, or someone at the provider
+/// (by name when the Console knows them).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnedOff {
+    pub by: TurnedOffBy,
+    pub at: Option<Timestamp>,
+    pub who: Option<String>,
+}
+
+impl TurnedOff {
+    async fn of(installation: &Installation) -> laravel::Result<Option<Self>> {
+        let Some(by) = installation.turned_off_by else {
+            return Ok(None);
+        };
+        // A provider's actor id is the user's id (`<user>` or `<user>:<token>`).
+        let user = installation
+            .turned_off_actor
+            .as_deref()
+            .filter(|_| by == TurnedOffBy::Provider)
+            .and_then(|actor| actor.split(':').next())
+            .and_then(|id| id.parse::<i64>().ok());
+        let who = match user {
+            Some(id) => User::find(id).await?.map(|user| user.name),
+            None => None,
+        };
+        Ok(Some(Self {
+            by,
+            at: installation.turned_off_at,
+            who,
+        }))
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -147,7 +183,9 @@ pub async fn index(
             Some(id) => Artifact::find(id).await?.map(|artifact| artifact.digest),
             None => None,
         };
+        let turned_off = TurnedOff::of(&installation).await?;
         cells.push(Cell {
+            turned_off,
             tenant: tenant.external_id.clone(),
             feature: feature.slug.clone(),
             artifact_digest: artifact.digest,
