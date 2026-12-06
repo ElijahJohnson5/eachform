@@ -67,6 +67,7 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
   if (!overrides) return defaultComponents;
   return {
     Stack: overrides.Stack ?? defaultComponents.Stack,
+    Columns: overrides.Columns ?? defaultComponents.Columns,
     Text: overrides.Text ?? defaultComponents.Text,
     Badge: overrides.Badge ?? defaultComponents.Badge,
     Alert: overrides.Alert ?? defaultComponents.Alert,

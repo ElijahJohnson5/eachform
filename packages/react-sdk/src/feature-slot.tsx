@@ -287,6 +287,7 @@ export function PanelTree({
   config,
   replacePanel,
   reload,
+  blocks,
 }: {
   readonly panel: ValidPanel;
   readonly slot: string;
@@ -294,6 +295,8 @@ export function PanelTree({
   readonly config: EachformConfig;
   readonly replacePanel: (panel: ValidPanel) => void;
   readonly reload: () => void;
+  /** A region layout's host blocks (ADR-0031). */
+  readonly blocks?: Readonly<Record<string, ReactNode>>;
 }): ReactNode {
   const changed = useServerStateChange();
   // What forms and buttons in this panel submit through: this slot, this panel, and a way to
@@ -308,7 +311,7 @@ export function PanelTree({
     changed: () => changed({ kind: 'write', feature: panel.feature }),
     onError: config.onError,
   };
-  const options: RenderOptions = config;
+  const options: RenderOptions = blocks ? { ...config, blocks } : config;
   return (
     <PanelRuntimeContext value={runtime}>
       {renderTree(

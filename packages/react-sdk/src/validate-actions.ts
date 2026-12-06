@@ -71,6 +71,9 @@ export const NODE_TYPES = [
   'referenceSelect',
   'summary',
   'board',
+  // Region layouts (ADR-0031, `validate-region.ts` checks where they may appear).
+  'hostBlock',
+  'columns',
 ] as const;
 export const GAPS = ['sm', 'md', 'lg'] as const;
 export const TEXT_TONES = ['default', 'muted', 'strong'] as const;

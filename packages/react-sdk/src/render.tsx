@@ -45,6 +45,11 @@ export interface RenderOptions {
   readonly formatValue: ValueFormatter;
   /** Host URLs of referenced entities (provider `entityHref`). */
   readonly entityHref?: EntityHref;
+  /**
+   * A region layout's host blocks (ADR-0031): the host's own elements, by block name. Only a
+   * region passes them; a `hostBlock` without one renders nothing.
+   */
+  readonly blocks?: Readonly<Record<string, ReactNode>>;
 }
 
 /** Calls the formatter and guarantees a string even if a host formatter misbehaves. */
@@ -280,6 +285,26 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
         );
       });
       return <Summary key={key} {...props} />;
+    }
+    case 'hostBlock':
+      return (
+        <Fragment key={key}>
+          {options.blocks && Object.hasOwn(options.blocks, node.block)
+            ? options.blocks[node.block]
+            : null}
+        </Fragment>
+      );
+    case 'columns': {
+      const { Columns } = components;
+      return (
+        <Columns key={key} cells={node.children.length}>
+          {node.children.map((child, index) => (
+            // Cells have no identity beyond their position in an immutable tree.
+            // oxlint-disable-next-line react/no-array-index-key
+            <Fragment key={index}>{renderNode(child, scope, options)}</Fragment>
+          ))}
+        </Columns>
+      );
     }
     default:
       // Unreachable for validated trees; render nothing rather than guess.

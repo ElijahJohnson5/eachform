@@ -41,6 +41,28 @@ export const defaultStyles: string = `/* @eachform/react default components. */
   gap: 20px;
 }
 
+/* A region row (ADR-0031): equal cells side by side, stacked when there is no room. */
+.eachform-columns {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.eachform-columns > * {
+  min-width: 0;
+}
+
+@media (min-width: 56rem) {
+  .eachform-columns--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .eachform-columns--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .eachform-text {
   margin: 0;
   color: var(--eachform-color-ink, #1d2433);
