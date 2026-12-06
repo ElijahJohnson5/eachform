@@ -60,6 +60,7 @@ export type {
   TextAreaProps,
 } from './kind-props.ts';
 import { DefaultBoard } from './board-default.tsx';
+import { DefaultBreadcrumbs, DefaultNotice } from './page-components.tsx';
 import { DefaultReveal } from './reveal.tsx';
 import { DefaultSummary } from './summary.tsx';
 
@@ -324,12 +325,19 @@ export function DefaultListItem({ children, actions }: ListItemProps): ReactNode
   );
 }
 
-/** Plain text: without a host adapter the SDK cannot know where the host's pages live. */
-export function DefaultLink({ children }: LinkProps): ReactNode {
-  return (
+/**
+ * A link to the page's URL under `EachformPageRoutes` (ADR-0039); plain text without one, since
+ * the SDK cannot know where the host's pages live.
+ */
+export function DefaultLink({ children, href }: LinkProps): ReactNode {
+  return href === undefined ? (
     <span className="eachform-link" dir="auto">
       {children}
     </span>
+  ) : (
+    <a className="eachform-link" href={href} dir="auto">
+      {children}
+    </a>
   );
 }
 
@@ -486,4 +494,6 @@ export const defaultComponents: HostComponents = {
   Summary: DefaultSummary,
   Board: DefaultBoard,
   Reveal: DefaultReveal,
+  Breadcrumbs: DefaultBreadcrumbs,
+  Notice: DefaultNotice,
 };

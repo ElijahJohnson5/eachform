@@ -45,6 +45,7 @@ import {
   triggerId,
 } from './validate-actions.ts';
 import { boardNode } from './validate-board.ts';
+import { formDone } from './validate-done.ts';
 import {
   TOP_LEVEL,
   binding,
@@ -148,7 +149,7 @@ function node(
     case 'form': {
       if (ctx.form !== null) throw new Invalid('bad_scope', path, 'forms cannot nest');
       if (ctx.inList) throw new Invalid('bad_scope', path, 'forms cannot be inside list items');
-      keys(raw, path, ['type', 'id', 'submit', 'children'], ['submitLabel']);
+      keys(raw, path, ['type', 'id', 'submit', 'children'], ['submitLabel', 'done']);
       const id = triggerId(raw['id'], `${path}/id`, scope);
       scope.forms += 1;
       if (scope.forms > LIMITS.maxForms) {
@@ -167,15 +168,18 @@ function node(
         }
       }
       const submit = formSubmit(raw['submit'], `${path}/submit`, scope, fields);
-      return raw['submitLabel'] === undefined
-        ? { type, id, submit, children }
-        : {
-            type,
-            id,
-            submit,
-            children,
-            submitLabel: messageString(raw['submitLabel'], `${path}/submitLabel`),
-          };
+      return {
+        type,
+        id,
+        submit,
+        children,
+        ...(raw['submitLabel'] === undefined
+          ? {}
+          : { submitLabel: messageString(raw['submitLabel'], `${path}/submitLabel`) }),
+        ...(raw['done'] === undefined
+          ? {}
+          : { done: formDone(raw['done'], `${path}/done`, scope, ctx, fields) }),
+      };
     }
     case 'checkbox': {
       keys(raw, path, ['type', 'name', 'label'], ['value', 'requiredWhen']);

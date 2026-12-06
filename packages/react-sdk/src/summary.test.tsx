@@ -161,7 +161,12 @@ describe('summary rendering', () => {
     }
     renderSummary(VALUE, { ...defaultComponents, Link: HostLink });
     expect(links).toEqual([
-      { slug: 'open-jobs', context: { status: 'open' }, children: 'View open jobs' },
+      {
+        slug: 'open-jobs',
+        path: ['open-jobs'],
+        context: { status: 'open' },
+        children: 'View open jobs',
+      },
     ]);
     const tile = screen.getByText('Open jobs').closest('.eachform-summary__tile');
     expect(within(html(tile)).getByRole('link', { name: 'View open jobs' })).toBeDefined();

@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 import type { ButtonPressSubmission, SubmitOutcome } from './client.ts';
 import type { HostComponents } from './components.tsx';
 import type { Scope } from './expressions.ts';
+import { doneContext, doneMessage } from './form-done.ts';
 import {
   FormContext,
   checkValues,
@@ -45,7 +46,9 @@ import {
   useFocusRequest,
 } from './form-runtime.ts';
 import type { PanelRuntime, Status } from './form-runtime.ts';
-import type { ButtonNode, FormNode, ValidPanel } from './protocol.ts';
+import { postPageNotice } from './page-notice.tsx';
+import { usePageNavigate } from './page-routes.tsx';
+import type { ButtonNode, FormNode, JsonObject, ValidPanel } from './protocol.ts';
 import { pendingAfter } from './sequence-resume.ts';
 import type { PendingAttempt } from './sequence-resume.ts';
 
@@ -98,6 +101,8 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
 
   const inFlight = useRef(false);
   const resumeRef = useRef<PendingAttempt | undefined>(undefined);
+  // Where a save leads (ADR-0039), when the host gave page routes.
+  const navigate = usePageNavigate();
   const requestFocus = useFocusRequest();
   const pending = status.state === 'pending';
 
@@ -110,13 +115,23 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
     outcome: SubmitOutcome,
     active: PanelRuntime,
     returnFocus: string | null,
+    sent: JsonObject,
   ): void => {
     switch (outcome.kind) {
-      case 'ok':
+      case 'ok': {
         applyRefreshed(active, outcome.panel);
-        setStatus({ state: 'success', message: outcome.message ?? TEXT.saved });
+        const saved = outcome.message ?? TEXT.saved;
+        setStatus({ state: 'success', message: saved });
+        // Back to the page the form belongs under, which says what was saved (ADR-0039).
+        if (form.done !== undefined && navigate !== undefined) {
+          const said = form.done.message && doneMessage(form.done.message, fields, sent);
+          postPageNotice(form.done.page, said ?? saved);
+          navigate(form.done.page, doneContext(form.done, scope));
+          return;
+        }
         requestFocus(returnFocus);
         return;
+      }
       case 'conflict': {
         const { panel } = outcome.problem;
         setConflictPanel(
@@ -189,7 +204,7 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
     try {
       const outcome = await send(form.id, sent, expectedVersion, resume?.idempotencyKey);
       resumeRef.current = pendingAfter(outcome, sent, expectedVersion);
-      finish(outcome, active, returnFocus);
+      finish(outcome, active, returnFocus, sent);
     } catch (error) {
       reportFailure(active, error);
       setStatus({ state: 'error', message: failureText(error) });

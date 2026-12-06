@@ -63,7 +63,7 @@ function warn(event: EachformErrorEvent): void {
 }
 
 /** Defaults overridden by every host adapter that is actually provided (`undefined` is ignored). */
-function mergeComponents(overrides: Partial<HostComponents> | undefined): HostComponents {
+export function mergeComponents(overrides: Partial<HostComponents> | undefined): HostComponents {
   if (!overrides) return defaultComponents;
   return {
     Stack: overrides.Stack ?? defaultComponents.Stack,
@@ -92,6 +92,8 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
     Summary: overrides.Summary ?? defaultComponents.Summary,
     Board: overrides.Board ?? defaultComponents.Board,
     Reveal: overrides.Reveal ?? defaultComponents.Reveal,
+    Breadcrumbs: overrides.Breadcrumbs ?? defaultComponents.Breadcrumbs,
+    Notice: overrides.Notice ?? defaultComponents.Notice,
   };
 }
 

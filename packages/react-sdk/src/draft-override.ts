@@ -17,6 +17,7 @@ import type { MenuProfile } from '@eachform/protocol';
 import { useSyncExternalStore } from 'react';
 
 import type { EachformBrowserClient } from './client-types.ts';
+import type { PlacedPage } from './page-place.ts';
 import type { JsonObject, UiTree, ValidPanel } from './protocol.ts';
 
 /** A draft's layout of one region (ADR-0031), as Studio previews it in place. */
@@ -47,6 +48,11 @@ export interface DraftOverride {
   readonly feature: string;
   /** Page slugs the draft has: these pages render the draft. */
   readonly slugs: readonly string[];
+  /**
+   * The draft's pages with their parents (ADR-0039), so a draft page links to its pages by their
+   * paths and shows its breadcrumbs. Without it, draft pages are all top pages.
+   */
+  readonly pages?: readonly PlacedPage[];
   /**
    * Panels the draft puts in host slots, slot name to the panel's slug (read through `client`
    * like a page, with the slot context as its page context): these slots show the draft's panel
