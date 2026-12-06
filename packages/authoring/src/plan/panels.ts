@@ -8,9 +8,15 @@
  * The feature's own pages hold its forms, and the panel links to them.
  */
 
-import type { CapabilityCatalog, FeaturePlan, PlanView } from '@eachform/protocol';
+import type { CapabilityCatalog, FeaturePlan, PlanLink, PlanView } from '@eachform/protocol';
 
-import { isBoardView, isCollectionView, isResourceView, isSummaryView } from './binding.ts';
+import {
+  bindingKind,
+  isBoardView,
+  isCollectionView,
+  isResourceView,
+  isSummaryView,
+} from './binding.ts';
 
 type PlanPage = NonNullable<FeaturePlan['pages'][string]>;
 
@@ -38,4 +44,37 @@ export function panelShows(view: PlanView): boolean {
   if (isBoardView(view)) return false;
   if (isResourceView(view)) return true;
   return isCollectionView(view) && view.kind === 'list';
+}
+
+/** Whether a link binds nothing of the row it is on (only literals and the slot's context). */
+function aboutTheRow(link: PlanLink): boolean {
+  return Object.values(link.context ?? {}).some((binding) => {
+    if (binding === undefined) return false;
+    const kind = bindingKind(binding).kind;
+    return kind === 'record' || kind === 'field';
+  });
+}
+
+/**
+ * A panel's list links that bind nothing of a row ("Add equipment" with the job's id) show once
+ * under the panel, so a panel with no records yet still offers them; the rest stay on each row.
+ * Returns the page with only its row links, and the lifted links in order.
+ */
+export function liftPanelLinks(page: PlanPage): {
+  readonly page: PlanPage;
+  readonly links: readonly PlanLink[];
+} {
+  const lifted: PlanLink[] = [];
+  const keep = (view: PlanView): PlanView => {
+    if (!isCollectionView(view) || view.kind !== 'list' || view.links === undefined) return view;
+    lifted.push(...view.links.filter((link) => !aboutTheRow(link)));
+    const rows = view.links.filter(aboutTheRow);
+    const { links: _links, ...rest } = view;
+    return rows.length > 0 ? { ...rest, links: rows } : rest;
+  };
+  const { view, views, ...base } = page;
+  if (view !== undefined) return { page: { ...base, view: keep(view) }, links: lifted };
+  if (views === undefined) return { page, links: lifted };
+  const [first, ...others] = views;
+  return { page: { ...base, views: [keep(first), ...others.map(keep)] }, links: lifted };
 }

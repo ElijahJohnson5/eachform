@@ -62,7 +62,20 @@ function kitPlan(): Json {
           ],
           links: [
             { label: 'Add equipment', page: 'add-kit', context: { jobId: { context: 'jobId' } } },
+            { label: 'Change', page: 'edit-kit', context: { recordId: { record: 'id' } } },
           ],
+        },
+      },
+      'edit-kit': {
+        surface: 'custom.page',
+        slug: 'edit-kit',
+        title: 'Change equipment',
+        audience: { roles: ['supervisor', 'admin'] },
+        view: {
+          kind: 'edit',
+          collection: 'kit',
+          record: { context: 'recordId' },
+          fields: [{ field: 'holder', label: 'Who has it' }],
         },
       },
       'add-kit': {
@@ -103,7 +116,10 @@ describe('a plan page on an authorable slot', () => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the reference catalog
     const lowered = lowerPlan(result.plan, catalog as Parameters<typeof lowerPlan>[1]);
     const { manifest } = lowered;
-    expect(Object.keys(manifest.pages ?? {})).toEqual(['add-kit']);
+    expect(Object.keys(manifest.pages ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'add-kit',
+      'edit-kit',
+    ]);
     expect(manifest.ui[SLOT]?.path).toBe('ui/kit-panel.json');
     expect(manifest.requires.slots).toEqual({ [SLOT]: '^1.0.0' });
     expect(manifest.requires.pageSurfaces).toEqual({ 'custom.page': '^1.0.0' });
@@ -115,15 +131,35 @@ describe('a plan page on an authorable slot', () => {
       },
       root: {
         type: 'stack',
-        children: [{ type: 'text', value: 'Equipment on this job', tone: 'strong' }, {}],
+        // A link that binds nothing of a row shows once, so an empty panel still offers it;
+        // a row's own link stays on each row.
+        children: [
+          { type: 'text', value: 'Equipment on this job', tone: 'strong' },
+          {
+            type: 'list',
+            item: {
+              type: 'stack',
+              children: [
+                {},
+                { type: 'link', label: 'Change', page: 'edit-kit', context: { recordId: {} } },
+              ],
+            },
+          },
+          {
+            type: 'link',
+            label: 'Add equipment',
+            page: 'add-kit',
+            context: { jobId: { bind: 'slot.jobId' } },
+          },
+        ],
       },
     });
-    expect(JSON.stringify(tree)).toContain('"page":"add-kit"');
 
     // The preview lists it with the pages, with its slot, so it previews in place.
     const preview = previewOf(lowered, undefined, result.plan);
     expect(preview.pages.map((page) => [page.id, page.slug, page.slot])).toEqual([
       ['add-kit', 'add-kit', null],
+      ['edit-kit', 'edit-kit', null],
       ['kit-panel', 'kit-panel', SLOT],
     ]);
   });

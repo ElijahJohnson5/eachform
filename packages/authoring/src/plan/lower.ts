@@ -65,11 +65,11 @@ import { controlFor } from './controls.ts';
 import { formBinder, formChildren, formUsesExpressions } from './expression-lower.ts';
 import { kindControlNode } from './kind-lower.ts';
 import { boardView } from './lower-board.ts';
-import { fieldsNode, inputExpression, withLinks } from './lower-fields.ts';
+import { fieldsNode, inputExpression, linkNode, withLinks } from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
 import { summaryView } from './lower-summary.ts';
 import { pageParents, parentLink } from './page-parents.ts';
-import { isPanel } from './panels.ts';
+import { isPanel, liftPanelLinks } from './panels.ts';
 import { referenceSource } from './references.ts';
 import type { ReferenceSource } from './references.ts';
 
@@ -381,14 +381,17 @@ export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: Capabilit
   return tree;
 }
 
-/** The UI tree of a panel on a host slot: its title, then the page's views. */
+/** The UI tree of a panel on a host slot: its title, the page's views, then its own links. */
 function panelTree(page: PlanPage, plan: FeaturePlan, catalog: CapabilityCatalog): UiTree {
-  const tree = pageTree(page, plan, catalog);
+  const lifted = liftPanelLinks(page);
+  const tree = pageTree(lifted.page, plan, catalog);
   const heading = { type: 'text', value: page.title, tone: 'strong' };
+  const slotOnly: Scope = { prefix: 'data', record: false };
+  const links = lifted.links.map((link) => linkNode(link, slotOnly, plan));
   const root =
     tree.root.type === 'stack' && tree.root.gap === 'lg'
-      ? { ...tree.root, children: [heading, ...tree.root.children] }
-      : { type: 'stack', gap: 'md', children: [heading, tree.root] };
+      ? { ...tree.root, children: [heading, ...tree.root.children, ...links] }
+      : { type: 'stack', gap: 'md', children: [heading, tree.root, ...links] };
   const panel = { ...tree, root };
   validateValue('ui-tree', panel);
   return panel;
