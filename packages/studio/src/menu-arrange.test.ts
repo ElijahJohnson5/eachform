@@ -98,6 +98,9 @@ describe('the menu editor’s model', () => {
     expect(said(dropLink(grouped, 'entry:customers', { into: 'g1' }))).toBe(
       '[Tools: team customers] equipment scheduled-jobs',
     );
+    expect(said(dropLink(grouped, 'page:equipment', { before: 'entry:team' }))).toBe(
+      'customers [Tools: equipment team] scheduled-jobs',
+    );
     expect(said(dropLink(usual, 'page:scheduled-jobs', { before: 'entry:customers' }))).toBe(
       'scheduled-jobs customers team equipment',
     );

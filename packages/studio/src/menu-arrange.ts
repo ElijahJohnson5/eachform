@@ -314,6 +314,16 @@ export function dropLink(
     rows[index] = { ...group, links: [...group.links, link] };
     return { ...rest, rows };
   }
+  // Before a link in a group: into that group, there.
+  const member = 'before' in drop ? findLink(rest, drop.before) : null;
+  const holder = member === null ? undefined : rows[member.row];
+  if (member && member.member !== null && holder?.kind === 'group') {
+    if (holder.links.length >= MENU_LIMITS.groupItems) return arrangement;
+    const links = [...holder.links];
+    links.splice(member.member, 0, link);
+    rows[member.row] = { ...holder, links };
+    return { ...rest, rows };
+  }
   const index = 'before' in drop ? rows.findIndex((row) => rowKey(row) === drop.before) : -1;
   rows.splice(index === -1 ? rows.length : index, 0, rowOf(link));
   return { ...rest, rows };
