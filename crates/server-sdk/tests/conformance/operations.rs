@@ -1,7 +1,7 @@
 //! Runs one operation case against a scripted runtime (as `operations.ts`) and compares what
 //! the SDK did with the case's `expect` (as `operation-expect.ts`).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -9,13 +9,14 @@ use eachform_server::protocol::signature::TrustRoot;
 use eachform_server::protocol::signing::{body_sha256_hex, sign, signing_string};
 use eachform_server::protocol::{canonical_json, decode, utc::parse_utc_seconds};
 use eachform_server::{
-    Actor, EachformServer, GuardCall, InstallationIndexOptions, Resolved, RuntimeConfig,
-    TrustedContext,
+    Actor, EachformServer, GuardCall, InstallationIndexOptions, PageLookup, Resolved,
+    RuntimeConfig, TrustedContext,
 };
 use serde_json::{Map, Value};
 
 use crate::registrations::{Host, builder_for, registrations};
 use crate::scripted_runtime::{self, Received};
+use crate::store::{Backend, dump, seed};
 use crate::support::{
     Bindings, FixedWallClock, ManualDeadlines, fixtures_dir, mismatches, read_json, str_of,
     substitute,
@@ -32,6 +33,28 @@ pub(crate) struct Observed {
     decision: Option<Value>,
     health: Option<Value>,
     refresh: Option<Value>,
+    result: Option<Value>,
+    store: Option<Value>,
+    audit: Option<Value>,
+}
+
+fn page_lookup(call: &Value) -> PageLookup {
+    let path = match call.get("path") {
+        Some(Value::String(path)) => Some(path.split('/').map(str::to_owned).collect()),
+        Some(Value::Array(items)) => Some(
+            items
+                .iter()
+                .map(|item| item.as_str().unwrap_or_default().to_owned())
+                .collect(),
+        ),
+        _ => None,
+    };
+    PageLookup {
+        surface: str_of(call, "surface").to_owned(),
+        path,
+        slug: call.get("slug").and_then(Value::as_str).map(str::to_owned),
+        page_context: call["pageContext"].as_object().cloned().unwrap_or_default(),
+    }
 }
 
 fn hex_bytes(hex: &str) -> Vec<u8> {
@@ -120,6 +143,35 @@ async fn call(server: &EachformServer<Host>, test: &Value, observed: &mut Observ
             .evaluate_guard(str_of(guard, "hook"), &guard["input"], &context, call)
             .await;
         observed.decision = Some(serde_json::to_value(&decision).unwrap_or_default());
+    } else if let Some(page) = operation.get("resolvePage") {
+        let resolved = context.map(|context| Resolved { context, host: () });
+        let result = server
+            .resolve_page(resolved.as_ref(), &page_lookup(page))
+            .await
+            .unwrap_or_else(|error| panic!("resolve_page: {error}"));
+        observed.result = Some(serde_json::to_value(&result).unwrap_or_default());
+    } else if let Some(list) = operation.get("listNavigation") {
+        let resolved = context.map(|context| Resolved { context, host: () });
+        let surface = list.get("surface").and_then(Value::as_str);
+        let result = server.list_navigation(resolved.as_ref(), surface).await;
+        observed.result = Some(serde_json::to_value(&result).unwrap_or_default());
+    } else if let Some(region) = operation.get("resolveRegion") {
+        let resolved = context.map(|context| Resolved { context, host: () });
+        let region_context = region["context"].as_object().cloned().unwrap_or_default();
+        let result = server
+            .resolve_region(resolved.as_ref(), str_of(region, "region"), &region_context)
+            .await
+            .unwrap_or_else(|error| panic!("resolve_region: {error}"));
+        observed.result = Some(serde_json::to_value(&result).unwrap_or_default());
+    } else if let Some(menu) = operation.get("resolveNavigation") {
+        let resolved = context.map(|context| Resolved { context, host: () });
+        let name = menu.get("menu").and_then(Value::as_str);
+        let preview = menu.get("preview").and_then(Value::as_bool) == Some(true);
+        let result = server
+            .resolve_navigation(resolved.as_ref(), name, preview)
+            .await
+            .unwrap_or_else(|error| panic!("resolve_navigation: {error}"));
+        observed.result = Some(serde_json::to_value(&result).unwrap_or_default());
     } else if operation.get("health").is_some() {
         observed.health = Some(server.runtime_health(None).await.report);
     } else if operation.get("refreshInstallationIndex").is_some() {
@@ -142,7 +194,7 @@ async fn until_requests(runtime: &scripted_runtime::ScriptedRuntime, count: usiz
     }
 }
 
-pub(crate) async fn run_operation(suite: &Value, test: &Value) -> Observed {
+pub(crate) async fn run_operation(suite: &Value, test: &Value, backend: &Backend) -> Observed {
     let clock = ManualDeadlines::new();
     let runtime_settings = &suite["server"]["runtime"];
     let key_id = str_of(runtime_settings, "keyId");
@@ -166,6 +218,25 @@ pub(crate) async fn run_operation(suite: &Value, test: &Value) -> Observed {
         .runtime(RuntimeConfig::new(runtime.url.clone(), key_id, secret))
         .clock(Arc::clone(&clock) as _)
         .allowed_origins(origins);
+    let store = match test.get("store") {
+        Some(entries) => {
+            let store = backend.fresh().await;
+            seed(store.as_ref(), entries).await;
+            Some(store)
+        }
+        None => None,
+    };
+    let audit: Arc<Mutex<Vec<Value>>> = Arc::default();
+    if let Some(store) = &store {
+        let events = Arc::clone(&audit);
+        builder = builder.storage(Arc::clone(store)).on_submit_audit(
+            move |event: &eachform_server::protocol::SubmitAuditEvent| {
+                let value = serde_json::to_value(event)?;
+                events.lock().map_err(|_| "audit lock")?.push(value);
+                Ok(())
+            },
+        );
+    }
     let index = test.get("installationIndex");
     if let Some(index) = index {
         let now = parse_utc_seconds(str_of(index, "now")).unwrap_or_else(|| panic!("now: {index}"));
@@ -202,6 +273,17 @@ pub(crate) async fn run_operation(suite: &Value, test: &Value) -> Observed {
         }
     }
     observed.requests = runtime.requests();
+    if test.get("requestOrder").and_then(Value::as_str) == Some("path") {
+        observed.requests.sort_by(|a, b| a.path.cmp(&b.path));
+    }
+    if let Some(store) = &store {
+        observed.store = Some(dump(store.as_ref()).await);
+        let events = audit
+            .lock()
+            .map(|events| events.clone())
+            .unwrap_or_default();
+        observed.audit = Some(Value::Array(events));
+    }
     observed.unexpected = runtime.unexpected();
     runtime.close();
     observed
@@ -363,6 +445,9 @@ pub(crate) fn operation_problems(suite: &Value, test: &Value, observed: &Observe
         ("decision", &observed.decision),
         ("health", &observed.health),
         ("refresh", &observed.refresh),
+        ("result", &observed.result),
+        ("store", &observed.store),
+        ("audit", &observed.audit),
     ] {
         match (expect.get(key), actual) {
             (None, None) => {}

@@ -23,6 +23,12 @@ type JsonObject = { [key: string]: Json };
 /** `allow` (exactly `true`), `deny` (`false`) or `throw`. */
 export type Verdict = 'allow' | 'deny' | 'throw';
 
+/** An access class's rule: a verdict, or allow only a null anchor and these anchors. */
+export type AccessVerdict = Verdict | { readonly anchors: readonly string[] };
+
+/** A slot's records rule: a verdict, or allow only these accesses. */
+export type RecordsVerdict = Verdict | { readonly accesses: readonly ('read' | 'write')[] };
+
 interface Described {
   readonly name: string;
   readonly version: string;
@@ -36,11 +42,11 @@ interface AccessClassSpec {
   readonly operations: AccessClassOptions['operations'];
   readonly roles?: NonNullable<AccessClassOptions['roles']>;
   readonly writable?: NonNullable<AccessClassOptions['writable']>;
-  readonly authorize?: Verdict;
+  readonly authorize?: AccessVerdict;
 }
 
 interface RecordsSpec {
-  readonly authorize?: Verdict;
+  readonly authorize?: RecordsVerdict;
   readonly collections?: Readonly<Record<string, readonly string[]>>;
 }
 
@@ -161,6 +167,16 @@ function verdict(value: Verdict | undefined): () => boolean {
   };
 }
 
+/** The function an access class's rule stands for. */
+function accessVerdict(
+  value: AccessVerdict | undefined,
+): (args: { readonly anchor: string | null }) => boolean {
+  if (typeof value === 'object') {
+    return ({ anchor }) => anchor === null || value.anchors.includes(anchor);
+  }
+  return verdict(value);
+}
+
 function accessClasses(
   specs: Readonly<Record<string, AccessClassSpec>> | undefined,
 ): Record<string, AccessClassOptions> | undefined {
@@ -168,7 +184,7 @@ function accessClasses(
   return Object.fromEntries(
     Object.entries(specs).map(([name, spec]) => {
       const { authorize, ...rest } = spec;
-      return [name, { ...rest, authorize: verdict(authorize) }];
+      return [name, { ...rest, authorize: accessVerdict(authorize) }];
     }),
   );
 }
@@ -176,7 +192,14 @@ function accessClasses(
 function records(spec: RecordsSpec | undefined) {
   if (spec === undefined) return undefined;
   const { authorize, ...rest } = spec;
-  return { ...rest, authorize: verdict(authorize) };
+  const rule = authorize;
+  return {
+    ...rest,
+    authorize:
+      typeof rule === 'object'
+        ? ({ access }: { readonly access: 'read' | 'write' }) => rule.accesses.includes(access)
+        : verdict(rule),
+  };
 }
 
 /** `T` with members that may be `undefined` made optional and not `undefined`. */

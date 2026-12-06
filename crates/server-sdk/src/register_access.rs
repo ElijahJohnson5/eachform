@@ -20,15 +20,15 @@ fn distinct(items: &[String]) -> bool {
 }
 
 /// Checks access classes against the surface's context properties.
-pub(crate) fn access_classes(
+pub(crate) fn access_classes<H>(
     label: &str,
-    classes: &[(String, AccessClassOptions)],
+    classes: &[(String, AccessClassOptions<H>)],
     context_fields: &[String],
-) -> Result<Vec<RegisteredAccessClass>, ConfigError> {
+) -> Result<Vec<RegisteredAccessClass<H>>, ConfigError> {
     if classes.len() > 16 {
         return fail(format!("{label}: more than 16 access classes"));
     }
-    let mut registered: Vec<RegisteredAccessClass> = Vec::new();
+    let mut registered: Vec<RegisteredAccessClass<H>> = Vec::new();
     for (name, options) in classes {
         let at = format!("{label}: access class {name}");
         if !is_kebab(name) || name.len() > 64 {
@@ -92,6 +92,7 @@ pub(crate) fn access_classes(
             operations: operations.clone(),
             roles,
             writable,
+            authorize: options.authorize.clone(),
         });
     }
     Ok(registered)
@@ -131,15 +132,18 @@ fn writable_anchor(
 }
 
 /// Checks a records option: feature ids and collection names, each pair once.
-pub(crate) fn slot_records(
+pub(crate) fn slot_records<H>(
     label: &str,
-    records: Option<&SlotRecords>,
-) -> Result<Option<RegisteredRecords>, ConfigError> {
+    records: Option<&SlotRecords<H>>,
+) -> Result<Option<RegisteredRecords<H>>, ConfigError> {
     let Some(records) = records else {
         return Ok(None);
     };
     let Some(allowlist) = &records.collections else {
-        return Ok(Some(RegisteredRecords { collections: None }));
+        return Ok(Some(RegisteredRecords {
+            collections: None,
+            authorize: records.authorize.clone(),
+        }));
     };
     let mut pairs: Vec<(String, String)> = Vec::new();
     for (feature, names) in allowlist {
@@ -165,5 +169,6 @@ pub(crate) fn slot_records(
     }
     Ok(Some(RegisteredRecords {
         collections: Some(pairs),
+        authorize: records.authorize.clone(),
     }))
 }

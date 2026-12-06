@@ -1,7 +1,7 @@
 /**
  * The scripted runtime of the host-SDK conformance suite: a local HTTP server that answers the
- * SDK's runtime calls, in arrival order, exactly as a case's `runtime` script says, and records
- * each request as received.
+ * SDK's runtime calls, in arrival order (an answer with a `path` only for a request to that
+ * path), exactly as a case's `runtime` script says, and records each request as received.
  *
  * It authenticates like the real runtime with the fake runtime's own code from
  * `@eachform/server/testing` (`verifySignature`: the four headers, known key, fresh timestamp,
@@ -42,6 +42,13 @@ export interface RuntimeAnswer {
   readonly mac?: 'valid' | 'none' | 'other-secret' | 'other-key-id';
   /** `never`: hold the request without answering; `close`: drop the connection. */
   readonly behavior?: 'answer' | 'never' | 'close';
+  /**
+   * Answer only a request to this path (e.g. `/v1/resolve-navigation`): for calls that send
+   * several requests at once, whose arrival order is not fixed. Default: any request.
+   */
+  readonly path?: string;
+  /** Pad the body with trailing spaces (still the same JSON) to this many bytes. */
+  readonly padTo?: number;
 }
 
 /** A request as the scripted runtime received it, and whether its signature verified. */
@@ -121,7 +128,7 @@ export async function startScriptedRuntime(options: {
   const otherSecret = Uint8Array.from(randomBytes(32));
   const requests: ReceivedRequest[] = [];
   const sockets = new Set<Socket>();
-  let next = 0;
+  const used = new Set<number>();
   let unexpected = 0;
 
   const server: Server = createServer((incoming, response) => {
@@ -136,8 +143,13 @@ export async function startScriptedRuntime(options: {
       };
       const verified = verifySignature(recorded, keys) !== undefined;
       requests.push({ ...recorded, verified });
-      const answer = options.script[next];
-      next += 1;
+      // The first unused answer for this request: in script order, by path when it names one.
+      const index = options.script.findIndex(
+        (candidate, at) =>
+          !used.has(at) && (candidate.path === undefined || candidate.path === recorded.path),
+      );
+      const answer = index === -1 ? undefined : options.script[index];
+      if (answer !== undefined) used.add(index);
       if (answer === undefined) {
         unexpected += 1;
         response.writeHead(500).end();
@@ -149,7 +161,7 @@ export async function startScriptedRuntime(options: {
         return;
       }
       const status = answer.status ?? 200;
-      const bytes =
+      const body =
         answer.fixture !== undefined
           ? fixtureBytes(options.readFixture(answer.fixture), answer.patch ?? [])
           : answer.text !== undefined
@@ -160,6 +172,8 @@ export async function startScriptedRuntime(options: {
                   JSON.stringify(withTraceId(answer.json, traceIdOf(recorded.body))),
                   'utf8',
                 );
+      const padding = Math.max(0, (answer.padTo ?? 0) - body.length);
+      const bytes = padding === 0 ? body : Buffer.concat([body, Buffer.alloc(padding, 0x20)]);
       const mac = answer.mac ?? 'valid';
       let macHeaders: Record<string, string> = {};
       if (mac === 'valid' && verified) {

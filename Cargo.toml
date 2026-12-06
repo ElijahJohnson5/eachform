@@ -52,6 +52,10 @@ mimalloc = "0.1.52"
 rustls = { version = "=0.23.47", default-features = false, features = ["aws-lc-rs", "std"] }
 tokio = "=1.54.1"
 tracing = "=0.1.44"
+# Feature storage on Postgres in the Rust host SDK (DF-5): the host hands in its own pool. Already
+# in the tree via laravel-rust at this version (its database layer); default features off, the SDK
+# names only `postgres` and `runtime-tokio`, so the tree gains no new crates.
+sqlx = { version = "=0.9.1", default-features = false }
 
 # Guard sandbox (WP-B). Wasmtime with only what the host needs: no WASI crate, no component
 # model, no WAT parser, no on-disk cache.

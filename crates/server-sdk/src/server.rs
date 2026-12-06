@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::builder::EachformServerBuilder;
 use crate::catalog::{ExportedCatalog, export_catalog};
-use crate::context::{ResolveContext, TrustedContext};
+use crate::context::{ResolveContext, Resolved, TrustedContext};
 use crate::contract::{ExportedContract, export_bundle};
 use crate::decision::GuardDecision;
 use crate::effects::{Clock, Ids};
@@ -18,8 +18,13 @@ use crate::guard_error::GuardBlocked;
 use crate::handler::{handle, handle_slot_request};
 use crate::health::{RuntimeHealth, runtime_health};
 use crate::index::{IndexCache, IndexRefresh, InstallationIndexStatus};
+use crate::menus::{NavigationMenu, resolve_navigation};
+use crate::pages::{NavigationItem, PageLookup, PageResult, list_navigation, resolve_page};
+use crate::regions::{RegionResolution, resolve_region};
 use crate::registry::Registry;
 use crate::runtime::ResolvedRuntime;
+use crate::storage::StorageService;
+use crate::submit_audit::AuditSink;
 
 /// The default base path of the browser routes.
 pub const DEFAULT_BASE_PATH: &str = "/api/eachform";
@@ -35,6 +40,8 @@ pub(crate) struct Inner<H> {
     pub(crate) ids: Arc<dyn Ids>,
     pub(crate) allowed_origins: Option<Vec<String>>,
     pub(crate) base_path: String,
+    pub(crate) storage: Option<StorageService>,
+    pub(crate) audit: Option<AuditSink>,
 }
 
 /// The Eachform host SDK for one app and environment. `H` is the host's own session or actor
@@ -117,6 +124,74 @@ impl<H: Send + Sync + 'static> EachformServer<H> {
         resolver: &impl ResolveContext<H>,
     ) -> http::Response<Bytes> {
         handle_slot_request(&self.inner, &request, resolver).await
+    }
+
+    /// One page by path or slug for the signed-in actor (`None`: signed out), for a
+    /// server-rendered route. `NotFound` covers no such page, a page this actor may not open and
+    /// a page whose data could not be served: render the host's ordinary 404 for it.
+    ///
+    /// # Errors
+    ///
+    /// The surface is not registered (a host programming error, not tenant state).
+    pub async fn resolve_page(
+        &self,
+        resolved: Option<&Resolved<H>>,
+        lookup: &PageLookup,
+    ) -> Result<PageResult, ConfigError>
+    where
+        H: Sync,
+    {
+        resolve_page(&self.inner, resolved, lookup).await
+    }
+
+    /// The navigation entries the signed-in actor may see (each authorized with `navigate`), on
+    /// one surface or every surface with navigation. An outage lists nothing.
+    pub async fn list_navigation(
+        &self,
+        resolved: Option<&Resolved<H>>,
+        surface: Option<&str>,
+    ) -> Vec<NavigationItem>
+    where
+        H: Sync,
+    {
+        list_navigation(&self.inner, resolved, surface).await
+    }
+
+    /// A replaceable region for the signed-in actor: the tenant's layout, or the host's default
+    /// blocks for anything but a clean replacement.
+    ///
+    /// # Errors
+    ///
+    /// The region is not registered.
+    pub async fn resolve_region(
+        &self,
+        resolved: Option<&Resolved<H>>,
+        region: &str,
+        context: &serde_json::Map<String, Value>,
+    ) -> Result<RegionResolution, ConfigError>
+    where
+        H: Sync,
+    {
+        resolve_region(&self.inner, resolved, region, context).await
+    }
+
+    /// The menu for the signed-in actor: the host's links it would show this person, arranged
+    /// by the tenant's profile. `menu` may be left out when exactly one is registered;
+    /// `preview` adds what the arrangement started from.
+    ///
+    /// # Errors
+    ///
+    /// The menu is not registered.
+    pub async fn resolve_navigation(
+        &self,
+        resolved: Option<&Resolved<H>>,
+        menu: Option<&str>,
+        preview: bool,
+    ) -> Result<NavigationMenu, ConfigError>
+    where
+        H: Sync,
+    {
+        resolve_navigation(&self.inner, resolved, menu, preview).await
     }
 
     /// Evaluates the guards installed for `hook` against a host-built input snapshot. Call it

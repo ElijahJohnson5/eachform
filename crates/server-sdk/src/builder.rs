@@ -20,15 +20,17 @@ use crate::register_surfaces::{
 use crate::registry::Registry;
 use crate::runtime::{RuntimeConfig, Transport, resolve_runtime};
 use crate::server::{DEFAULT_BASE_PATH, EachformServer, Inner};
+use crate::storage::{StorageAdapter, StorageService};
+use crate::submit_audit::{AuditSink, SubmitAuditSink};
 
 enum Registration<H> {
     Resource(String, ResourceOptions<H>),
     Action(String, ActionOptions),
     Hook(String, HookOptions),
-    Slot(String, SlotOptions),
-    PageSurface(String, PageSurfaceOptions),
+    Slot(String, SlotOptions<H>),
+    PageSurface(String, PageSurfaceOptions<H>),
     Block(String, ComponentOptions),
-    Region(String, RegionOptions),
+    Region(String, RegionOptions<H>),
     Navigation(String, NavigationOptions),
 }
 
@@ -50,6 +52,8 @@ pub struct EachformServerBuilder<H> {
     ids: Option<Arc<dyn Ids>>,
     allowed_origins: Option<Vec<String>>,
     base_path: String,
+    storage: Option<Arc<dyn StorageAdapter>>,
+    audit: Option<AuditSink>,
 }
 
 impl<H> std::fmt::Debug for EachformServerBuilder<H> {
@@ -77,6 +81,8 @@ impl<H> EachformServerBuilder<H> {
             ids: None,
             allowed_origins: None,
             base_path: DEFAULT_BASE_PATH.to_owned(),
+            storage: None,
+            audit: None,
         }
     }
 }
@@ -158,15 +164,16 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
 
     /// Registers a slot.
     #[must_use]
-    pub fn slot(mut self, name: impl Into<String>, options: SlotOptions) -> Self {
+    pub fn slot(mut self, name: impl Into<String>, options: SlotOptions<H>) -> Self {
         self.registrations
             .push(Registration::Slot(name.into(), options));
         self
     }
 
-    /// Registers a page surface (contract and catalog; pages are served by later work).
+    /// Registers a page surface: its pages are served by the pages route, `resolve_page` and
+    /// `list_navigation`.
     #[must_use]
-    pub fn page_surface(mut self, name: impl Into<String>, options: PageSurfaceOptions) -> Self {
+    pub fn page_surface(mut self, name: impl Into<String>, options: PageSurfaceOptions<H>) -> Self {
         self.registrations
             .push(Registration::PageSurface(name.into(), options));
         self
@@ -182,7 +189,7 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
 
     /// Registers a replaceable region (a slot with blocks).
     #[must_use]
-    pub fn region(mut self, name: impl Into<String>, options: RegionOptions) -> Self {
+    pub fn region(mut self, name: impl Into<String>, options: RegionOptions<H>) -> Self {
         self.registrations
             .push(Registration::Region(name.into(), options));
         self
@@ -243,6 +250,21 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
     #[must_use]
     pub fn base_path(mut self, path: impl Into<String>) -> Self {
         self.base_path = path.into();
+        self
+    }
+
+    /// Feature storage (ADR-0011): records for panels, pages and forms. Without it, panels that
+    /// use records are left out and their forms answer `unavailable`.
+    #[must_use]
+    pub fn storage(mut self, adapter: Arc<dyn StorageAdapter>) -> Self {
+        self.storage = Some(adapter);
+        self
+    }
+
+    /// Where submit outcomes (written, replayed, refused) are recorded.
+    #[must_use]
+    pub fn on_submit_audit(mut self, sink: impl SubmitAuditSink + 'static) -> Self {
+        self.audit = Some(Arc::new(sink));
         self
     }
 
@@ -323,6 +345,9 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 }
             }
         }
+        let storage = self.storage.map(|adapter| {
+            StorageService::new(adapter, &self.app_id, &self.environment, Arc::clone(&clock))
+        });
         Ok(EachformServer {
             inner: Arc::new(Inner {
                 app_id: self.app_id,
@@ -334,6 +359,8 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 ids,
                 allowed_origins: self.allowed_origins,
                 base_path: self.base_path,
+                storage,
+                audit: self.audit,
             }),
         })
     }

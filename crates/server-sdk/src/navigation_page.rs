@@ -4,7 +4,7 @@
 use bytes::Bytes;
 use http::{HeaderMap, HeaderValue, Response, StatusCode, header};
 
-use crate::handler::header_text;
+use crate::browser::header_text;
 
 /// Whether the request is a top-level browser navigation rather than the SDK's own fetch.
 pub(crate) fn is_navigation(headers: &HeaderMap) -> bool {
