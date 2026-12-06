@@ -8,15 +8,23 @@
 /** What each placeholder accepts. `<any>` accepts any present value. */
 const PATTERNS: Readonly<Record<string, RegExp | undefined>> = {
   '<traceId>': /^[0-9a-f]{32}$/u,
+  '<traceId2>': /^[0-9a-f]{32}$/u,
+  '<traceId3>': /^[0-9a-f]{32}$/u,
   '<nonce>': /^[0-9a-f]{32}$/u,
   '<diagnosticId>': /^[0-9a-f]{32}$/u,
   '<timestamp>': /^(0|[1-9][0-9]{0,15})$/u,
   '<signature>': /^v1=[0-9a-f]{64}$/u,
+  // A protocol `timestamp` (`toISOString` output) and a calendar day the SDK took from its clock.
+  '<instant>': /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/u,
+  '<day>': /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u,
   '<any>': undefined,
 };
 
-/** Placeholders that bind: every `<traceId>` of one case is the same value. */
-const BINDING: ReadonlySet<string> = new Set(['<traceId>']);
+/**
+ * Placeholders that bind: every `<traceId>` of one case is the same value (`<traceId2>` and
+ * `<traceId3>` for a call that sends requests under several trace ids).
+ */
+const BINDING: ReadonlySet<string> = new Set(['<traceId>', '<traceId2>', '<traceId3>']);
 
 export function isPlaceholder(value: unknown): value is string {
   return typeof value === 'string' && Object.hasOwn(PATTERNS, value);

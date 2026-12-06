@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/host-sdk/registrations.schema.json",
   "title": "HostSdkRegistrations",
-  "description": "What a host registers with its Eachform server SDK, as data: the server options that shape the contract (appId, environment, permissions, roles, components) and an ordered list of registrations. Each SDK's conformance driver turns one document into its own registration calls in document order. Behaviour is declared, not coded: an `authorize` verdict (`allow` returns exactly true, `deny` false, `throw` throws), a resource's fixed `resolve` value (null: not found) and an action's fixed `run` value. Options this format does not name are not set. Schema positions hold JSON Schema as it is, or {\"$protocolSchema\": \"<protocol document>\"} for the SDK's bundled protocol schema of that name.",
+  "description": "What a host registers with its Eachform server SDK, as data: the server options that shape the contract (appId, environment, permissions, roles, components) and an ordered list of registrations. Each SDK's conformance driver turns one document into its own registration calls in document order. Behaviour is declared, not coded: an `authorize` verdict (`allow` returns exactly true, `deny` false, `throw` throws; an access class may instead allow only some anchors, a slot's records rule only some accesses), a resource's fixed `resolve` value (null: not found) and an action's fixed `run` value. Options this format does not name are not set. Schema positions hold JSON Schema as it is, or {\"$protocolSchema\": \"<protocol document>\"} for the SDK's bundled protocol schema of that name.",
   "type": "object",
   "additionalProperties": false,
   "required": ["appId", "environment", "register"],
@@ -71,7 +71,7 @@
           "operations": { "$ref": "#/$defs/names" },
           "roles": { "type": "object", "additionalProperties": { "$ref": "#/$defs/names" } },
           "writable": { "type": "object" },
-          "authorize": { "$ref": "#/$defs/verdict" }
+          "authorize": { "$ref": "#/$defs/accessVerdict" }
         }
       }
     },
@@ -79,7 +79,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "authorize": { "$ref": "#/$defs/verdict" },
+        "authorize": { "$ref": "#/$defs/recordsVerdict" },
         "collections": { "type": "object", "additionalProperties": { "$ref": "#/$defs/names" } }
       }
     },
@@ -125,7 +125,9 @@
         "output": { "$ref": "#/$defs/schemaPosition" },
         "permissions": { "$ref": "#/$defs/names" },
         "authorize": { "$ref": "#/$defs/verdict" },
-        "resolve": { "description": "What the resource resolves to (null: not found). Default {}." }
+        "resolve": {
+          "description": "What the resource resolves to (null: not found). Default {}."
+        }
       }
     },
     "action": {
@@ -279,6 +281,30 @@
         },
         "timeoutMs": { "type": "integer" }
       }
+    },
+    "accessVerdict": {
+      "description": "An access class's `authorize`: a verdict, or `{anchors}`: allows exactly when the operation's anchor is null (an unanchored list) or one of these ids.",
+      "oneOf": [
+        { "$ref": "#/$defs/verdict" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["anchors"],
+          "properties": { "anchors": { "$ref": "#/$defs/names" } }
+        }
+      ]
+    },
+    "recordsVerdict": {
+      "description": "A slot's `records.authorize`: a verdict, or `{accesses}`: allows exactly these accesses (`read`, `write`).",
+      "oneOf": [
+        { "$ref": "#/$defs/verdict" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["accesses"],
+          "properties": { "accesses": { "type": "array", "items": { "enum": ["read", "write"] } } }
+        }
+      ]
     }
   }
 }
