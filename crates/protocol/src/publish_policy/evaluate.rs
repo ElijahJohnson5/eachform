@@ -5,7 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::reasons::{alternative, describe, totals};
+use std::collections::BTreeMap;
+
+use super::reasons::{alternative, describe, page_titles, tenant_clause, totals};
 use super::types::{Outcome, PolicyFloors, PolicyMatch, PolicyRule, PublishPolicy};
 use crate::change_facts::{AudienceChange, CapabilityUse, ChangeFacts, Fact, GuardChange};
 
@@ -171,12 +173,18 @@ fn capitalized(text: &str) -> String {
     })
 }
 
-/// Why one fact leads to `outcome`.
-fn fact_reason(fact: &Fact, decided: &FactDecision) -> DecisionReason {
-    let what = capitalized(&decided.summary);
+/// Why one fact leads to `outcome`, for the tenant: what the part of the change does and what
+/// happens to it, without the rule's id (`rule` carries it) or the provider's name (Studio's
+/// sentence around it names the host).
+fn fact_reason(
+    fact: &Fact,
+    decided: &FactDecision,
+    titles: &BTreeMap<String, String>,
+) -> DecisionReason {
+    let what = capitalized(&tenant_clause(fact, titles));
     let verb = match decided.outcome {
-        Outcome::Deny => "cannot be published",
-        Outcome::Review | Outcome::Permit => "needs your provider's review",
+        Outcome::Deny => "this can\u{2019}t be published",
+        Outcome::Review | Outcome::Permit => "this needs a review before it goes live",
     };
     let (code, message) = match (&decided.floor, &decided.rule) {
         (Some(floor), _) => {
@@ -191,13 +199,17 @@ fn fact_reason(fact: &Fact, decided: &FactDecision) -> DecisionReason {
                 format!("{what}: {verb}, because {why}."),
             )
         }
-        (None, Some(rule)) => (
-            "rule".to_owned(),
-            format!("{what}: {verb} under the rule {rule}."),
-        ),
+        (None, Some(_)) => ("rule".to_owned(), format!("{what}: {verb}.")),
         (None, None) => (
             "default".to_owned(),
-            format!("{what}: {verb}; no rule of the publish policy covers it."),
+            format!(
+                "{what}: {verb}, because no rule {} this kind of change.",
+                if decided.outcome == Outcome::Deny {
+                    "allows"
+                } else {
+                    "lets it go live right away for"
+                }
+            ),
         ),
     };
     DecisionReason {
@@ -219,6 +231,7 @@ pub fn evaluate_policy(
     inputs: &PolicyInputs,
 ) -> PolicyDecision {
     let floors = policy.floors.at_least_mandatory();
+    let titles = page_titles(&facts.facts);
     let mut decided = Vec::with_capacity(facts.facts.len());
     let mut reasons = Vec::new();
     let mut rules: Vec<String> = Vec::new();
@@ -250,10 +263,8 @@ pub fn evaluate_policy(
                         )
                     ),
                 );
-                limit.alternative = Some(
-                    "Remove a page or a collection, or ask your provider to raise the limit."
-                        .to_owned(),
-                );
+                limit.alternative =
+                    Some("Remove a page or a collection, or ask for a higher limit.".to_owned());
                 reasons.push(limit);
             }
             outcome = outcome.max(fact_outcome);
@@ -294,7 +305,7 @@ pub fn evaluate_policy(
             reasons.push(reason(
                 "no.facts",
                 policy.default,
-                "The revision changes nothing the publish policy recognizes, so it takes the policy's default.".to_owned(),
+                "Nothing in this change matches a rule of the publish policy, so its default applies.".to_owned(),
             ));
         }
     }
@@ -303,7 +314,7 @@ pub fn evaluate_policy(
         reasons.push(reason(
             "floor.guard",
             floors.guard,
-            "The revision carries a check on the app's own actions: checks are always reviewed."
+            "The change carries a check on the app's own actions, and checks are always reviewed."
                 .to_owned(),
         ));
     }
@@ -314,7 +325,7 @@ pub fn evaluate_policy(
         .filter(|(fact, decided)| {
             !matches!(fact, Fact::Limits { .. }) && decided.outcome > Outcome::Permit
         })
-        .map(|(fact, decided)| fact_reason(fact, decided))
+        .map(|(fact, decided)| fact_reason(fact, decided, &titles))
         .collect();
     fact_reasons.dedup_by(|a, b| a.message == b.message);
     reasons.splice(0..0, fact_reasons);
@@ -325,7 +336,7 @@ pub fn evaluate_policy(
             reasons.push(reason(
                 "tenant.scope",
                 Outcome::Review,
-                "Your provider reviews every change from your organization.".to_owned(),
+                "Every change from your organization is reviewed before it goes live.".to_owned(),
             ));
         } else if inputs.auto_publishes_last_hour >= policy.limits.auto_publishes_per_hour {
             outcome = Outcome::Review;
@@ -333,7 +344,7 @@ pub fn evaluate_policy(
                 "rate.limit",
                 Outcome::Review,
                 format!(
-                    "Your organization published {} changes automatically in the last hour, the most the publish policy allows; your provider reviews the rest.",
+                    "Your organization published {} changes automatically in the last hour, the most the publish policy allows; the rest are reviewed before they go live.",
                     inputs.auto_publishes_last_hour
                 ),
             ));

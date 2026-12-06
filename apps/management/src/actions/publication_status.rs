@@ -118,14 +118,15 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<PublicationVi
     })
 }
 
-/// "Waiting for your provider's review: …" from a review decision's reasons.
+/// "Waiting for review. …" from a review decision's reasons (Studio's own sentence names the
+/// host; the reasons never name the provider).
 fn review_reason(decision: &PublicationDecision) -> Option<String> {
     if decision.outcome != DecisionOutcome::Review {
         return None;
     }
     let reasons = decision.evaluation["reasons"].as_array()?;
     let messages: Vec<&str> = reasons.iter().filter_map(|reason| reason["message"].as_str()).collect();
-    (!messages.is_empty()).then(|| format!("Waiting for your provider's review. {}", messages.join(" ")))
+    (!messages.is_empty()).then(|| format!("Waiting for review. {}", messages.join(" ")))
 }
 
 struct Status {

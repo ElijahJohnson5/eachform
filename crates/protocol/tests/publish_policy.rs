@@ -195,9 +195,17 @@ fn every_row_of_the_change_table_decides_as_the_plan_says() {
         (reason.code.as_str(), reason.outcome),
         ("default", Outcome::Review)
     );
+    // In the tenant's words: what the action does, never its id, a rule id or "your provider".
     assert!(
-        reason.message.starts_with(
-            "Uses the action jobs.recordInspection (Records an installation inspection"
+        reason
+            .message
+            .starts_with("Uses the action \u{201c}Records an installation inspection"),
+        "{}",
+        reason.message
+    );
+    assert!(
+        reason.message.ends_with(
+            ": this needs a review before it goes live, because no rule lets it go live right away for this kind of change."
         ),
         "{}",
         reason.message
@@ -208,6 +216,12 @@ fn every_row_of_the_change_table_decides_as_the_plan_says() {
     assert_eq!(technicians.rules, ["audience-outside-surface"]);
     let reason = &technicians.reasons[0];
     assert_eq!(reason.rule.as_deref(), Some("audience-outside-surface"));
+    assert!(
+        !reason.message.contains("audience-outside-surface")
+            && !reason.message.contains("provider"),
+        "{}",
+        reason.message
+    );
     assert_eq!(
         reason.alternative.as_deref(),
         Some(
@@ -225,7 +239,7 @@ fn every_row_of_the_change_table_decides_as_the_plan_says() {
     );
     assert_eq!(
         reason.message,
-        "Makes notes required on equipment records that are already saved: cannot be published, because saved records could not follow the change."
+        "Makes notes required on equipment records that are already saved: this can\u{2019}t be published, because saved records could not follow the change."
     );
 }
 

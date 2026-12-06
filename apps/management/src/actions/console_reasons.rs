@@ -1,6 +1,6 @@
 //! Why the publish policy reached its outcome, in parts the Console phrases for the provider.
-//! The evaluator's own reasons are written for the tenant ("needs your provider's review");
-//! these lines carry what decided each part (a rule, a floor, the default, or a condition such
+//! The evaluator's own reasons are written for the tenant ("this needs a review before it goes
+//! live"); these lines carry what decided each part (a rule, a floor, the default, or a condition such
 //! as the tenant scope) so the provider reads "your rule … sent it to review".
 
 use eachform_protocol::PolicyDecision;

@@ -71,8 +71,11 @@ function routes(decision: unknown, extra: RelayRoutes = {}): RelayRoutes {
   });
 }
 
-async function openPublish(title = 'Publish to your team?'): Promise<HTMLElement> {
-  render(<EachformStudio provider="FieldOps" />);
+async function openPublish(
+  title = 'Publish to your team?',
+  technical = false,
+): Promise<HTMLElement> {
+  render(<EachformStudio provider="FieldOps" showTechnicalDetails={technical} />);
   await userEvent.click(
     await screen.findByRole('button', { name: 'Continue changing Equipment management' }),
   );
@@ -99,6 +102,41 @@ describe('the publish policy in the publish dialog', () => {
     ).toBeDefined();
     expect(within(outlook).getByText('New pages are reviewed.')).toBeDefined();
     expect(within(dialog).getByRole('button', { name: 'Publish' })).toBeDefined();
+  });
+
+  it('names the host, not rule ids, and offers the way to publish without review', async () => {
+    const decision = {
+      outcome: 'review',
+      reasons: [
+        {
+          code: 'rule',
+          outcome: 'review',
+          rule: 'audience-outside-surface',
+          message:
+            'Shows the page “Crew workspace” to technician: this needs a review before it goes live.',
+          alternative:
+            'Keep the page to supervisor and admin, which this kind of page is meant for, to publish without review.',
+        },
+      ],
+      alternatives: [
+        'Keep the page to supervisor and admin, which this kind of page is meant for, to publish without review.',
+      ],
+      rules: ['audience-outside-surface'],
+    };
+    stubRelay(routes(decision));
+    const dialog = await openPublish();
+    const outlook = within(dialog).getByTestId('policy-outlook');
+    expect(outlook.textContent).toContain('FieldOps reviews this change before it goes live.');
+    expect(outlook.textContent).toContain('Keep the page to supervisor and admin');
+    expect(outlook.textContent).not.toMatch(/audience-outside-surface|provider/);
+    cleanup();
+
+    // Provider staff see the rule under Technical details.
+    stubRelay(routes(decision));
+    const staff = await openPublish('Publish to your team?', true);
+    expect(within(staff).getByTestId('technical-details').textContent).toContain(
+      'audience-outside-surface',
+    );
   });
 
   it('says a permitted change goes live right away', async () => {

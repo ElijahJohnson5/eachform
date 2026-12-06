@@ -1,8 +1,83 @@
 //! Plain-language text for decisions: what a fact changes, why it needs a review or is refused,
-//! and a supported alternative when the facts allow one. Studio shows it to tenant admins and
-//! the Console to providers; ids stay in parentheses for provider staff.
+//! and a supported alternative when the facts allow one. A fact's summary (`describe`) is what
+//! the Console shows providers, ids included; a reason's message (`tenant_clause`) is what Studio
+//! shows tenant admins: page titles instead of page ids, what an action does instead of its name,
+//! and never a rule id or the provider's name (Studio's own sentence names the host).
+
+use std::collections::BTreeMap;
 
 use crate::change_facts::{AudienceChange, CapabilityUse, Fact, GuardChange, SchemaIssue};
+
+/// Page titles by page id, from the facts of one change that carry them.
+pub(super) fn page_titles(facts: &[Fact]) -> BTreeMap<String, String> {
+    facts
+        .iter()
+        .filter_map(|fact| match fact {
+            Fact::PageAdded { page, title, .. } | Fact::PageRemoved { page, title, .. } => {
+                Some((page.clone(), title.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A page as a tenant reads it: its title when the change carries it, else its id.
+fn page_name(page: &str, titles: &BTreeMap<String, String>) -> String {
+    titles.get(page).map_or_else(
+        || page.to_owned(),
+        |title| format!("\u{201c}{title}\u{201d}"),
+    )
+}
+
+/// What a contract capability does, from its description (its name when there is none).
+fn capability_words(capability: &CapabilityUse) -> String {
+    let words = sentence(&capability.description);
+    if words.trim().is_empty() {
+        capability.name.clone()
+    } else {
+        format!("\u{201c}{words}\u{201d}")
+    }
+}
+
+/// What the fact changes, for a tenant admin: like [`describe`], with page titles and what an
+/// action or read does instead of its id.
+pub(super) fn tenant_clause(fact: &Fact, titles: &BTreeMap<String, String>) -> String {
+    match fact {
+        Fact::AudienceInitial { page, roles, .. } => match roles {
+            Some(roles) => format!(
+                "shows the page {} to {}",
+                page_name(page, titles),
+                list(roles)
+            ),
+            None => format!(
+                "shows the page {} to every role that can open this kind of page",
+                page_name(page, titles)
+            ),
+        },
+        Fact::AudienceWidened(AudienceChange { page, roles, .. }) => {
+            format!(
+                "opens the page {} to {}",
+                page_name(page, titles),
+                list(roles)
+            )
+        }
+        Fact::AudienceNarrowed(AudienceChange { page, roles, .. }) => {
+            format!(
+                "closes the page {} to {}",
+                page_name(page, titles),
+                list(roles)
+            )
+        }
+        Fact::Presentation {
+            page: Some(page), ..
+        } => format!("changes how the page {} looks", page_name(page, titles)),
+        Fact::ResourceRead(capability) => format!("reads {}", capability_words(capability)),
+        Fact::ActionUse(capability) => {
+            format!("uses the action {}", capability_words(capability))
+        }
+        _ => describe(fact),
+    }
+}
 
 fn list(items: &[String]) -> String {
     match items {
@@ -315,6 +390,43 @@ mod tests {
         assert_eq!(
             describe(&additive(&[], Vec::new())),
             "changes the tasks records in a way saved records keep"
+        );
+    }
+
+    #[test]
+    fn a_tenant_reads_page_titles_and_what_an_action_does() {
+        let added = Fact::PageAdded {
+            page: "crew-workspace".to_owned(),
+            slug: "crew".to_owned(),
+            title: "Crew workspace".to_owned(),
+            surface: "custom.page".to_owned(),
+            navigation: None,
+        };
+        let audience = Fact::AudienceInitial {
+            page: "crew-workspace".to_owned(),
+            surface: "custom.page".to_owned(),
+            within_surface: false,
+            roles: Some(vec!["technician".to_owned()]),
+            surface_roles: None,
+        };
+        let titles = page_titles(&[added, audience.clone()]);
+        assert_eq!(
+            tenant_clause(&audience, &titles),
+            "shows the page \u{201c}Crew workspace\u{201d} to technician"
+        );
+        // The provider's summary keeps the id.
+        assert_eq!(
+            describe(&audience),
+            "shows the page crew-workspace to technician"
+        );
+        let action = Fact::ActionUse(CapabilityUse {
+            name: "jobs.addInternalNote".to_owned(),
+            description: "Adds an internal note to a job. Only staff see it.".to_owned(),
+            pages: Vec::new(),
+        });
+        assert_eq!(
+            tenant_clause(&action, &titles),
+            "uses the action \u{201c}Adds an internal note to a job\u{201d}"
         );
     }
 
