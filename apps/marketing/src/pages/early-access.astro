@@ -23,18 +23,18 @@ const expectations = [
   <section class="wrap pt-14 md:pt-20">
     <div class="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
       <div>
-        <h1 class="max-w-[12ch] text-headline font-[660]">Become a design partner</h1>
-        <p class="mt-5 text-lede text-muted">
+        <h1 class="max-w-[12ch] text-headline font-[760]">Become a design partner</h1>
+        <p class="mt-5 text-lede text-graphite">
           We’re building Eachform with a small group of B2B SaaS teams whose customers keep asking
           for things the roadmap can’t fit.
         </p>
-        <h2 class="mt-10 font-[620]">What to expect</h2>
-        <ul class="mt-3 space-y-3 text-muted">
+        <h2 class="mt-10 font-[700]">What to expect</h2>
+        <ul class="mt-3 space-y-3 text-graphite">
           {
             expectations.map((item) => (
               <li class="flex gap-3">
                 <span
-                  class="mt-[0.55em] h-2 w-2 shrink-0 rounded-full bg-sage"
+                  class="mt-[0.55em] h-2 w-2 shrink-0 rounded-full bg-marker"
                   aria-hidden="true"
                 />
                 {item}
@@ -42,7 +42,7 @@ const expectations = [
             ))
           }
         </ul>
-        <p class="mt-6 text-[0.95rem] text-muted">
+        <p class="mt-6 text-[0.95rem] text-graphite">
           Eachform is in development. We read every application but can’t promise a reply date, a
           release date or a place in a pilot.
         </p>
@@ -52,7 +52,7 @@ const expectations = [
         {
           mode === 'closed' && (
             <div
-              class="mb-5 rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-warning"
+              class="mb-5 rounded-lg border border-drift/40 bg-drift-soft px-4 py-3 text-drift"
               data-form-closed
             >
               <p class="font-[600]">Applications aren’t open online yet.</p>
@@ -74,9 +74,9 @@ const expectations = [
         }
         {
           mode === 'stub' && (
-            <div class="hatch mb-5 rounded-lg border border-line bg-paper px-4 py-3">
+            <div class="hatch mb-5 rounded-lg border border-rule bg-surface px-4 py-3">
               <p class="font-[600]">Development stub</p>
-              <p class="mt-1 text-[0.95rem] text-muted">
+              <p class="mt-1 text-[0.95rem] text-graphite">
                 No form endpoint is configured, so submitting sends nothing. Use a company name of
                 “fail” to see the error state.
               </p>
@@ -86,14 +86,14 @@ const expectations = [
 
         <form
           id="early-access-form"
-          class="rounded-[var(--radius-frame)] border border-line bg-paper p-6 md:p-8"
+          class="rounded-[var(--radius-frame)] border border-rule bg-surface p-6 md:p-8"
           method="post"
           action={lead?.endpoint}
           data-mode={mode}
         >
           <fieldset disabled={mode === 'closed'} class="space-y-5">
             <legend class="sr-only">Your application</legend>
-            <p class="text-[0.9rem] text-muted">All fields are required unless marked optional.</p>
+            <p class="text-[0.9rem] text-graphite">All fields are required unless marked optional.</p>
             <div class="grid gap-5 sm:grid-cols-2">
               <div class="field">
                 <label for="ea-name">Name</label>
@@ -145,7 +145,7 @@ const expectations = [
               <p class="error" id="ea-request-error" hidden />
             </div>
             <label class="flex items-start gap-3">
-              <input type="checkbox" name="pilot_interest" value="yes" class="mt-1 h-4 w-4 accent-forest" />
+              <input type="checkbox" name="pilot_interest" value="yes" class="mt-1 h-4 w-4 accent-seal" />
               <span>I’d consider an integration pilot <span class="optional">(optional)</span></span>
             </label>
             <!-- Spam trap: hidden from people and assistive technology; bots fill it in. -->
@@ -157,7 +157,7 @@ const expectations = [
               <button type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-60">
                 Send application
               </button>
-              <p class="text-[0.875rem] text-muted">
+              <p class="text-[0.875rem] text-graphite">
                 We use your answers only to assess fit and reply. <a class="link" href="/privacy/">Privacy</a>
               </p>
             </div>
@@ -294,31 +294,31 @@ const expectations = [
     padding: 0.6rem 0.75rem;
     border: 1px solid #a9b4a6;
     border-radius: 0.45rem;
-    background: var(--color-paper);
+    background: var(--color-surface);
     color: var(--color-ink);
   }
   .field input:focus-visible,
   .field select:focus-visible,
   .field textarea:focus-visible {
     outline-offset: 1px;
-    border-color: var(--color-forest);
+    border-color: var(--color-seal);
   }
   .field [aria-invalid='true'] {
-    border-color: var(--color-danger);
+    border-color: var(--color-halted);
   }
   .optional {
     font-weight: 400;
-    color: var(--color-muted);
+    color: var(--color-graphite);
   }
   .hint {
     margin-top: 0.2rem;
     font-size: 0.9rem;
-    color: var(--color-muted);
+    color: var(--color-graphite);
   }
   .error {
     margin-top: 0.3rem;
     font-size: 0.9rem;
-    color: var(--color-danger);
+    color: var(--color-halted);
   }
   .trap {
     position: absolute;
@@ -335,18 +335,18 @@ const expectations = [
     border-radius: 0.5rem;
   }
   :global(.form-status-pending) {
-    background: var(--color-mist);
+    background: var(--color-sunken);
   }
   :global(.form-status-success) {
-    background: var(--color-sage-soft);
-    color: var(--color-forest-deep);
+    background: var(--color-synced-soft);
+    color: var(--color-synced);
   }
   :global(.form-status-error) {
-    background: var(--color-danger-soft);
-    color: var(--color-danger);
+    background: var(--color-halted-soft);
+    color: var(--color-halted);
   }
   :global(.form-status-stub) {
-    background: var(--color-paper);
-    border: 1px dashed var(--color-line);
+    background: var(--color-surface);
+    border: 1px dashed var(--color-rule);
   }
 </style>

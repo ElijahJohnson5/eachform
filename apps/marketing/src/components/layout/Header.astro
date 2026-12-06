@@ -1,16 +1,17 @@
 ---
 import Logo from '../common/Logo.astro';
+import ThemeSwitch from '../common/ThemeSwitch.astro';
 import { nav } from '../../lib/site-config.ts';
 
 const path = Astro.url.pathname;
 const current = (href: string) => (path === href ? 'page' : undefined);
 ---
 
-<header class="border-b border-line/70">
+<header class="border-b border-rule">
   <div class="wrap flex h-[4.25rem] items-center justify-between gap-6">
-    <a href="/" class="flex items-center gap-2.5 text-forest" aria-label="Eachform home">
+    <a href="/" class="flex items-center gap-2.5 text-seal-ink" aria-label="Eachform home">
       <Logo size={26} />
-      <span class="text-[1.3rem] font-[640] tracking-[-0.035em] text-ink">eachform</span>
+      <span class="text-[1.2rem] font-[720] tracking-[-0.01em] text-ink">Eachform</span>
     </a>
 
     <nav aria-label="Main" class="hidden items-center gap-8 md:flex">
@@ -21,7 +22,7 @@ const current = (href: string) => (path === href ? 'page' : undefined);
               <a
                 href={item.href}
                 aria-current={current(item.href)}
-                class="text-muted hover:text-ink aria-[current=page]:text-ink aria-[current=page]:font-[560]"
+                class="text-graphite hover:text-ink aria-[current=page]:text-ink aria-[current=page]:font-[560]"
               >
                 {item.label}
               </a>
@@ -29,6 +30,7 @@ const current = (href: string) => (path === href ? 'page' : undefined);
           ))
         }
       </ul>
+      <ThemeSwitch />
       <a href="/early-access/" class="btn btn-primary !min-h-10 !py-2 text-[0.95rem]"
         >Become a design partner</a
       >
@@ -37,31 +39,31 @@ const current = (href: string) => (path === href ? 'page' : undefined);
     <!-- Small screens: a disclosure that works without JavaScript. -->
     <details class="menu relative md:hidden">
       <summary
-        class="flex h-10 cursor-pointer list-none items-center rounded-md border border-line bg-paper px-3 text-[0.95rem] font-[560]"
+        class="flex h-10 cursor-pointer list-none items-center rounded-md border border-rule bg-surface px-3 text-[0.95rem] font-[560]"
       >
         Menu
       </summary>
       <nav
         aria-label="Main"
-        class="absolute right-0 z-30 mt-2 w-64 rounded-lg border border-line bg-paper p-2 shadow-[0_12px_32px_-12px_rgb(31_40_35/0.25)]"
+        class="absolute right-0 z-30 mt-2 w-64 rounded-lg border border-rule bg-surface p-2 shadow-[0_12px_32px_-12px_rgb(16_24_40/0.3)]"
       >
         <ul>
-          <li><a href="/" class="block rounded px-3 py-2.5 hover:bg-mist">Home</a></li>
+          <li><a href="/" class="block rounded px-3 py-2.5 hover:bg-sunken">Home</a></li>
           {
             nav.map((item) => (
               <li>
                 <a
                   href={item.href}
                   aria-current={current(item.href)}
-                  class="block rounded px-3 py-2.5 hover:bg-mist"
+                  class="block rounded px-3 py-2.5 hover:bg-sunken"
                 >
                   {item.label}
                 </a>
               </li>
             ))
           }
-          <li class="mt-1 border-t border-line pt-2">
-            <a href="/early-access/" class="block rounded px-3 py-2.5 font-[560] text-forest hover:bg-mist"
+          <li class="mt-1 border-t border-rule pt-2">
+            <a href="/early-access/" class="block rounded px-3 py-2.5 font-[560] text-seal-ink hover:bg-sunken"
               >Become a design partner</a
             >
           </li>

@@ -1,7 +1,7 @@
 ---
 /**
- * The Eachform mark: one shared foundation carrying three different forms. `title` is set when
- * the mark stands alone; next to the wordmark it is decorative.
+ * The Eachform mark, the same as the Console's: a host block with a feature fitted into its corner.
+ * `title` is set when the mark stands alone; next to the wordmark it is decorative.
  */
 interface Props {
   size?: number;
@@ -14,15 +14,12 @@ const { size = 28, title, class: className } = Astro.props;
 <svg
   width={size}
   height={size}
-  viewBox="0 0 32 32"
+  viewBox="0 0 24 24"
   class={className}
   role={title === undefined ? undefined : 'img'}
   aria-hidden={title === undefined ? 'true' : undefined}
   aria-label={title}
-  fill="currentColor"
 >
-  <rect x="3" y="23" width="26" height="6" rx="1.5"></rect>
-  <rect x="3" y="11" width="7.5" height="9" rx="1.25"></rect>
-  <circle cx="16" cy="15.5" r="4.5"></circle>
-  <path d="M21.5 20v-4.75a3.75 3.75 0 0 1 7.5 0V20z"></path>
+  <rect x="2" y="2" width="20" height="20" rx="4" class="fill-ink"></rect>
+  <rect x="12" y="12" width="7" height="7" rx="1.5" class="fill-seal"></rect>
 </svg>

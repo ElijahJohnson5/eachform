@@ -1,46 +1,46 @@
 /**
- * Light Shiki theme in the site palette. Every token colour clears 4.5:1 on the code background
- * (#fbfbf8).
+ * Dark Shiki theme on the Console's code panel. Every token colour clears 4.5:1 on the code
+ * background (#161b2e), which stays dark in both site themes.
  */
 export const codeTheme = {
-  name: 'eachform-light',
-  type: 'light' as const,
+  name: 'eachform-code',
+  type: 'dark' as const,
   colors: {
-    'editor.background': '#fbfbf8',
-    'editor.foreground': '#1f2823',
+    'editor.background': '#161b2e',
+    'editor.foreground': '#dfe3ee',
   },
   tokenColors: [
     {
       scope: ['comment', 'punctuation.definition.comment'],
-      settings: { foreground: '#56645b', fontStyle: 'italic' },
+      settings: { foreground: '#959db2', fontStyle: 'italic' },
     },
     {
       scope: ['keyword', 'storage', 'storage.type', 'keyword.operator.new'],
-      settings: { foreground: '#2f5a45' },
+      settings: { foreground: '#c3b6ff' },
     },
     {
       scope: ['string', 'string.quoted', 'string.template'],
-      settings: { foreground: '#8a4b12' },
+      settings: { foreground: '#f3d27e' },
     },
     {
       scope: ['constant.numeric', 'constant.language'],
-      settings: { foreground: '#7a3f63' },
+      settings: { foreground: '#7fd3a7' },
     },
     {
       scope: ['entity.name.function', 'support.function', 'meta.function-call'],
-      settings: { foreground: '#1b2d24', fontStyle: 'bold' },
+      settings: { foreground: '#ffffff', fontStyle: 'bold' },
     },
     {
       scope: ['entity.name.tag', 'support.class.component'],
-      settings: { foreground: '#2f5a45', fontStyle: 'bold' },
+      settings: { foreground: '#c3b6ff', fontStyle: 'bold' },
     },
     {
       scope: ['entity.other.attribute-name'],
-      settings: { foreground: '#4b5850' },
+      settings: { foreground: '#a9b0c4' },
     },
     {
       scope: ['variable.other.property', 'meta.object-literal.key'],
-      settings: { foreground: '#1f2823' },
+      settings: { foreground: '#dfe3ee' },
     },
   ],
 };

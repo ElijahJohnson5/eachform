@@ -96,7 +96,7 @@ export function FieldOpsDemo() {
         <div
           role="tablist"
           aria-label="Example requests"
-          className="flex max-w-full flex-wrap gap-1 rounded-lg bg-forest-deep/60 p-1"
+          className="flex max-w-full flex-wrap gap-1 rounded-lg bg-night-raised p-1"
         >
           {scenarios.map((item) => {
             const selected = item.id === scenarioId;
@@ -117,8 +117,8 @@ export function FieldOpsDemo() {
                 onKeyDown={onTabKeyDown}
                 className={`shrink-0 rounded-md px-3.5 py-2 text-[0.95rem] font-[560] whitespace-nowrap transition-colors ${
                   selected
-                    ? 'bg-paper text-forest-deep'
-                    : 'text-on-forest-muted hover:bg-forest hover:text-paper'
+                    ? 'bg-on-night text-night'
+                    : 'text-on-night-muted hover:bg-night-raised hover:text-on-night'
                 }`}
               >
                 {item.tab}
@@ -129,7 +129,7 @@ export function FieldOpsDemo() {
         <button
           type="button"
           onClick={reset}
-          className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-[0.95rem] text-on-forest-muted hover:bg-forest hover:text-paper"
+          className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-[0.95rem] text-on-night-muted hover:bg-night-raised hover:text-on-night"
         >
           <RotateCcw aria-hidden="true" size={16} />
           Reset example
@@ -144,13 +144,13 @@ export function FieldOpsDemo() {
         id={panelId}
         role="tabpanel"
         aria-labelledby={`tab-${scenarioId}`}
-        className="app-surface mt-4 overflow-hidden rounded-[var(--radius-frame)] border border-forest-deep bg-paper text-ink shadow-[0_32px_64px_-32px_rgb(0_0_0/0.55)]"
+        className="app-surface mt-4 overflow-hidden rounded-[var(--radius-frame)] border border-night-rule bg-surface text-ink shadow-[0_32px_64px_-32px_rgb(0_0_0/0.55)]"
       >
         {/* FieldOps's own chrome: the host app, not an Eachform dashboard. */}
-        <div className="flex h-11 items-center gap-3 bg-forest px-4 text-paper">
-          <span className="font-[640] tracking-[-0.02em]">FieldOps</span>
-          <span className="truncate text-[0.9rem] text-on-forest-muted">{scenario.tenant}</span>
-          <span className="ml-auto truncate text-[0.85rem] text-on-forest-muted">
+        <div className="flex h-11 items-center gap-3 bg-night px-4 text-on-night">
+          <span className="font-[720] tracking-[-0.02em]">FieldOps</span>
+          <span className="truncate text-[0.9rem] text-on-night-muted">{scenario.tenant}</span>
+          <span className="ml-auto truncate text-[0.85rem] text-on-night-muted">
             {scenario.requester}
           </span>
         </div>
@@ -158,14 +158,14 @@ export function FieldOpsDemo() {
         <div className="grid lg:grid-cols-[10.5rem_minmax(0,1fr)_21rem]">
           <nav
             aria-label="FieldOps (demo)"
-            className="flex flex-wrap gap-1 border-b border-mist bg-canvas p-2 text-[0.9rem] lg:flex-col lg:flex-nowrap lg:border-r lg:border-b-0"
+            className="flex flex-wrap gap-1 border-b border-sunken bg-paper p-2 text-[0.9rem] lg:flex-col lg:flex-nowrap lg:border-r lg:border-b-0"
           >
             {BASE_NAV.map((item) => (
               <span
                 key={item}
                 aria-current={item === scenario.activeNav ? 'page' : undefined}
                 className={`shrink-0 rounded-md px-2.5 py-1.5 ${
-                  item === scenario.activeNav ? 'bg-mist font-[560] text-ink' : 'text-muted'
+                  item === scenario.activeNav ? 'bg-sunken font-[560] text-ink' : 'text-graphite'
                 }`}
               >
                 {item}
@@ -174,13 +174,13 @@ export function FieldOpsDemo() {
             {scenario.navItem !== null && (
               <span
                 aria-current={scenario.navItem === scenario.activeNav ? 'page' : undefined}
-                className={`order-first flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 font-[560] text-forest-deep shadow-[inset_2px_0_0_var(--color-sage)] lg:order-none lg:mt-2 ${
-                  live ? 'bg-sage' : 'hatch bg-sage-soft'
+                className={`order-first flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 font-[600] text-marker-ink shadow-[inset_2px_0_0_var(--color-marker)] lg:order-none lg:mt-2 ${
+                  live ? 'bg-marker-soft' : 'hatch bg-marker-soft'
                 }`}
               >
                 {scenario.navItem}
                 {!live && (
-                  <span className="text-[0.75rem] font-[500] whitespace-nowrap text-muted">
+                  <span className="text-[0.75rem] font-[500] whitespace-nowrap text-graphite">
                     {stage === 'published' ? 'In review' : 'Draft'}
                   </span>
                 )}
@@ -207,7 +207,7 @@ export function FieldOpsDemo() {
             scenario={scenario}
             stage={stage}
             onPublish={publish}
-            className="order-1 border-b border-mist lg:order-none lg:border-b-0 lg:border-l"
+            className="order-1 border-b border-sunken lg:order-none lg:border-b-0 lg:border-l"
           />
         </div>
       </div>
@@ -219,7 +219,7 @@ function PreviewBanner({ stage, scenario }: { stage: Stage; scenario: Scenario }
   const team = `${scenario.tenant.split(' ')[0] ?? scenario.tenant}’s team`;
   if (stage === 'published' && scenario.policy.kind === 'live') {
     return (
-      <p className="border-b border-sage bg-sage-soft px-4 py-2.5 text-[0.9rem] text-forest-deep sm:px-5">
+      <p className="border-b border-marker bg-marker-soft px-4 py-2.5 text-[0.9rem] text-marker-ink sm:px-5">
         <strong className="font-[600]">Live (simulated)</strong> for {scenario.audience}. In this
         demo nothing was generated, installed or published.
       </p>
@@ -227,7 +227,7 @@ function PreviewBanner({ stage, scenario }: { stage: Stage; scenario: Scenario }
   }
   if (stage === 'published') {
     return (
-      <p className="hatch border-b border-line bg-paper px-4 py-2.5 text-[0.9rem] text-muted sm:px-5">
+      <p className="hatch border-b border-rule bg-surface px-4 py-2.5 text-[0.9rem] text-graphite sm:px-5">
         <strong className="font-[600] text-ink">Waiting for FieldOps’s review (simulated).</strong>{' '}
         {team} sees it once FieldOps approves. In this demo nothing was generated, installed or
         published.
@@ -235,7 +235,7 @@ function PreviewBanner({ stage, scenario }: { stage: Stage; scenario: Scenario }
     );
   }
   return (
-    <p className="hatch border-b border-line bg-paper px-4 py-2.5 text-[0.9rem] text-muted sm:px-5">
+    <p className="hatch border-b border-rule bg-surface px-4 py-2.5 text-[0.9rem] text-graphite sm:px-5">
       <strong className="font-[600] text-ink">
         {stage === 'publishing' ? 'Publishing…' : 'Draft'}
       </strong>{' '}

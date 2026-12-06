@@ -201,12 +201,6 @@ catalogs:
     '@fontsource-variable/atkinson-hyperlegible-next':
       specifier: 5.3.0
       version: 5.3.0
-    '@fontsource-variable/geist':
-      specifier: 5.3.0
-      version: 5.3.0
-    '@fontsource-variable/geist-mono':
-      specifier: 5.3.0
-      version: 5.3.0
     '@inertiajs/react':
       specifier: 3.8.0
       version: 3.8.0
@@ -469,10 +463,10 @@ importers:
       '@astrojs/sitemap':
         specifier: 'catalog:'
         version: 3.7.7
-      '@fontsource-variable/geist':
+      '@fontsource-variable/atkinson-hyperlegible-mono':
         specifier: 'catalog:'
         version: 5.3.0
-      '@fontsource-variable/geist-mono':
+      '@fontsource-variable/atkinson-hyperlegible-next':
         specifier: 'catalog:'
         version: 5.3.0
       astro:
@@ -1401,12 +1395,6 @@ packages:
 
   '@fontsource-variable/atkinson-hyperlegible-next@5.3.0':
     resolution: {integrity: sha512-UnLzNUy1RWoLDfydAatP4NaRm99X/WbQEph7q/PymJnCFIOOwKOx3pBmp5ys8trO0dM+CKGuJgeZP9fAR4mQpA==}
-
-  '@fontsource-variable/geist-mono@5.3.0':
-    resolution: {integrity: sha512-vBbuwDEo9AkrqADMXOrlAR3DFcJi4/JxeuU43FoiQERnNwsfXNnvxvReZG02cQKmyk4DZkZdBZX3oTDvy2zBAw==}
-
-  '@fontsource-variable/geist@5.3.0':
-    resolution: {integrity: sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA==}
 
   '@inertiajs/core@3.8.0':
     resolution: {integrity: sha512-jTNnVtyGzyS016GH2WpAzgT0ZygWAZMe+J2QaY80zQaNBrOBR0KNOVVbQm5XwiF9oG5Eaqp0gpQwmGixnZjoCA==}
@@ -6282,10 +6270,6 @@ snapshots:
   '@fontsource-variable/atkinson-hyperlegible-mono@5.3.0': {}
 
   '@fontsource-variable/atkinson-hyperlegible-next@5.3.0': {}
-
-  '@fontsource-variable/geist-mono@5.3.0': {}
-
-  '@fontsource-variable/geist@5.3.0': {}
 
   '@inertiajs/core@3.8.0':
     dependencies:
