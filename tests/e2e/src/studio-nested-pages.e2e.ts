@@ -51,6 +51,21 @@ async function shot(page: Page, name: string): Promise<void> {
     await page.screenshot({ path: `${SCREENS}/${name}.png`, fullPage: true });
 }
 
+/** A desktop screenshot, then the same page at a phone's width. */
+async function shots(page: Page, name: string): Promise<void> {
+  await shot(page, name);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The page stays within the phone's width (no sideways scrolling).
+  expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(390);
+  await shot(page, `${name}-390`);
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
+/** Where the "Status" label of the jobs list's row `title` starts, in pixels from the left. */
+async function statusLeft(page: Page, title: string): Promise<number | undefined> {
+  return (await jobRow(page, title).getByText('Status', { exact: true }).boundingBox())?.x;
+}
+
 /** The row of the jobs list that shows `title`. */
 function jobRow(page: Page, title: string): Locator {
   return page.getByRole('main').getByRole('listitem').filter({ hasText: title });
@@ -125,7 +140,9 @@ describe('ADR-0039: child pages, return after save and writable anchors', () => 
         .getByRole('link', { name: 'Check out equipment' })
         .count(),
     ).toBe(0);
-    await shot(admin, 'after/app-equipment');
+    // The fields keep their columns whether or not the row offers the link.
+    expect(await statusLeft(admin, DONE_JOB.title)).toBe(await statusLeft(admin, OPEN_JOB.title));
+    await shots(admin, 'after/app-equipment');
   });
 
   it('opens the checkout page at its nested URL, with breadcrumbs back to Equipment', async () => {
@@ -140,7 +157,11 @@ describe('ADR-0039: child pages, return after save and writable anchors', () => 
     expect(await crumbs.getByText('Check out equipment').getAttribute('aria-current')).toBe('page');
     // No "Back to Equipment" link any more: the breadcrumbs are the way back.
     expect(await main.getByRole('link', { name: 'Back to Equipment' }).count()).toBe(0);
-    await shot(admin, 'after/app-checkout-nested');
+    // The form is the card's only content: no divider above its first field.
+    expect(
+      await admin.evaluate("getComputedStyle(document.querySelector('main form')).borderTopWidth"),
+    ).toBe('0px');
+    await shots(admin, 'after/app-checkout-nested');
   });
 
   it('redirects the old flat URL, and answers any other path with the app’s 404', async () => {
@@ -175,7 +196,15 @@ describe('ADR-0039: child pages, return after save and writable anchors', () => 
     expect(await notice.getAttribute('aria-live')).toBe('polite');
     await main.getByText('Torque wrench', { exact: true }).first().waitFor(LONG);
     expect(await admin.evaluate('window.eachformNoReload')).toBe(true);
-    await shot(admin, 'after/app-returned-with-notice');
+    // No due date: the card shows a dash, and says "Not set" to screen readers.
+    const due = main.locator('.eachform-board__field', { hasText: 'Due back' });
+    expect(await due.locator('dd').textContent()).toBe('—Not set');
+    expect(
+      await admin.evaluate(
+        "getComputedStyle(document.querySelector('.eachform-board__unset')).borderTopWidth",
+      ),
+    ).toBe('0px');
+    await shots(admin, 'after/app-returned-with-notice');
     expect(await checkouts(USERS.acmeAdmin.email)).toContain('Torque wrench');
     // Said once: dismissed, and gone on the next visit.
     await notice.getByRole('button', { name: 'Dismiss' }).click();
