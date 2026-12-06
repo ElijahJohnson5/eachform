@@ -155,7 +155,7 @@ export function FieldOpsDemo() {
           </span>
         </div>
 
-        <div className="grid lg:grid-cols-[9.5rem_minmax(0,1fr)_21rem]">
+        <div className="grid lg:grid-cols-[10.5rem_minmax(0,1fr)_21rem]">
           <nav
             aria-label="FieldOps (demo)"
             className="flex flex-wrap gap-1 border-b border-mist bg-canvas p-2 text-[0.9rem] lg:flex-col lg:flex-nowrap lg:border-r lg:border-b-0"
@@ -180,7 +180,7 @@ export function FieldOpsDemo() {
               >
                 {scenario.navItem}
                 {!live && (
-                  <span className="text-[0.75rem] font-[500] text-muted">
+                  <span className="text-[0.75rem] font-[500] whitespace-nowrap text-muted">
                     {stage === 'published' ? 'In review' : 'Draft'}
                   </span>
                 )}
