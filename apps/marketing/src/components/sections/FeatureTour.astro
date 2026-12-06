@@ -139,11 +139,11 @@ const steps: readonly Step[] = [
 ];
 ---
 
-<section id="tour" class="wrap mt-28 md:mt-36" aria-labelledby="tour-title">
+<section id="tour" class="wrap mt-28 md:mt-32" aria-labelledby="tour-title">
   <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
     <div>
       <p class="eyebrow">The product, today</p>
-      <h2 id="tour-title" class="mt-3 max-w-[16ch] text-headline font-[720]">
+      <h2 id="tour-title" class="mt-3 max-w-[20ch] text-headline font-[720]">
         From a request to a live feature in one sitting.
       </h2>
     </div>
@@ -151,7 +151,7 @@ const steps: readonly Step[] = [
       <p>
         Here is what your customers and your team do with Eachform, shown in the real product.
       </p>
-      <p class="text-[0.95rem]">
+      <p class="text-small">
         Everything in this tour is built and tested in our pre-release code. The screenshots come
         from our own test runs against FieldOps, a fictional app we built to integrate with,
         using test data. Studio’s replies there come from the scripted model our tests use.
@@ -159,7 +159,7 @@ const steps: readonly Step[] = [
     </div>
   </div>
 
-  <ol class="mt-16 space-y-24 md:mt-20 md:space-y-32">
+  <ol class="mt-16 space-y-24 md:mt-20 md:space-y-28">
     {
       steps.map((step, index) => (
         <li
@@ -174,7 +174,7 @@ const steps: readonly Step[] = [
             </p>
             <h3 class="mt-3 text-title font-[720]">{step.title}</h3>
             <p class="mt-4 text-graphite">{step.text}</p>
-            <ul class="mt-6 space-y-2.5 border-t border-rule pt-5 text-[0.975rem]">
+            <ul class="mt-6 space-y-2.5 border-t border-rule pt-5 text-base">
               {step.points.map((point) => (
                 <li class="flex gap-3">
                   <span

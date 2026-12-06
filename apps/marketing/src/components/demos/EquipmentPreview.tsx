@@ -41,7 +41,7 @@ export function EquipmentPreview({ announce }: PreviewProps) {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-xl font-[720] tracking-[-0.02em]">Equipment</h3>
-        <label className="flex items-center gap-2 text-[0.9rem]">
+        <label className="flex items-center gap-2 text-small">
           <input
             type="checkbox"
             checked={dueSoonOnly}
@@ -61,7 +61,7 @@ export function EquipmentPreview({ announce }: PreviewProps) {
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="overflow-x-auto rounded-lg border border-rule">
-          <table className="w-full text-left text-[0.875rem]">
+          <table className="w-full text-left text-meta">
             <caption className="sr-only">
               Equipment records. Choose a serial number to open its details.
             </caption>
@@ -92,7 +92,7 @@ export function EquipmentPreview({ announce }: PreviewProps) {
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => setSelectedId(record.id)}
-                        className="font-mono text-[0.85rem] font-[560] whitespace-nowrap text-seal-ink underline decoration-rule underline-offset-4 hover:decoration-seal"
+                        className="font-mono text-meta font-[560] whitespace-nowrap text-seal-ink underline decoration-rule underline-offset-4 hover:decoration-seal"
                       >
                         {record.serial}
                       </button>
@@ -127,9 +127,9 @@ export function EquipmentPreview({ announce }: PreviewProps) {
         {selected !== undefined && (
           <section
             aria-label={`Equipment ${selected.serial}`}
-            className="rounded-lg border border-rule p-4 text-[0.9rem]"
+            className="rounded-lg border border-rule p-4 text-small"
           >
-            <p className="font-mono text-[0.85rem] text-graphite">{selected.serial}</p>
+            <p className="font-mono text-meta text-graphite">{selected.serial}</p>
             <h4 className="mt-0.5 font-[700]">{selected.model}</h4>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
               <dt className="text-graphite">Site</dt>
@@ -169,12 +169,12 @@ export function EquipmentPreview({ announce }: PreviewProps) {
               <ul className="mt-1 space-y-1">
                 {selected.jobs.map((job) => (
                   <li key={job.id}>
-                    <span className="font-mono text-[0.85rem]">{job.id}</span> {job.title}
+                    <span className="font-mono text-meta">{job.id}</span> {job.title}
                   </li>
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-[0.8rem] text-graphite">
+            <p className="mt-3 text-meta text-graphite">
               Edits stay in this browser tab. Job links come from FieldOps and show only jobs the
               viewer may open.
             </p>

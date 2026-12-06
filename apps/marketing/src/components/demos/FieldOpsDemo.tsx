@@ -115,7 +115,7 @@ export function FieldOpsDemo() {
                 tabIndex={selected ? 0 : -1}
                 onClick={() => select(item.id)}
                 onKeyDown={onTabKeyDown}
-                className={`shrink-0 rounded-md px-3.5 py-2 text-[0.95rem] font-[560] whitespace-nowrap transition-colors ${
+                className={`shrink-0 rounded-md px-3.5 py-2 text-small font-[560] whitespace-nowrap transition-colors ${
                   selected
                     ? 'bg-on-night text-night'
                     : 'text-on-night-muted hover:bg-night-raised hover:text-on-night'
@@ -129,7 +129,7 @@ export function FieldOpsDemo() {
         <button
           type="button"
           onClick={reset}
-          className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-[0.95rem] text-on-night-muted hover:bg-night-raised hover:text-on-night"
+          className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-small text-on-night-muted hover:bg-night-raised hover:text-on-night"
         >
           <RotateCcw aria-hidden="true" size={16} />
           Reset example
@@ -149,8 +149,8 @@ export function FieldOpsDemo() {
         {/* FieldOps's own chrome: the host app, not an Eachform dashboard. */}
         <div className="flex h-11 items-center gap-3 bg-night px-4 text-on-night">
           <span className="font-[720] tracking-[-0.02em]">FieldOps</span>
-          <span className="truncate text-[0.9rem] text-on-night-muted">{scenario.tenant}</span>
-          <span className="ml-auto truncate text-[0.85rem] text-on-night-muted">
+          <span className="truncate text-small text-on-night-muted">{scenario.tenant}</span>
+          <span className="ml-auto truncate text-meta text-on-night-muted">
             {scenario.requester}
           </span>
         </div>
@@ -158,7 +158,7 @@ export function FieldOpsDemo() {
         <div className="grid lg:grid-cols-[10.5rem_minmax(0,1fr)_21rem]">
           <nav
             aria-label="FieldOps (demo)"
-            className="flex flex-wrap gap-1 border-b border-sunken bg-paper p-2 text-[0.9rem] lg:flex-col lg:flex-nowrap lg:border-r lg:border-b-0"
+            className="flex flex-wrap gap-1 border-b border-sunken bg-paper p-2 text-small lg:flex-col lg:flex-nowrap lg:border-r lg:border-b-0"
           >
             {BASE_NAV.map((item) => (
               <span
@@ -219,7 +219,7 @@ function PreviewBanner({ stage, scenario }: { stage: Stage; scenario: Scenario }
   const team = `${scenario.tenant.split(' ')[0] ?? scenario.tenant}’s team`;
   if (stage === 'published' && scenario.policy.kind === 'live') {
     return (
-      <p className="border-b border-marker bg-marker-soft px-4 py-2.5 text-[0.9rem] text-marker-ink sm:px-5">
+      <p className="border-b border-marker bg-marker-soft px-4 py-2.5 text-small text-marker-ink sm:px-5">
         <strong className="font-[600]">Live (simulated)</strong> for {scenario.audience}. In this
         demo nothing was generated, installed or published.
       </p>
@@ -227,7 +227,7 @@ function PreviewBanner({ stage, scenario }: { stage: Stage; scenario: Scenario }
   }
   if (stage === 'published') {
     return (
-      <p className="hatch border-b border-rule bg-surface px-4 py-2.5 text-[0.9rem] text-graphite sm:px-5">
+      <p className="hatch border-b border-rule bg-surface px-4 py-2.5 text-small text-graphite sm:px-5">
         <strong className="font-[600] text-ink">Waiting for FieldOps’s review (simulated).</strong>{' '}
         {team} sees it once FieldOps approves. In this demo nothing was generated, installed or
         published.
@@ -235,7 +235,7 @@ function PreviewBanner({ stage, scenario }: { stage: Stage; scenario: Scenario }
     );
   }
   return (
-    <p className="hatch border-b border-rule bg-surface px-4 py-2.5 text-[0.9rem] text-graphite sm:px-5">
+    <p className="hatch border-b border-rule bg-surface px-4 py-2.5 text-small text-graphite sm:px-5">
       <strong className="font-[600] text-ink">
         {stage === 'publishing' ? 'Publishing…' : 'Draft'}
       </strong>{' '}

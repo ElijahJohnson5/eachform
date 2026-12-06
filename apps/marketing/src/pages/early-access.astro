@@ -23,7 +23,7 @@ const expectations = [
   <section class="wrap pt-14 md:pt-20">
     <div class="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
       <div>
-        <h1 class="max-w-[12ch] text-headline font-[760]">Become a design partner</h1>
+        <h1 class="max-w-[20ch] text-headline font-[760]">Become a design partner</h1>
         <p class="mt-5 text-lede text-graphite">
           We’re building Eachform with a small group of B2B SaaS teams whose customers keep asking
           for things the roadmap can’t fit.
@@ -42,7 +42,7 @@ const expectations = [
             ))
           }
         </ul>
-        <p class="mt-6 text-[0.95rem] text-graphite">
+        <p class="mt-6 text-small text-graphite">
           Eachform is in development. We read every application but can’t promise a reply date, a
           release date or a place in a pilot.
         </p>
@@ -56,7 +56,7 @@ const expectations = [
               data-form-closed
             >
               <p class="font-[600]">Applications aren’t open online yet.</p>
-              <p class="mt-1 text-[0.95rem]">
+              <p class="mt-1 text-small">
                 {site.contactEmail === undefined ? (
                   'This form isn’t connected, so it can’t send anything. Please check back soon.'
                 ) : (
@@ -76,7 +76,7 @@ const expectations = [
           mode === 'stub' && (
             <div class="hatch mb-5 rounded-lg border border-rule bg-surface px-4 py-3">
               <p class="font-[600]">Development stub</p>
-              <p class="mt-1 text-[0.95rem] text-graphite">
+              <p class="mt-1 text-small text-graphite">
                 No form endpoint is configured, so submitting sends nothing. Use a company name of
                 “fail” to see the error state.
               </p>
@@ -93,7 +93,7 @@ const expectations = [
         >
           <fieldset disabled={mode === 'closed'} class="space-y-5">
             <legend class="sr-only">Your application</legend>
-            <p class="text-[0.9rem] text-graphite">All fields are required unless marked optional.</p>
+            <p class="text-small text-graphite">All fields are required unless marked optional.</p>
             <div class="grid gap-5 sm:grid-cols-2">
               <div class="field">
                 <label for="ea-name">Name</label>
@@ -157,7 +157,7 @@ const expectations = [
               <button type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-60">
                 Send application
               </button>
-              <p class="text-[0.875rem] text-graphite">
+              <p class="text-meta text-graphite">
                 We use your answers only to assess fit and reply. <a class="link" href="/privacy/">Privacy</a>
               </p>
             </div>

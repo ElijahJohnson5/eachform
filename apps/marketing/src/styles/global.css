@@ -57,17 +57,23 @@
   --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
 
-  --text-display: clamp(2.75rem, 1.7rem + 4.6vw, 5.75rem);
-  --text-display--line-height: 0.98;
-  --text-display--letter-spacing: -0.035em;
-  --text-headline: clamp(2rem, 1.45rem + 2.4vw, 3.25rem);
-  --text-headline--line-height: 1.05;
-  --text-headline--letter-spacing: -0.03em;
-  --text-title: clamp(1.3rem, 1.17rem + 0.6vw, 1.625rem);
-  --text-title--line-height: 1.2;
-  --text-title--letter-spacing: -0.015em;
-  --text-lede: clamp(1.1rem, 1.04rem + 0.3vw, 1.25rem);
+  /* One scale, anchored to the Console (15px interface text): the site reads at 16px, steps up by
+     about a quarter, and only the hero headline is loud. */
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.45;
+  --text-small: 0.9375rem;
+  --text-small--line-height: 1.55;
+  --text-lede: clamp(1.0625rem, 1.03rem + 0.15vw, 1.1875rem);
   --text-lede--line-height: 1.55;
+  --text-title: clamp(1.1875rem, 1.12rem + 0.3vw, 1.375rem);
+  --text-title--line-height: 1.25;
+  --text-title--letter-spacing: -0.012em;
+  --text-headline: clamp(1.75rem, 1.4rem + 1.25vw, 2.5rem);
+  --text-headline--line-height: 1.1;
+  --text-headline--letter-spacing: -0.022em;
+  --text-display: clamp(2.375rem, 1.65rem + 2.9vw, 4.25rem);
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: -0.03em;
 
   --radius-frame: 0.75rem;
 }
@@ -184,8 +190,20 @@
   }
 
   body {
-    font-size: 1.0625rem;
+    font-size: 1rem;
     line-height: 1.6;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
   }
 
   ::selection {
@@ -272,7 +290,7 @@
   }
 
   .eyebrow {
-    font-size: 0.875rem;
+    font-size: var(--text-meta);
     font-weight: 700;
     letter-spacing: 0.02em;
     color: var(--color-seal-ink);
