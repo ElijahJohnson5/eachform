@@ -47,8 +47,13 @@ export interface TextProps {
 
 export interface BadgeProps {
   readonly tone: BadgeTone;
-  /** Plain text. */
+  /** Plain text: an enum-like value already in words (`in_progress` reads "In progress"). */
   readonly children: string;
+  /**
+   * The value as the tree gave it (`in_progress`), when it is a string: for a host that styles a
+   * status by its value, as its own status badges do. Show `children`, not this.
+   */
+  readonly value?: string;
 }
 
 export interface AlertProps {
@@ -71,6 +76,11 @@ export interface KeyValueItemProps {
    * from the tree). Render the value as a link to it.
    */
   readonly href?: string;
+  /**
+   * For a choice (`kind: 'choice'`): its stored value (`in_progress`), for a host that styles a
+   * status by its value. Show `value`, which is its label.
+   */
+  readonly choice?: string;
 }
 
 export interface KeyValueProps {
