@@ -22,6 +22,7 @@ import { readFileSync } from 'node:fs';
 
 import type { TrustedContext } from './context.ts';
 import type { EachformLogger } from './logger.ts';
+import { isNavigation, navigationPage } from './navigation-page.ts';
 import type { EachformUser } from './server-user.ts';
 import { trustedOnly, userOfContext } from './server-user.ts';
 import type { StudioPreviewSource } from './studio-preview.ts';
@@ -192,6 +193,9 @@ export function createHandler<THost>(
       return handlers.handle(request, rest);
     }
     const route = first === undefined || rest.length > 0 ? undefined : deps.routes.get(first);
+    // A browser that navigates here (a form sent before the page's script ran) gets a page in
+    // words, never a JSON problem; nothing runs.
+    if (route !== undefined && isNavigation(request)) return navigationPage(request);
     if (route !== undefined) {
       if (request.method !== 'POST') {
         return json(405, { error: 'method_not_allowed' }, { allow: 'POST' });
