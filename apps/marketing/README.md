@@ -26,27 +26,34 @@ regenerates the committed social card `public/og/eachform.png`.
 
 ## What's here
 
-| Path                                | What                                                                                           |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `src/pages/`                        | `/`, `/product/`, `/developers/`, `/early-access/`, `/privacy/`, `404`, `robots.txt`           |
-| `src/components/demos/`             | FieldOps concept demo: the only React island (`client:visible`)                                |
-| `src/components/sections/`          | Hero illustration, capability list, integration diagram, guarantees, closing CTA               |
-| `src/lib/claims.ts`                 | Every capability and guarantee claim with its status. Change status here                       |
-| `src/lib/status.ts`                 | The four labels: Built, In development, Roadmap, Concept demo                                  |
-| `src/lib/code-samples.ts`           | Code shown on the site: abbreviated from `apps/reference-field-service`, or marked as a target |
-| `src/lib/demo-data.ts`              | Synthetic FieldOps data, scripted Studio text, the deterministic compliance rule               |
-| `src/lib/site-config.ts`            | Build-time configuration (below); refuses inconsistent settings                                |
-| `src/styles/global.css`             | Tokens (Tailwind v4 `@theme`) and the few shared component classes                             |
-| `public/_headers`, `wrangler.jsonc` | Cloudflare Workers static assets: response headers and assets-only config                      |
-| `tests/e2e/`                        | Vitest + Playwright against the built site, served like a static host                          |
+| Path                                | What                                                                                         |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/pages/`                        | `/`, `/product/`, `/developers/`, `/early-access/`, `/privacy/`, `404`, `robots.txt`         |
+| `src/components/demos/`             | FieldOps concept demo: the only React island (`client:visible`)                              |
+| `src/components/sections/`          | Hero illustration, capability list, integration diagram, guarantees, closing CTA             |
+| `src/lib/claims.ts`                 | Every capability and guarantee claim with its status. Change status here                     |
+| `src/lib/status.ts`                 | The four labels: Built, In development, Roadmap, Concept demo                                |
+| `src/lib/code-samples.ts`           | Code shown on the site: abbreviated from `apps/reference-field-service` and the quickstart   |
+| `src/lib/demo-data.ts`              | Synthetic FieldOps data, scripted Studio text and policy outcomes, the board's granted moves |
+| `src/lib/site-config.ts`            | Build-time configuration (below); refuses inconsistent settings                              |
+| `src/styles/global.css`             | Tokens (Tailwind v4 `@theme`) and the few shared component classes                           |
+| `public/_headers`, `wrangler.jsonc` | Cloudflare Workers static assets: response headers and assets-only config                    |
+| `tests/e2e/`                        | Vitest + Playwright against the built site, served like a static host                        |
 
 ### Honesty rules the site follows
 
 - Each capability shows **Built** (implemented and tested in the pre-release code; not generally
   available), **In development** (in the current plan, not finished) or **Roadmap**.
-  Statuses were reviewed against the repository on 2026-12-03 (`docs/eachform-self-service-implementation-plan.md` §3 and the code it cites).
+  Statuses were reviewed against `main` on 2026-12-06, after the E1–E7 work packages: the code
+  and tests behind each claim, and the scripted M5′ rehearsal (`docs/m5/rehearsal/report.md`).
+  No recorded run with a real model has happened yet, and the site says Studio's tests use a
+  scripted one. Re-review after the owner's M5′ run.
 - The demo, the hero illustration and target code are marked **Concept demo** or illustrative,
-  with a diagonal hatch. Nothing calls a model or a server; Studio's text is fixed.
+  with a diagonal hatch. Nothing calls a model or a server; Studio's text is fixed. Each demo
+  request mirrors one the real Studio handled in the M5′ rehearsal: the equipment tracker goes
+  live under policy, the issue board goes to review (board moves), and installation compliance
+  goes to review (an action off the no-review list) with the blocking rule declined in Studio's
+  own words. Don't add a demo request today's primitives can't express.
 - No install commands, testimonials, logos, counts, pricing, dates or certifications. No links to
   pages or products that don't exist (the link test enforces internal-only links).
 - The SDK packages are private; code samples say so beside the code.
@@ -128,22 +135,23 @@ These are owner decisions; the site can't make them:
 
 ## Verification record
 
-2026-12-03, WSL2 Ubuntu, Node 26.14.0, pnpm 12.25.1, Astro 7.4.14, TypeScript 6.0.3 (this app
-only), Playwright 1.65.1 Chromium, axe-core 4.14.1.
+2026-12-06 (content refresh), WSL2 Ubuntu, Node 26.14.0, Astro 7.4.14, Playwright 1.65.1
+Chromium, axe-core 4.14.1. First recorded 2026-12-03 with pnpm 12.25.1 and TypeScript 6.0.3.
 
 | Command                                                        | Result                             |
 | -------------------------------------------------------------- | ---------------------------------- |
 | `pnpm exec astro check`                                        | 0 errors, 0 warnings, 0 hints      |
 | `pnpm exec astro build`                                        | 7 routes + sitemap, no warnings    |
 | `pnpm exec oxlint --type-aware --deny-warnings apps/marketing` | clean                              |
-| `pnpm run test:e2e`                                            | 43 passed                          |
+| `pnpm run test:e2e`                                            | 44 passed                          |
 | `node scripts/check-launch.ts` (no production env)             | fails with 9 blockers, as intended |
 
 Browser tests cover: every route's status, single h1, unique title and description, canonical,
 robots, Open Graph image and CSP; every internal link and fragment; the 404 page and status;
 robots.txt and the sitemap; no horizontal overflow at 1440, 820 and 390 px; the mobile menu
 without JavaScript; reduced motion; all three demo scenarios (keyboard tabs, editing, filters,
-the compliance rule's blocked and allowed paths, simulated publish and reset, phone stacking);
+the issue board's granted moves and tiles, recording inspections and the declined rule,
+simulated live and review publishes and reset, phone stacking);
 the demo and code examples without JavaScript; the form's closed, invalid, failed, successful
 and spam-trap states; and axe (WCAG 2.0–2.2 A/AA plus best practices) on every page at desktop
 and mobile widths. Tests also fail on any console error, CSP violation or request to another

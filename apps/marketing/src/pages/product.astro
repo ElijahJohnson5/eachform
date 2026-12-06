@@ -7,27 +7,27 @@ import { roadmap } from '../lib/claims.ts';
 const steps = [
   {
     title: 'Describe it',
-    text: 'A customer admin opens Studio inside your product and says what they need, in their own words: who uses it, what it tracks, what should happen.',
+    text: 'A customer admin opens Studio inside your product, from a blank start, one of your templates or the page they want to change, and says what they need in their own words.',
   },
   {
     title: 'Settle the details',
     text: 'Studio asks about anything ambiguous, explains what your product can and can’t do, and offers a workable alternative when a request goes beyond what you’ve exposed.',
   },
   {
-    title: 'Review the proposal',
-    text: 'The customer sees the feature in plain terms: its pages, the data it keeps, the operations it calls, its rules, and who can see or change what.',
+    title: 'Review and adjust',
+    text: 'The customer sees the draft in plain terms: its pages, the data it keeps, the operations it calls and who can see or change what. Small changes, like renaming, hiding or reordering a field, they make directly.',
   },
   {
     title: 'Try it',
-    text: 'A working preview with sample data, drawn with your components. They try the usual case, the empty one and the one that should be refused.',
+    text: 'A working preview on their own data, read through your access rules and drawn with your components, in place on the page it changes. A preview never runs an action or writes a record.',
   },
   {
     title: 'Publish within your policies',
-    text: 'Your policies decide what goes live directly and what waits for your team’s approval. The customer sees exactly what will change and for whom.',
+    text: 'Your policy decides what goes live at once and what waits for your team’s review, and Studio says which before they publish. They see exactly what will change and for whom.',
   },
   {
     title: 'Refine or recover',
-    text: 'Needs change. Customers revise a published feature without touching the live version, compare revisions, and roll back while their data stays put.',
+    text: 'Needs change. Customers revise a published feature in a new draft while the live version keeps running, and restore an earlier version while their data stays put.',
   },
 ];
 
@@ -37,12 +37,18 @@ const examples = [
     example: 'An equipment tracker with its own list and detail pages, linked to jobs.',
   },
   {
-    kind: 'Business records',
-    example: 'Inspection checklists stored against each job, for that customer only.',
+    kind: 'A workflow on a board',
+    example:
+      'Customer issues that move from open to resolved, where only supervisors may resolve one.',
+  },
+  {
+    kind: 'Business records and scores',
+    example: 'A job-quality rubric on each job, with a computed score and counts by outcome.',
   },
   {
     kind: 'Changed behavior, where you allow it',
-    example: 'A rule that stops commercial jobs completing without verified photos.',
+    example:
+      'A rule your team adds that stops commercial jobs completing without verified photos. Studio can’t add these yet.',
   },
 ];
 ---
@@ -59,9 +65,12 @@ const examples = [
         inside the product they already use. Your team decides what’s possible and keeps the final
         say.
       </p>
-      <p class="text-[0.95rem] text-muted md:justify-self-end md:text-right">
-        <Status kind="developing" /><br class="hidden md:block" />
-        <span class="mt-2 inline-block">This page describes the experience we’re building.</span>
+      <p class="max-w-[22rem] text-[0.95rem] text-muted md:justify-self-end md:text-right">
+        <Status kind="built" /><br class="hidden md:block" />
+        <span class="mt-2 inline-block"
+          >Built and tested in our pre-release code, with a scripted model standing in for the
+          AI. Not generally available.</span
+        >
       </p>
     </div>
   </section>
@@ -98,18 +107,18 @@ const examples = [
       <article class="rounded-[var(--radius-frame)] border border-sage bg-sage-soft p-7 md:p-9">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h3 class="text-title font-[640]">Eachform Studio</h3>
-          <Status kind="developing" />
+          <Status kind="built" />
         </div>
         <p class="mt-1 font-[560] text-forest">For your customers’ admins</p>
         <ul class="mt-5 space-y-2.5 text-muted">
-          <li>Opens inside your app, on your sign-in, for the customers you allow.</li>
-          <li>Describe, settle the details, preview and publish.</li>
-          <li>Revise, compare and roll back published features.</li>
-          <li>Plain-language views of data, access and behavior.</li>
+          <li>Opens inside your app as a drawer or a page, on your sign-in, for admins you allow.</li>
+          <li>Start blank or from your templates, describe, settle the details, edit directly.</li>
+          <li>Preview on real data, in place. Publish within your policy.</li>
+          <li>Change a live feature in a new draft, or restore an earlier version.</li>
         </ul>
         <p class="mt-6 border-t border-sage pt-4 text-[0.925rem] text-forest-deep">
-          Built so far: opening a Studio session inside a host app on the host’s own sign-in, and
-          drafts each customer owns and only that customer can reach.
+          Runs on a Claude or OpenAI model with your API key; our tests use a scripted one. Still
+          to come: rules that block an action, and reshaping your screens.
         </p>
       </article>
       <article class="rounded-[var(--radius-frame)] bg-forest p-7 text-paper md:p-9">
@@ -121,14 +130,13 @@ const examples = [
         </div>
         <p class="mt-1 font-[560] text-sage">For your product and engineering team</p>
         <ul class="mt-5 space-y-2.5 text-on-forest-muted">
-          <li>See the contract your app exposes: its data, actions, placements and hooks.</li>
-          <li>Review builds, approve releases, install per customer.</li>
-          <li>Disable or roll back any installation.</li>
-          <li>See what each runtime has picked up.</li>
+          <li>See the contract your app exposes: its data, actions, places, pages and hooks.</li>
+          <li>Start your publish policy from a preset and choose what goes live without review.</li>
+          <li>Review customer changes in plain language, with a preview, and see every decision.</li>
+          <li>Install per customer, disable or roll back, and see what each runtime has picked up.</li>
         </ul>
         <p class="mt-6 border-t border-forest-deep pt-4 text-[0.925rem] text-on-forest-muted">
-          Still to come: publishing policies for customer-built features and compatibility
-          reports for your releases.
+          Still to come: compatibility reports for your releases.
         </p>
       </article>
     </div>
@@ -138,7 +146,7 @@ const examples = [
     <h2 id="examples-title" class="max-w-[18ch] text-headline font-[640]">
       More than reports and dashboards
     </h2>
-    <dl class="mt-10 grid gap-5 md:grid-cols-3">
+    <dl class="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
       {
         examples.map((item) => (
           <div class="border-t-2 border-forest pt-5">
@@ -156,16 +164,22 @@ const examples = [
 
   <section class="wrap mt-28" aria-labelledby="later-title">
     <div class="rounded-[var(--radius-frame)] border border-dashed border-line p-7 md:p-10">
-      <Status kind="roadmap" />
+      <Status kind="developing" />
       <h2 id="later-title" class="mt-4 max-w-[20ch] text-headline font-[640]">
-        Later: reshaping what’s already there
+        Next: reshaping what’s already there
       </h2>
       <p class="mt-4 max-w-2xl text-lede text-muted">
-        The first release adds to your product. Further out, customers could change parts of it
-        that you deliberately open up, while your records, permissions and operations stay in
-        charge. Turning a customization off would bring back your original.
+        Today customers add to your product. Next, they rearrange parts of it you deliberately
+        open up, using your own blocks, while your records, permissions and operations stay in
+        charge. An experiment on one page held up: another customer’s page stayed the default,
+        and turning the change off brought back the original. Customers can’t make one in Studio
+        yet.
       </p>
-      <ul class="mt-7 grid gap-x-10 gap-y-2.5 md:grid-cols-2">
+      <div class="mt-9 flex flex-wrap items-center gap-3">
+        <h3 class="text-title font-[620]">Further out</h3>
+        <Status kind="roadmap" />
+      </div>
+      <ul class="mt-5 grid gap-x-10 gap-y-2.5 md:grid-cols-2">
         {
           roadmap.map((item) => (
             <li class="flex gap-2.5">

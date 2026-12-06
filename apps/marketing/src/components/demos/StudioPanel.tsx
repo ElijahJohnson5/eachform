@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, CircleSlash, Clock } from 'lucide-react';
 
 import type { Scenario, Stage } from '../../lib/demo-data.ts';
 
@@ -10,9 +10,10 @@ interface StudioPanelProps {
 }
 
 /**
- * Eachform Studio as it would sit inside the host app: the customer's request, what was
- * clarified, the proposed feature and the publish step. The conversation is fixed text, shown
- * as a transcript rather than an input, because nothing here is generated.
+ * Eachform Studio as it sits inside the host app: the customer's request, what was clarified,
+ * the proposed feature, anything Studio can't build, and the publish step with the provider's
+ * policy outcome. The conversation is fixed text, shown as a transcript rather than an input,
+ * because nothing here is generated.
  */
 export function StudioPanel({ scenario, stage, onPublish, className = '' }: StudioPanelProps) {
   const firstName = scenario.requester.split(',')[0] ?? scenario.requester;
@@ -53,6 +54,15 @@ export function StudioPanel({ scenario, stage, onPublish, className = '' }: Stud
                 ))}
               </dl>
             </div>
+            {scenario.declined !== undefined && (
+              <div className="flex gap-2 rounded-md bg-warning-soft px-2.5 py-2 text-warning">
+                <CircleSlash aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
+                <p>
+                  <span className="font-[600]">Not in this draft. </span>
+                  {scenario.declined}
+                </p>
+              </div>
+            )}
             <div>
               <p className="text-[0.8rem] font-[560] text-muted">
                 Uses what FieldOps already exposes
@@ -73,10 +83,17 @@ export function StudioPanel({ scenario, stage, onPublish, className = '' }: Stud
       </ol>
 
       <div className="border-t border-mist p-4">
+        <p className="mb-3 text-[0.85rem] text-muted">{scenario.policy.reason}</p>
         {stage === 'published' ? (
           <p className="flex items-center gap-2 text-[0.9rem] font-[560] text-forest">
-            <Check aria-hidden="true" size={18} />
-            Published (simulated)
+            {scenario.policy.kind === 'live' ? (
+              <Check aria-hidden="true" size={18} />
+            ) : (
+              <Clock aria-hidden="true" size={18} />
+            )}
+            {scenario.policy.kind === 'live'
+              ? 'Live (simulated)'
+              : 'Sent to FieldOps for review (simulated)'}
           </p>
         ) : (
           <button

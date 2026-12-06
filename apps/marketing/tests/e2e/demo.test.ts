@@ -34,17 +34,15 @@ describe('scenario tabs', () => {
     const tabs = demo().getByRole('tab');
     await expect(tabs.allInnerTexts()).resolves.toEqual([
       'Equipment tracker',
+      'Issue board',
       'Installation compliance',
-      'Team workspace',
     ]);
     expect(await tabs.nth(0).getAttribute('aria-selected')).toBe('true');
 
     await tabs.nth(0).focus();
     await page.keyboard.press('ArrowRight');
     expect(await tabs.nth(1).getAttribute('aria-selected')).toBe('true');
-    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe(
-      'Installation compliance',
-    );
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Issue board');
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
     expect(await tabs.nth(2).getAttribute('aria-selected')).toBe('true');
@@ -52,19 +50,36 @@ describe('scenario tabs', () => {
     expect(await tabs.nth(0).getAttribute('aria-selected')).toBe('true');
 
     await tabs.nth(2).click();
-    expect(await panel().getByRole('heading', { name: 'Install team' }).count()).toBe(1);
-    expect(await status().innerText()).toContain('Team workspace example');
+    expect(await panel().getByRole('heading', { name: 'Inspections', exact: true }).count()).toBe(
+      1,
+    );
+    expect(await status().innerText()).toContain('Installation compliance example');
   });
 
-  test('publish is simulated, labelled, and reset restores the preview', async () => {
+  test('an in-policy publish goes live, simulated and labelled; reset restores the draft', async () => {
+    expect(await panel().innerText()).toContain(
+      'FieldOps’s rules let this change go live right away.',
+    );
     await page.getByRole('button', { name: 'Publish to Northwind HVAC' }).click();
-    await panel().getByText('Published (simulated)', { exact: true }).first().waitFor();
+    await panel().getByText('Live (simulated)', { exact: true }).first().waitFor();
     expect(await panel().innerText()).toContain('nothing was generated, installed or published');
     expect(await status().innerText()).toContain('Nothing was generated or installed');
 
     await page.getByRole('button', { name: 'Reset example' }).click();
     expect(await page.getByRole('button', { name: 'Publish to Northwind HVAC' }).count()).toBe(1);
-    expect(await panel().innerText()).toContain('Preview with sample data');
+    expect(await panel().innerText()).toContain('Draft with sample data');
+  });
+
+  test('a publish outside the policy waits for the provider’s review', async () => {
+    await demo().getByRole('tab', { name: 'Issue board' }).click();
+    expect(await panel().innerText()).toContain(
+      'FieldOps reviews this change before it goes live.',
+    );
+    await page.getByRole('button', { name: 'Publish to Harbor Electric' }).click();
+    await panel().getByText('Sent to FieldOps for review (simulated)', { exact: true }).waitFor();
+    expect(await panel().innerText()).toContain('Waiting for FieldOps’s review (simulated).');
+    expect(await panel().innerText()).not.toContain('Live (simulated)');
+    expect(await status().innerText()).toContain('Sent to FieldOps for review');
   });
 });
 
@@ -88,7 +103,7 @@ describe('equipment tracker', () => {
     expect(await status().innerText()).toContain('within 30 days');
 
     // Switching away and back starts from the sample data again.
-    await demo().getByRole('tab', { name: 'Team workspace' }).click();
+    await demo().getByRole('tab', { name: 'Issue board' }).click();
     await demo().getByRole('tab', { name: 'Equipment tracker' }).click();
     expect(
       await panel()
@@ -98,8 +113,42 @@ describe('equipment tracker', () => {
   });
 });
 
-const complete = () => panel().getByRole('button', { name: 'Complete job' }).click();
-const outcome = () => panel().getByText(/FieldOps didn’t complete the job|Job completed/);
+const column = (name: string) => panel().getByRole('region', { name: new RegExp(`^${name} \\(`) });
+const tile = (name: string) => panel().locator('dt', { hasText: name }).locator('+ dd');
+
+describe('issue board', () => {
+  beforeEach(async () => {
+    await openDemo();
+    await demo().getByRole('tab', { name: 'Issue board' }).click();
+  });
+
+  test('moves cards only by the viewer’s granted transitions, and the tiles follow', async () => {
+    expect(await tile('Open issues').innerText()).toBe('4');
+    expect(await tile('Urgent and not resolved').innerText()).toBe('2');
+
+    await panel()
+      .getByRole('button', { name: 'Move “Charger bay 3 shows a ground fault” to Resolved' })
+      .click();
+    expect(await column('Resolved').innerText()).toContain('Charger bay 3 shows a ground fault');
+    expect(await tile('Open issues').innerText()).toBe('3');
+    expect(await tile('Urgent and not resolved').innerText()).toBe('1');
+    expect(await status().innerText()).toContain('moved to Resolved');
+
+    await panel().getByLabel('Viewing as').selectOption('dispatcher');
+    expect(
+      await panel()
+        .getByRole('button', { name: /to Resolved$/ })
+        .count(),
+    ).toBe(0);
+    expect(await column('In progress').innerText()).toContain('Only supervisors resolve.');
+
+    await panel()
+      .getByRole('button', { name: 'Move “Breaker trips when the dryer runs” to In progress' })
+      .click();
+    expect(await column('In progress').innerText()).toContain('Breaker trips when the dryer runs');
+    expect(await tile('Open issues').innerText()).toBe('3');
+  });
+});
 
 describe('installation compliance', () => {
   beforeEach(async () => {
@@ -107,67 +156,31 @@ describe('installation compliance', () => {
     await demo().getByRole('tab', { name: 'Installation compliance' }).click();
   });
 
-  test('blocks a commercial job over $5,000 until every requirement is met', async () => {
-    await complete();
-    const blocked = await panel().innerText();
-    expect(blocked).toContain('Finish the inspection checklist.');
-    expect(blocked).toContain('Verify 1 more photo (2 of 3 verified).');
-    expect(blocked).toContain('Get supervisor approval');
-    expect(await status().innerText()).toContain('Completion blocked.');
-
-    await panel().getByLabel('Labels applied').check();
-    await panel().getByRole('button', { name: 'Inverter photo verified' }).click();
-    await complete();
-    const remaining = await panel().innerText();
-    expect(remaining).not.toContain('Finish the inspection checklist.');
-    expect(remaining).not.toContain('more photo');
-    expect(remaining).toContain('Get supervisor approval');
-
-    await panel()
-      .getByLabel(/Supervisor approved/)
-      .check();
-    await complete();
-    expect(await outcome().innerText()).toBe('Job completed (simulated).');
-    expect(await status().innerText()).toBe('Job J-2207 completed (simulated).');
+  test('Studio says it can’t add the blocking rule, and offers no completion rule', async () => {
+    const text = await panel().innerText();
+    expect(text).toContain('Studio can’t add rules that block an action in the app yet');
+    expect(text).toContain('Completing a job still works as it does today.');
+    expect(await panel().getByRole('button', { name: 'Complete job' }).count()).toBe(0);
   });
 
-  test('needs no approval at $5,000 or less, and nothing for standard jobs', async () => {
-    await panel().getByLabel('Labels applied').check();
-    await panel().getByRole('button', { name: 'Inverter photo verified' }).click();
-    await panel().getByLabel('Value (USD)').fill('5000');
-    await complete();
-    expect(await outcome().innerText()).toBe('Job completed (simulated).');
+  test('records inspections through FieldOps’s action until none are waiting', async () => {
+    const form = panel().getByRole('region', { name: 'Inspection for J-2207' });
+    expect(await form.innerText()).toContain('2 verified photos, from FieldOps');
+    await form.getByLabel('Panels secured').check();
+    await form.getByLabel('Wiring checked').check();
+    await form.getByLabel('Labels applied').check();
+    await form.getByRole('button', { name: 'Record inspection' }).click();
+    expect(await status().innerText()).toBe(
+      'Inspection for J-2207 recorded in FieldOps (simulated).',
+    );
+    expect(await panel().innerText()).toContain('Checklist complete');
+    expect(await panel().getByRole('region', { name: 'Inspection for J-2211' }).count()).toBe(1);
 
-    await panel().getByRole('button', { name: 'Reopen job' }).click();
-    await panel().getByLabel('Labels applied').uncheck();
-    await panel().getByLabel('Job type').selectOption('standard');
-    await complete();
-    expect(await outcome().innerText()).toBe('Job completed (simulated).');
-  });
-});
-
-describe('team workspace', () => {
-  beforeEach(async () => {
-    await openDemo();
-    await demo().getByRole('tab', { name: 'Team workspace' }).click();
-  });
-
-  test('filters, flags and keeps handoff notes', async () => {
-    await panel().getByRole('radio', { name: 'Due today' }).check({ force: true });
-    expect(await panel().getByLabel('Handoff note').count()).toBe(2);
-
-    await panel().getByRole('radio', { name: 'Needs handoff' }).check({ force: true });
-    expect(await panel().getByLabel('Handoff note').count()).toBe(2);
-    // Unflagged jobs leave this view at once, so always take the first one left.
-    const flags = panel().getByRole('checkbox', { name: 'Needs handoff' });
-    await flags.first().click();
-    await flags.first().click();
-    expect(await panel().innerText()).toContain('Nothing is flagged for handoff.');
-
-    await panel().getByRole('radio', { name: 'All open' }).check({ force: true });
-    await panel().getByLabel('Handoff note').nth(1).fill('Bay 4 conduit is in.');
-    expect(await panel().getByLabel('Handoff note').nth(1).inputValue()).toBe(
-      'Bay 4 conduit is in.',
+    await panel().getByRole('button', { name: 'Record inspection' }).click();
+    expect(await panel().innerText()).toContain('Checklist incomplete');
+    await panel().getByRole('button', { name: 'Record inspection' }).click();
+    expect(await panel().innerText()).toContain(
+      'No commercial jobs are waiting for an inspection.',
     );
   });
 });

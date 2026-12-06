@@ -2,10 +2,10 @@ import { RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { scenarios, type Scenario, type ScenarioId, type Stage } from '../../lib/demo-data.ts';
-import { CompliancePreview } from './CompliancePreview.tsx';
 import { EquipmentPreview } from './EquipmentPreview.tsx';
+import { InspectionsPreview } from './InspectionsPreview.tsx';
+import { IssueBoardPreview } from './IssueBoardPreview.tsx';
 import { StudioPanel } from './StudioPanel.tsx';
-import { TeamPreview } from './TeamPreview.tsx';
 
 const BASE_NAV = ['Dashboard', 'Jobs', 'Schedule', 'Customers'] as const;
 const PUBLISH_DELAY_MS = 900;
@@ -18,8 +18,10 @@ function scenarioById(id: ScenarioId): Scenario {
 
 /**
  * The FieldOps concept demo: a fictional host app with Eachform Studio embedded beside it. Three
- * scripted scenarios with synthetic data; every edit stays in component state. Server-rendered
- * with the first scenario, so the page shows a complete example before (or without) hydration.
+ * scripted scenarios with synthetic data; every edit stays in component state. Publishing follows
+ * each scenario's scripted policy outcome: live at once, or sent to FieldOps for review.
+ * Server-rendered with the first scenario, so the page shows a complete example before (or
+ * without) hydration.
  */
 export function FieldOpsDemo() {
   const [scenarioId, setScenarioId] = useState<ScenarioId>('equipment');
@@ -38,7 +40,7 @@ export function FieldOpsDemo() {
     setScenarioId(id);
     setStage('preview');
     setResetCount((count) => count + 1);
-    setAnnouncement(`${scenarioById(id).tab} example, in preview.`);
+    setAnnouncement(`${scenarioById(id).tab} example, as a draft.`);
     if (focus) tabRefs.current.get(id)?.focus();
   }
 
@@ -71,7 +73,9 @@ export function FieldOpsDemo() {
     publishTimer.current = setTimeout(() => {
       setStage('published');
       setAnnouncement(
-        `Published to ${scenario.tenant} (simulated). Nothing was generated or installed.`,
+        scenario.policy.kind === 'live'
+          ? `Live for ${scenario.tenant} (simulated). Nothing was generated or installed.`
+          : 'Sent to FieldOps for review (simulated). Nothing was generated or sent.',
       );
     }, PUBLISH_DELAY_MS);
   }
@@ -84,6 +88,7 @@ export function FieldOpsDemo() {
   }
 
   const panelId = 'fieldops-demo-panel';
+  const live = stage === 'published' && scenario.policy.kind === 'live';
 
   return (
     <div className="fieldops-demo">
@@ -150,7 +155,7 @@ export function FieldOpsDemo() {
           </span>
         </div>
 
-        <div className="grid lg:grid-cols-[9.5rem_minmax(0,1fr)_21rem]">
+        <div className="grid lg:grid-cols-[10.5rem_minmax(0,1fr)_21rem]">
           <nav
             aria-label="FieldOps (demo)"
             className="flex flex-wrap gap-1 border-b border-mist bg-canvas p-2 text-[0.9rem] lg:flex-col lg:flex-nowrap lg:border-r lg:border-b-0"
@@ -170,12 +175,14 @@ export function FieldOpsDemo() {
               <span
                 aria-current={scenario.navItem === scenario.activeNav ? 'page' : undefined}
                 className={`order-first flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 font-[560] text-forest-deep shadow-[inset_2px_0_0_var(--color-sage)] lg:order-none lg:mt-2 ${
-                  stage === 'published' ? 'bg-sage' : 'hatch bg-sage-soft'
+                  live ? 'bg-sage' : 'hatch bg-sage-soft'
                 }`}
               >
                 {scenario.navItem}
-                {stage !== 'published' && (
-                  <span className="text-[0.75rem] font-[500] text-muted">Preview</span>
+                {!live && (
+                  <span className="text-[0.75rem] font-[500] whitespace-nowrap text-muted">
+                    {stage === 'published' ? 'In review' : 'Draft'}
+                  </span>
                 )}
               </span>
             )}
@@ -187,10 +194,12 @@ export function FieldOpsDemo() {
               {scenarioId === 'equipment' && (
                 <EquipmentPreview key={resetCount} announce={setAnnouncement} />
               )}
-              {scenarioId === 'compliance' && (
-                <CompliancePreview key={resetCount} announce={setAnnouncement} />
+              {scenarioId === 'issues' && (
+                <IssueBoardPreview key={resetCount} announce={setAnnouncement} />
               )}
-              {scenarioId === 'team' && <TeamPreview key={resetCount} announce={setAnnouncement} />}
+              {scenarioId === 'compliance' && (
+                <InspectionsPreview key={resetCount} announce={setAnnouncement} />
+              )}
             </div>
           </div>
 
@@ -207,20 +216,30 @@ export function FieldOpsDemo() {
 }
 
 function PreviewBanner({ stage, scenario }: { stage: Stage; scenario: Scenario }) {
-  if (stage === 'published') {
+  const team = `${scenario.tenant.split(' ')[0] ?? scenario.tenant}’s team`;
+  if (stage === 'published' && scenario.policy.kind === 'live') {
     return (
       <p className="border-b border-sage bg-sage-soft px-4 py-2.5 text-[0.9rem] text-forest-deep sm:px-5">
-        <strong className="font-[600]">Published (simulated)</strong> for {scenario.audience}. In
-        this demo nothing was generated, installed or published.
+        <strong className="font-[600]">Live (simulated)</strong> for {scenario.audience}. In this
+        demo nothing was generated, installed or published.
+      </p>
+    );
+  }
+  if (stage === 'published') {
+    return (
+      <p className="hatch border-b border-line bg-paper px-4 py-2.5 text-[0.9rem] text-muted sm:px-5">
+        <strong className="font-[600] text-ink">Waiting for FieldOps’s review (simulated).</strong>{' '}
+        {team} sees it once FieldOps approves. In this demo nothing was generated, installed or
+        published.
       </p>
     );
   }
   return (
     <p className="hatch border-b border-line bg-paper px-4 py-2.5 text-[0.9rem] text-muted sm:px-5">
       <strong className="font-[600] text-ink">
-        {stage === 'publishing' ? 'Publishing…' : 'Preview'}
+        {stage === 'publishing' ? 'Publishing…' : 'Draft'}
       </strong>{' '}
-      with sample data. Only {scenario.requester.split(',')[0]} can see it until it’s published.
+      with sample data. {team} doesn’t see it until it’s published.
     </p>
   );
 }
