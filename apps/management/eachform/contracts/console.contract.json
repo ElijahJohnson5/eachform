@@ -1,32 +1,811 @@
 {
-  "protocolVersion": 1,
+  "actions": {
+    "features.addNote": {
+      "description": "Adds an internal note to a feature, visible to the organization's members.",
+      "input": "action.features.addNote.input",
+      "output": "action.features.addNote.output",
+      "permissions": ["features.notes.write"],
+      "version": "1.0.0"
+    }
+  },
   "appId": "console",
+  "components": {
+    "needsAttention": {
+      "description": "What waits for the provider in this application: reviews, failed builds, runtimes behind.",
+      "props": "component.needsAttention.props",
+      "version": "1.0.0"
+    },
+    "recentActivity": {
+      "description": "What tenants published, restored and asked for lately in this application.",
+      "props": "component.recentActivity.props",
+      "version": "1.0.0"
+    }
+  },
   "environment": "development",
-  "schemas": {
-    "slot.feature.details.sidebar.context": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["feature"],
-      "properties": {
-        "feature": { "type": "string", "minLength": 1, "maxLength": 128 }
-      }
+  "hooks": {
+    "installation.install": {
+      "deadlineMs": 100,
+      "description": "Before a provider installs or moves a feature for a tenant. A guard may refuse it with a reason.",
+      "failurePolicy": "deny",
+      "input": "hook.installation.install.input",
+      "mode": "guard",
+      "version": "1.0.0"
+    },
+    "publication.approve": {
+      "deadlineMs": 100,
+      "description": "Before a provider approves a tenant's publication request. A guard may refuse it with a reason the reviewer reads.",
+      "failurePolicy": "deny",
+      "input": "hook.publication.approve.input",
+      "mode": "guard",
+      "version": "1.0.0"
+    }
+  },
+  "pageSurfaces": {
+    "custom.page": {
+      "context": "pageSurface.custom.page.context",
+      "description": "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}.",
+      "permissions": [
+        "apps.read",
+        "environments.read",
+        "features.read",
+        "installations.read",
+        "reviews.read",
+        "activity.read",
+        "members.read"
+      ],
+      "version": "1.0.0"
     }
   },
   "permissions": {
+    "activity.read": {
+      "description": "See what tenants published, restored and asked for lately."
+    },
+    "apps.read": {
+      "description": "See the organization's applications."
+    },
+    "environments.read": {
+      "description": "See an application's environments."
+    },
+    "features.notes.write": {
+      "description": "Add internal notes to a feature."
+    },
     "features.read": {
-      "description": "Read a feature of the signed-in organization: its name and where it is live."
+      "description": "See an application's features."
+    },
+    "installations.read": {
+      "description": "See which features are installed for which tenants, and whether they are on."
+    },
+    "members.read": {
+      "description": "See who belongs to the organization and their role (names only, no emails)."
+    },
+    "reviews.read": {
+      "description": "See publication requests and how they were decided."
+    }
+  },
+  "protocolVersion": 1,
+  "resources": {
+    "activity.list": {
+      "description": "What tenants of one application published, restored and asked for lately, newest first.",
+      "input": "resource.activity.list.input",
+      "output": "resource.activity.list.output",
+      "permissions": ["activity.read"],
+      "version": "1.0.0"
+    },
+    "apps.list": {
+      "description": "The organization's applications, by slug.",
+      "input": "resource.apps.list.input",
+      "output": "resource.apps.list.output",
+      "permissions": ["apps.read"],
+      "version": "1.0.0"
+    },
+    "environments.list": {
+      "description": "One application's environments, with the last generation each was sent.",
+      "input": "resource.environments.list.input",
+      "output": "resource.environments.list.output",
+      "permissions": ["environments.read"],
+      "version": "1.0.0"
+    },
+    "features.list": {
+      "description": "One application's features: the provider's own and those its tenants made in Studio.",
+      "input": "resource.features.list.input",
+      "output": "resource.features.list.output",
+      "permissions": ["features.read"],
+      "version": "1.0.0"
+    },
+    "installations.list": {
+      "description": "Which features are installed for which tenants in one environment, at which version, on or off.",
+      "input": "resource.installations.list.input",
+      "output": "resource.installations.list.output",
+      "permissions": ["installations.read"],
+      "version": "1.0.0"
+    },
+    "members.list": {
+      "description": "Who belongs to the organization, by name, with their role.",
+      "input": "resource.members.list.input",
+      "output": "resource.members.list.output",
+      "permissions": ["members.read"],
+      "version": "1.0.0"
+    },
+    "reviews.list": {
+      "description": "One application's publication requests, the waiting ones first.",
+      "input": "resource.reviews.list.input",
+      "output": "resource.reviews.list.output",
+      "permissions": ["reviews.read"],
+      "version": "1.0.0"
+    }
+  },
+  "schemas": {
+    "action.features.addNote.input": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "feature": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["app", "feature", "note"],
+      "type": "object"
+    },
+    "action.features.addNote.output": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "type": "object"
+    },
+    "component.needsAttention.props": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app"],
+      "type": "object"
+    },
+    "component.recentActivity.props": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app"],
+      "type": "object"
+    },
+    "hook.installation.install.input": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "environment": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "feature": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "grants": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "tenant": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["app", "environment", "tenant", "feature", "version", "grants"],
+      "type": "object"
+    },
+    "hook.publication.approve.input": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "environment": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "feature": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "review": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "tenant": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["app", "environment", "review", "tenant", "feature", "version"],
+      "type": "object"
+    },
+    "pageSurface.custom.page.context": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "resource.activity.list.input": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app"],
+      "type": "object"
+    },
+    "resource.activity.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "environment": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              },
+              "feature": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "tenant": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "version": {
+                "maxLength": 255,
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["kind", "environment", "tenant", "feature", "version", "at"],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "resource.apps.list.input": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "resource.apps.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "slug": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              }
+            },
+            "required": ["slug", "name"],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "resource.environments.list.input": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app"],
+      "type": "object"
+    },
+    "resource.environments.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "generation": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "isTest": {
+                "type": "boolean"
+              },
+              "name": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              }
+            },
+            "required": ["name", "isTest", "generation"],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "resource.features.list.input": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app"],
+      "type": "object"
+    },
+    "resource.features.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "madeByTenant": {
+                "type": "boolean"
+              },
+              "name": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "slug": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              }
+            },
+            "required": ["slug", "name", "madeByTenant"],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "resource.installations.list.input": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "environment": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app", "environment"],
+      "type": "object"
+    },
+    "resource.installations.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "feature": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              },
+              "state": {
+                "enum": ["enabled", "disabled"]
+              },
+              "tenant": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "tenantName": {
+                "maxLength": 255,
+                "type": ["string", "null"]
+              },
+              "version": {
+                "maxLength": 255,
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["tenant", "tenantName", "feature", "version", "state"],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "resource.members.list.input": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "resource.members.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "role": {
+                "enum": ["owner", "engineer", "publisher", "viewer"]
+              }
+            },
+            "required": ["name", "role"],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "resource.reviews.list.input": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app"],
+      "type": "object"
+    },
+    "resource.reviews.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "environment": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              },
+              "feature": {
+                "maxLength": 255,
+                "type": ["string", "null"]
+              },
+              "id": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "requestedAt": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "state": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "tenant": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "version": {
+                "maxLength": 255,
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "id",
+              "environment",
+              "tenant",
+              "feature",
+              "version",
+              "state",
+              "requestedAt"
+            ],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "slot.console.main.context": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "slot.feature.details.sidebar.context": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "feature": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app", "feature"],
+      "type": "object"
+    },
+    "slot.overview.attention.context": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app"],
+      "type": "object"
+    },
+    "slot.overview.main.context": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": ["app"],
+      "type": "object"
+    },
+    "slot.review.request.sidebar.context": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "environment": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "review": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["app", "environment", "review"],
+      "type": "object"
     }
   },
   "slots": {
+    "console.main": {
+      "context": "slot.console.main.context",
+      "description": "The Console's main menu for an organization.",
+      "menu": {
+        "entries": [
+          {
+            "id": "applications",
+            "label": "Applications"
+          },
+          {
+            "id": "audit-log",
+            "label": "Audit log"
+          },
+          {
+            "id": "settings",
+            "label": "Settings",
+            "reserved": true
+          },
+          {
+            "id": "members",
+            "label": "Members",
+            "reserved": true
+          },
+          {
+            "id": "credentials",
+            "label": "Credentials",
+            "reserved": true
+          }
+        ],
+        "pages": "custom.page"
+      },
+      "permissions": [],
+      "version": "1.0.0"
+    },
     "feature.details.sidebar": {
-      "version": "1.0.0",
       "context": "slot.feature.details.sidebar.context",
-      "description": "Beside a feature's page in the Console. The context names the feature; it is a hint, the Console re-resolves it.",
-      "permissions": ["features.read"]
+      "description": "Beside a feature's page, under its status. The context names the application and the feature.",
+      "permissions": [
+        "apps.read",
+        "environments.read",
+        "features.read",
+        "installations.read",
+        "reviews.read",
+        "activity.read",
+        "members.read"
+      ],
+      "version": "1.0.0"
+    },
+    "overview.attention": {
+      "context": "slot.overview.attention.context",
+      "description": "On an application's overview, above \"Needs your attention\". The context names the application.",
+      "permissions": [
+        "apps.read",
+        "environments.read",
+        "features.read",
+        "installations.read",
+        "reviews.read",
+        "activity.read",
+        "members.read"
+      ],
+      "version": "1.0.0"
+    },
+    "overview.main": {
+      "context": "slot.overview.main.context",
+      "description": "The body of an application's overview: what needs attention, then recent activity.",
+      "permissions": [
+        "apps.read",
+        "environments.read",
+        "features.read",
+        "installations.read",
+        "reviews.read",
+        "activity.read",
+        "members.read"
+      ],
+      "region": {
+        "blocks": ["needsAttention", "recentActivity"],
+        "modes": ["replace"]
+      },
+      "version": "1.0.0"
+    },
+    "review.request.sidebar": {
+      "context": "slot.review.request.sidebar.context",
+      "description": "Beside a publication request, next to Approve and Refuse. The context names the application, the environment and the request.",
+      "permissions": [
+        "apps.read",
+        "environments.read",
+        "features.read",
+        "installations.read",
+        "reviews.read",
+        "activity.read",
+        "members.read"
+      ],
+      "version": "1.0.0"
     }
-  },
-  "resources": {},
-  "actions": {},
-  "hooks": {},
-  "components": {}
+  }
 }

@@ -1,0 +1,15 @@
+{
+  "$schema": "../../packages/cli/eachform.schema.json",
+  "app": "console",
+  "environment": "development",
+  "origin": "http://127.0.0.1:8000",
+  "server": {
+    "command": ["cargo", "run", "-q", "--locked", "-p", "management", "--bin", "eachform-describe"],
+    "env": { "APP_URL": "http://127.0.0.1:8000" },
+    "timeoutMs": 900000
+  },
+  "exports": {
+    "contract": "eachform/contracts/console.contract.json",
+    "catalog": "eachform/contracts/console.catalog.json"
+  }
+}
