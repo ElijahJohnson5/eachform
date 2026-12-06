@@ -359,6 +359,75 @@ describe('ship', () => {
     expect(existsSync(join(app, '.eachform', 'builds.json'))).toBe(false);
   });
 
+  const checks = `POST /apps/${APP}/environments/${ENV}/installation-checks`;
+  const sidebar = {
+    code: 'unreachable_ui',
+    feature: 'demo-feature',
+    kind: 'slot',
+    id: 'job.details.sidebar',
+    label: 'job.details.sidebar',
+    navigation: false,
+    missing: [{ permission: 'jobs.read', cause: 'not_granted' }],
+    message:
+      'Its panel in job.details.sidebar never shows: it needs jobs.read, which the installation does not grant.',
+    remedy: 'Grant jobs.read.',
+  };
+
+  it('warns before it asks about a panel the install would never show, and installs anyway', async () => {
+    const dir = feature();
+    routes.set(checks, { status: 200, body: { warnings: [sidebar] } });
+    const result = await cli(['ship', dir, '--to', 'tenant-a'], { confirm: true });
+    expect(result.code).toBe(0);
+    const summary = result.stdout.slice(0, result.stdout.indexOf('approved '));
+    expect(summary).toContain(
+      '  warnings:    1 part(s) will never show (a warning: it still installs)',
+    );
+    expect(summary).toContain(`    ! ${sidebar.message}`);
+    expect(summary).toContain('      fix: Grant jobs.read. (--grant jobs.read)');
+    expect(result.asked).toHaveLength(1);
+    const check = requests.find((request) => request.path.endsWith('/installation-checks'));
+    expect(JSON.parse(check?.body ?? '{}')).toEqual({
+      feature: 'demo-feature',
+      artifactDigest: digest,
+      grants: [],
+    });
+    // Asked before approving: the check comes first.
+    expect(
+      requests.findIndex((request) => request.path.endsWith('/installation-checks')),
+    ).toBeLessThan(requests.findIndex((request) => request.path.endsWith('/approve')));
+    expect(requests.some((request) => request.method === 'PUT')).toBe(true);
+  });
+
+  it('puts the warnings in --json, and says only what the feature lacks when approving alone', async () => {
+    const dir = feature();
+    const unrequested = {
+      ...sidebar,
+      id: 'job.footer',
+      missing: [{ permission: 'jobs.write', cause: 'not_requested' }],
+      message:
+        'Its panel in job.footer never shows: it needs jobs.write, which the feature does not request.',
+      remedy: 'Request jobs.write in the feature, then grant it.',
+    };
+    routes.set(checks, { status: 200, body: { warnings: [sidebar, unrequested] } });
+    const json = await cli(['ship', dir, '--to', 'tenant-a', '--yes', '--json']);
+    expect(json.code).toBe(0);
+    expect(JSON.parse(json.stdout).warnings).toMatchObject([
+      { id: 'job.details.sidebar', remedy: 'Grant jobs.read.' },
+      { id: 'job.footer', missing: [{ permission: 'jobs.write', cause: 'not_requested' }] },
+    ]);
+
+    const alone = await cli(['ship', dir, '--yes']);
+    expect(alone.stdout).toContain('1 part(s) will never show');
+    expect(alone.stdout).toContain(unrequested.message);
+    expect(alone.stdout).not.toContain(sidebar.message);
+  });
+
+  it('says it could not check when the control plane has no installation checks', async () => {
+    const result = await cli(['ship', feature(), '--to', 'tenant-a', '--yes']);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('  warnings:    not checked');
+  });
+
   it('approves nothing without a terminal and without --yes (exit 2)', async () => {
     const result = await cli(['ship', feature(), '--to', 'tenant-a']);
     expect(result.code).toBe(2);

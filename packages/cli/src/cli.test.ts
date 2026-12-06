@@ -670,7 +670,8 @@ describe('installations', () => {
     expect(
       (await install('--operations', 'inspections=read', '--operations', 'inspections=list')).code,
     ).toBe(2);
-    expect(requests).toHaveLength(1);
+    // One install; after it, the summary asks which UI would never show (installation-checks).
+    expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(1);
   });
 
   it.each(['disable', 'rollback'] as const)('%s needs a reason and sends it', async (action) => {
