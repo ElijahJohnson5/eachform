@@ -160,6 +160,62 @@ describe('Studio publishing relay', () => {
     expect(await failed.json()).toEqual({ code: 'studio_unavailable' });
   });
 
+  it('turns an own feature off and on with only the revision the admin saw (ADR-0042)', async () => {
+    const slug = 'studio-tenant-0193a1b2000070008000000000000001';
+    const transport = stub(
+      Response.json({ feature: slug, state: 'disabled', turnedOffBy: 'tenant' }),
+      Response.json({ feature: slug, state: 'enabled', turnedOffBy: null }),
+      Response.json({ feature: 'equipment-management', state: 'enabled' }),
+    );
+    const studio = relay();
+    const body = { expectedArtifactDigest: digest };
+    const off = await studio.handle(browser('POST', body), ['features', slug, 'turn-off']);
+    expect(off.status).toBe(200);
+    expect(await off.json()).toEqual({ feature: slug, state: 'disabled', turnedOffBy: 'tenant' });
+    expect(transport.mock.calls[1]?.[0]).toBe(
+      `http://127.0.0.1:8000/api/v1/studio/features/${slug}/turn-off`,
+    );
+    expect(sentBody(transport, 1)).toEqual(body);
+    const on = await studio.handle(browser('POST', body), ['features', slug, 'turn-on']);
+    expect(on.status).toBe(200);
+    // An answer about another feature never reaches the browser.
+    const wrong = await studio.handle(browser('POST', body), ['features', slug, 'turn-on']);
+    expect(wrong.status).toBe(503);
+
+    const rejected = await Promise.all([
+      studio.handle(browser('POST', { ...body, tenantId: 'tenant-b' }), [
+        'features',
+        slug,
+        'turn-off',
+      ]),
+      studio.handle(browser('POST', { expectedArtifactDigest: 'latest' }), [
+        'features',
+        slug,
+        'turn-off',
+      ]),
+      studio.handle(browser('POST', body), ['features', slug, 'turn-sideways']),
+      studio.handle(browser('POST', body), ['features', '..', 'turn-off']),
+    ]);
+    expect(rejected.map((response) => response.status)).toEqual([400, 400, 404, 404]);
+    expect(transport).toHaveBeenCalledTimes(6);
+  });
+
+  it('turns features off and on only for a publisher', async () => {
+    const transport = stub();
+    const studio = createStudioHandlers({
+      allowedOrigin: origin,
+      controlPlane: { url: 'http://127.0.0.1:8000', brokerToken: 'efm_sb_private' },
+      resolveAuthor: async () => ({ context: author, canPublish: false }),
+    });
+    const refused = await studio.handle(browser('POST', { expectedArtifactDigest: digest }), [
+      'features',
+      'equipment-management',
+      'turn-off',
+    ]);
+    expect(refused.status).toBe(403);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it('refuses a publication status for another request id', async () => {
     stub(Response.json({ ...publication, id: offerId }), Response.json(publication));
     const studio = relay();
