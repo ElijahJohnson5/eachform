@@ -4,7 +4,7 @@
 // top bar with the feature's name, its status and Publish. Wide: two panes. Narrow (the drawer,
 // a phone): tabs for Chat, Preview and Changes.
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import { baseText } from './base-text.ts';
@@ -13,6 +13,7 @@ import { Conversation } from './conversation.tsx';
 import { useConversation } from './editor-state.ts';
 import type { ConversationState } from './editor-state.ts';
 import { featureName } from './format.ts';
+import { MenuEditor } from './menu-editor.tsx';
 import { PreviewPane } from './preview-pane.tsx';
 import type { EditControls } from './preview-pane.tsx';
 import { PublishDialog, usePublish } from './publish.tsx';
@@ -22,7 +23,7 @@ import { FeatureTitle } from './rename.tsx';
 import { knownFeature, useStudioSession } from './session.tsx';
 import { draftStatus, featureStatus } from './status.ts';
 import type { StudioStatus } from './status.ts';
-import { rememberConversation, rememberedPlace } from './storage.ts';
+import { rememberConversation, rememberMenuFeature, rememberedPlace } from './storage.ts';
 import type { AuthoringView } from './types.ts';
 import { Busy, Icon, StatusDetail, StatusPill, TechnicalDetails } from './ui.tsx';
 import { useWidth } from './use-width.ts';
@@ -40,6 +41,12 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
 const REGION_TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: 'chat', label: 'Chat' },
   { id: 'preview', label: 'Layout' },
+  { id: 'changes', label: 'Changes' },
+];
+/** Arranging a menu: the menu editor is the second tab. */
+const MENU_TABS: readonly { readonly id: Tab; readonly label: string }[] = [
+  { id: 'chat', label: 'Chat' },
+  { id: 'preview', label: 'Menu' },
   { id: 'changes', label: 'Changes' },
 ];
 
@@ -127,6 +134,7 @@ export function Editor({
   prompt,
   called = null,
   region = null,
+  menu = null,
   place = null,
 }: {
   /** The feature, or `null` to start a new feature of the organization's own. */
@@ -136,6 +144,8 @@ export function Editor({
   readonly called?: string | null;
   /** A region to rearrange (ADR-0031): the region editor takes the preview's place. */
   readonly region?: string | null;
+  /** A host menu to arrange (ADR-0041): the menu editor takes the preview's place. */
+  readonly menu?: string | null;
   /** The host slot the conversation drafts for ("Add something here"), if any. */
   readonly place?: string | null;
 }): ReactNode {
@@ -151,7 +161,7 @@ export function Editor({
   const width = useWidth(root);
   const split = width >= SPLIT_WIDTH;
   // Rearranging a region opens on its layout; the chat is one tab away.
-  const [tab, setTab] = useState<Tab>(region === null ? 'chat' : 'preview');
+  const [tab, setTab] = useState<Tab>(region === null && menu === null ? 'chat' : 'preview');
   const [editing, setEditing] = useState(false);
   const uid = useId();
   const { view, phase } = state;
@@ -199,7 +209,11 @@ export function Editor({
     rememberConversation(client.instance, feature, null);
     navigate({ name: 'editor', feature, conversation: null, prompt: null, place: drafting });
   };
-  const tabs = region === null ? TABS : REGION_TABS;
+  const tabs = menu !== null ? MENU_TABS : region === null ? TABS : REGION_TABS;
+  // Back to this customization next time the menu is arranged, published or not.
+  useEffect(() => {
+    if (menu !== null && feature !== null) rememberMenuFeature(client.instance, menu, feature);
+  }, [menu, feature, client.instance]);
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     const index = tabs.findIndex((candidate) => candidate.id === tab);
     const next =
@@ -234,10 +248,25 @@ export function Editor({
   );
   const regionOutline =
     region === null ? undefined : view?.regions?.find((candidate) => candidate.name === region);
+  const menuOutline =
+    menu === null ? undefined : view?.menus?.find((candidate) => candidate.name === menu);
   const panes: Record<Tab, ReactNode> = {
     chat,
     preview:
-      view && region !== null ? (
+      view && menu !== null ? (
+        menuOutline ? (
+          <MenuEditor
+            menu={menuOutline}
+            view={view}
+            busy={state.busy}
+            onSave={(batch) => state.turns.edit(batch)}
+          />
+        ) : (
+          <p className="ef-empty" data-testid="menu-unavailable">
+            {name} can’t arrange this menu.
+          </p>
+        )
+      ) : view && region !== null ? (
         regionOutline ? (
           <RegionEditor
             region={regionOutline}

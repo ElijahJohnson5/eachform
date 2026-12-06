@@ -17,6 +17,8 @@ export interface StudioEntry {
   readonly page?: string;
   /** A replaceable region on the page (E6), which "Rearrange this page" opens. */
   readonly region?: string;
+  /** A host menu (ADR-0041): Studio opens on arranging it. */
+  readonly menu?: string;
   /** The feature whose page this is, on a feature page (a hint, like the rest). */
   readonly feature?: string;
 }

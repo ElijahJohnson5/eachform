@@ -26,7 +26,8 @@ export type IconName =
   | 'stop'
   | 'people'
   | 'branch'
-  | 'equals';
+  | 'equals'
+  | 'lock';
 
 const PATHS: Readonly<Record<IconName, string>> = {
   close: 'M6 6l12 12M18 6L6 18',
@@ -48,6 +49,8 @@ const PATHS: Readonly<Record<IconName, string>> = {
   branch: 'M6 4v6a4 4 0 0 0 4 4h8M15 11l3 3-3 3',
   // A computed value.
   equals: 'M5 9h14M5 15h14',
+  // Kept in place by the app.
+  lock: 'M8 11V8a4 4 0 0 1 8 0v3M6 11h12v9H6z',
   people:
     'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.2A6.5 6.5 0 0 1 21.5 20',
   spark:

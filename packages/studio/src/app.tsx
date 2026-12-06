@@ -12,6 +12,7 @@ import { useStudioConfig } from './config.tsx';
 import { Editor } from './editor.tsx';
 import { History } from './history.tsx';
 import { liveChanges, liveVersions } from './live-changes.ts';
+import { MenuScreen } from './menu-screen.tsx';
 import { OfferView } from './offer.tsx';
 import { HomeRoute, Rearrange } from './page-home.tsx';
 import { readBootstrap, readFeatures, reportsAuthoring } from './read.ts';
@@ -54,6 +55,10 @@ type Connection =
 
 const EMPTY_ENTRY: StudioEntry = {};
 
+/** Where Studio opens: arranging the menu it was opened from, else Home. */
+const startRoute = (entry: StudioEntry): Route =>
+  entry.menu === undefined ? { name: 'home' } : { name: 'menu', menu: entry.menu };
+
 function screen(route: Route): ReactNode {
   switch (route.name) {
     case 'home':
@@ -71,6 +76,14 @@ function screen(route: Route): ReactNode {
       );
     case 'offer':
       return <OfferView key={route.offer} feature={route.feature} offer={route.offer} />;
+    case 'menu':
+      return (
+        <MenuScreen
+          key={`${route.menu}:${route.feature === undefined ? 'find' : (route.feature ?? 'new')}`}
+          menu={route.menu}
+          {...(route.feature === undefined ? {} : { feature: route.feature })}
+        />
+      );
     case 'rearrange':
       return (
         <Rearrange
@@ -98,7 +111,7 @@ export function StudioApp({
   const [attempt, setAttempt] = useState(0);
   const [features, setFeatures] = useState<readonly FeatureState[] | null>(null);
   const [featuresProblem, setFeaturesProblem] = useState<string | null>(null);
-  const [route, setRoute] = useState<Route>({ name: 'home' });
+  const [route, setRoute] = useState<Route>(() => startRoute(entry));
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const bound = connection.kind === 'ready' ? (connection.bootstrap.instance ?? null) : null;
@@ -195,7 +208,14 @@ export function StudioApp({
 
   // Opened again from another place while on Home: Home is about that place again.
   useEffect(() => {
-    setRoute((current) => (current.name === 'home' ? { name: 'home' } : current));
+    // Opened from a menu: straight to arranging it.
+    setRoute((current) =>
+      entry.menu !== undefined
+        ? startRoute(entry)
+        : current.name === 'home'
+          ? { name: 'home' }
+          : current,
+    );
   }, [entry]);
 
   const navigate = useCallback((next: Route) => {
