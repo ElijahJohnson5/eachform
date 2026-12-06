@@ -7,7 +7,7 @@ services:
   # (ignored by git) when they are missing, expiring or for another algorithm. The trixie image
   # is used only for its OpenSSL 3.5 CLI (ML-DSA); the server itself stays on alpine.
   tls-init:
-    image: postgres:18.7-trixie
+    image: postgres:19.0-trixie
     entrypoint: ['/bin/sh', '/dev-pki.sh']
     environment:
       POSTGRES_TLS_CERT_ALG: ${POSTGRES_TLS_CERT_ALG:-ecdsa-p256}
@@ -17,7 +17,7 @@ services:
     network_mode: none
 
   postgres:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     depends_on:
       tls-init:
         condition: service_completed_successfully
