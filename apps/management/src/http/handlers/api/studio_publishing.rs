@@ -56,13 +56,13 @@ pub async fn rename(Params(feature): Params<String>, request: Request) -> larave
     Ok(no_store(StatusCode::OK, renamed))
 }
 
-/// `POST /api/v1/studio/features/{feature}/turn-off` (ADR-0042): turn one of the tenant's own
+/// `POST /api/v1/studio/features/{feature}/turn-off` (ADR-0043): turn one of the tenant's own
 /// features off for its team.
 pub async fn turn_off(Params(feature): Params<String>, request: Request) -> laravel::Result<Response> {
     switch(feature, request, Switch::Off).await
 }
 
-/// `POST /api/v1/studio/features/{feature}/turn-on` (ADR-0042): turn it on again.
+/// `POST /api/v1/studio/features/{feature}/turn-on` (ADR-0043): turn it on again.
 pub async fn turn_on(Params(feature): Params<String>, request: Request) -> laravel::Result<Response> {
     switch(feature, request, Switch::On).await
 }

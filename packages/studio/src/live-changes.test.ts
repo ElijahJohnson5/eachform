@@ -62,7 +62,7 @@ describe('what changed live between two looks', () => {
     expect(liveChanges(deploying, liveVersions([feature('a', live, 'active')]))).toEqual(['a']);
   });
 
-  it('names a turned-off feature again once the app runs without it (ADR-0042)', () => {
+  it('names a turned-off feature again once the app runs without it (ADR-0043)', () => {
     const off = feature('a', { digest: 'd1', state: 'disabled' });
     const turning = liveVersions([
       { ...off, active: off.active && { ...off.active, settled: false } },

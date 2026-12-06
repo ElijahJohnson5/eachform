@@ -248,7 +248,7 @@ pub enum DesiredState {
     Disabled,
 }
 
-/// Who turned an installation off (ADR-0042).
+/// Who turned an installation off (ADR-0043).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TurnedOffBy {
@@ -281,7 +281,7 @@ pub struct InstallationState {
     pub collection_operations: Option<BTreeMap<String, Vec<RecordOperation>>>,
     /// Desired state.
     pub state: DesiredState,
-    /// Who turned a disabled installation off (ADR-0042); absent while enabled.
+    /// Who turned a disabled installation off (ADR-0043); absent while enabled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_off_by: Option<TurnedOffBy>,
     /// The artifact a rollback would return to.

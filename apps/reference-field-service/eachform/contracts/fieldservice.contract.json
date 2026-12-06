@@ -323,7 +323,17 @@
           "type": "string"
         },
         "kind": {
-          "enum": ["commercial", "standard"]
+          "oneOf": [
+            {
+              "const": "commercial",
+              "title": "Commercial"
+            },
+            {
+              "const": "standard",
+              "title": "Standard"
+            }
+          ],
+          "type": "string"
         },
         "photoCount": {
           "maximum": 9007199254740991,
@@ -331,7 +341,20 @@
           "type": "integer"
         },
         "status": {
-          "maxLength": 32,
+          "oneOf": [
+            {
+              "const": "scheduled",
+              "title": "Scheduled"
+            },
+            {
+              "const": "in_progress",
+              "title": "In progress"
+            },
+            {
+              "const": "completed",
+              "title": "Completed"
+            }
+          ],
           "type": "string"
         },
         "supervisorApproved": {
@@ -369,7 +392,21 @@
           "type": "integer"
         },
         "status": {
-          "enum": ["scheduled", "in_progress", "completed"]
+          "oneOf": [
+            {
+              "const": "scheduled",
+              "title": "Scheduled"
+            },
+            {
+              "const": "in_progress",
+              "title": "In progress"
+            },
+            {
+              "const": "completed",
+              "title": "Completed"
+            }
+          ],
+          "type": "string"
         }
       },
       "type": "object"
@@ -391,14 +428,38 @@
                 "type": "string"
               },
               "kind": {
-                "enum": ["commercial", "standard"]
+                "oneOf": [
+                  {
+                    "const": "commercial",
+                    "title": "Commercial"
+                  },
+                  {
+                    "const": "standard",
+                    "title": "Standard"
+                  }
+                ],
+                "type": "string"
               },
               "scheduledFor": {
                 "maxLength": 32,
                 "type": "string"
               },
               "status": {
-                "enum": ["scheduled", "in_progress", "completed"]
+                "oneOf": [
+                  {
+                    "const": "scheduled",
+                    "title": "Scheduled"
+                  },
+                  {
+                    "const": "in_progress",
+                    "title": "In progress"
+                  },
+                  {
+                    "const": "completed",
+                    "title": "Completed"
+                  }
+                ],
+                "type": "string"
               },
               "technicianName": {
                 "maxLength": 200,
@@ -455,7 +516,21 @@
                 "type": "string"
               },
               "role": {
-                "enum": ["technician", "supervisor", "admin"]
+                "oneOf": [
+                  {
+                    "const": "technician",
+                    "title": "Technician"
+                  },
+                  {
+                    "const": "supervisor",
+                    "title": "Supervisor"
+                  },
+                  {
+                    "const": "admin",
+                    "title": "Admin"
+                  }
+                ],
+                "type": "string"
               }
             },
             "required": ["id", "name", "role"],

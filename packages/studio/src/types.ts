@@ -140,7 +140,7 @@ export interface FeatureState {
     readonly artifactDigest: string;
     /** `enabled`, or `disabled` when it is turned off (by the organization or the provider). */
     readonly state: string;
-    /** Who turned it off and when (ADR-0042), `null` while on; absent from an older control plane. */
+    /** Who turned it off and when (ADR-0043), `null` while on; absent from an older control plane. */
     readonly turnedOff?: TurnedOff | null;
     /** Whether the app runs the current state yet (a turn-off or turn-on reached the runtime). */
     readonly settled?: boolean;
@@ -161,7 +161,7 @@ export interface FeatureState {
   readonly switches?: readonly FeatureSwitch[];
 }
 
-/** Who turned a feature off (ADR-0042). `you`: the person looking did. */
+/** Who turned a feature off (ADR-0043). `you`: the person looking did. */
 export interface TurnedOff {
   readonly by: 'tenant' | 'provider';
   readonly at: string | null;

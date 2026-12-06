@@ -160,7 +160,7 @@ describe('Studio publishing relay', () => {
     expect(await failed.json()).toEqual({ code: 'studio_unavailable' });
   });
 
-  it('turns an own feature off and on with only the revision the admin saw (ADR-0042)', async () => {
+  it('turns an own feature off and on with only the revision the admin saw (ADR-0043)', async () => {
     const slug = 'studio-tenant-0193a1b2000070008000000000000001';
     const transport = stub(
       Response.json({ feature: slug, state: 'disabled', turnedOffBy: 'tenant' }),

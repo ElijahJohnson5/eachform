@@ -66,7 +66,7 @@ pub(crate) struct Target {
 }
 
 /// Which features a provider change may name: installing and rolling back reach the provider's
-/// features only; turning off and on also reach a tenant's own feature (ADR-0042).
+/// features only; turning off and on also reach a tenant's own feature (ADR-0043).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reach {
     Provider,
@@ -249,7 +249,7 @@ async fn apply(
 }
 
 /// Disables an installation: its UI and guards leave the next snapshot generation. The provider
-/// may also turn off a tenant's own feature (ADR-0042). Turning off what the tenant already
+/// may also turn off a tenant's own feature (ADR-0043). Turning off what the tenant already
 /// turned off makes it the provider's: from then on only the provider turns it on again.
 pub async fn disable(
     member: &Member,
@@ -320,7 +320,7 @@ pub async fn rollback(
             return Err(RegistryError::conflict("The previous artifact is not approved."));
         }
         require_compatible(&environment, &previous).await?;
-        // A turned-off installation stays off and holds no region or menu (ADR-0042): turning it
+        // A turned-off installation stays off and holds no region or menu (ADR-0043): turning it
         // on again checks then.
         if installation.desired_state == DesiredState::Enabled {
             require_region_free(&environment, &target, &previous).await?;

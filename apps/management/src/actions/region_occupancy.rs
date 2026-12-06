@@ -3,7 +3,7 @@
 //! both be shown, and which one wins must never depend on install order; the runtime refuses such
 //! a snapshot, so publishing, installing, rolling back, restoring and turning on refuse it first,
 //! in words a tenant admin can act on (`region_occupied`, `navigation_occupied`). A turned-off
-//! installation holds no place (ADR-0042): its layout or menu is gone for the team, so another
+//! installation holds no place (ADR-0043): its layout or menu is gone for the team, so another
 //! customization may take the place, and turning the first on again is then refused.
 
 use eachform_protocol::ContractBundle;

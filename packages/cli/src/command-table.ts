@@ -181,7 +181,7 @@ export const COMMANDS: Readonly<Record<string, CommandSpec>> = {
   },
   // `disable <feature> --tenant <t>`; the old `disable <tenant> <feature>` still works.
   disable: CHANGE_INSTALLATION,
-  // Turns an installation the provider turned off on again (ADR-0042).
+  // Turns an installation the provider turned off on again (ADR-0043).
   enable: CHANGE_INSTALLATION,
   rollback: CHANGE_INSTALLATION,
   'installations list': { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },

@@ -1,5 +1,5 @@
 // What turning one of the organization's own features off or on again changes, in plain words
-// (ADR-0042): where the team stops (or starts again) seeing it, and which of the app's own
+// (ADR-0043): where the team stops (or starts again) seeing it, and which of the app's own
 // layouts and menus come back meanwhile. Pure, so the wording is tested on its own.
 
 import type { FeaturePlace } from './types.ts';

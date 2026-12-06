@@ -69,7 +69,7 @@ pub struct Cell {
     pub changed_at: Timestamp,
     /// The generation that first published the current desired state; `None` while pending.
     pub carried_by: Option<i64>,
-    /// Who turned it off (ADR-0042), when it is off.
+    /// Who turned it off (ADR-0043), when it is off.
     pub turned_off: Option<TurnedOff>,
 }
 

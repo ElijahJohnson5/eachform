@@ -255,7 +255,11 @@ describe('host adapters', () => {
       </section>
     ),
     Text: ({ tone, children }: TextProps): ReactNode => <span data-tone={tone}>{children}</span>,
-    Badge: ({ tone, children }: BadgeProps): ReactNode => <mark data-tone={tone}>{children}</mark>,
+    Badge: ({ tone, children, value }: BadgeProps): ReactNode => (
+      <mark data-tone={tone} data-value={value}>
+        {children}
+      </mark>
+    ),
     Alert: ({ tone, title, children }: AlertProps): ReactNode => (
       <aside role="note" data-tone={tone}>
         {title}|{children}
@@ -291,7 +295,10 @@ describe('host adapters', () => {
     );
     expect(screen.getByTestId('host-stack').dataset['gap']).toBe('lg');
     expect(screen.getByText('hello').dataset['tone']).toBe('strong');
-    expect(screen.getByText('in_progress').tagName).toBe('MARK');
+    // A host's badge gets the status in words, and the value itself to style it by.
+    const badge = screen.getByText('In progress');
+    expect(badge.tagName).toBe('MARK');
+    expect(badge.dataset['value']).toBe('in_progress');
     expect(screen.getByRole('note').textContent).toBe('T|B');
     expect(container.querySelector('td')?.textContent).toBe('job_123');
     expect(container.querySelector('.eachform-stack')).toBeNull();

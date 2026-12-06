@@ -2,7 +2,7 @@
 //! region another of the tenant's features already replaces is refused in plain words, naming
 //! that feature as people see it (its display name, else a name made from its id; never the id);
 //! other tenants are unaffected, and once the other feature lets go (turned off: only enabled
-//! installations hold a region, ADR-0042), the install goes through and turning the first one on
+//! installations hold a region, ADR-0043), the install goes through and turning the first one on
 //! again is refused the same way. (A tenant's own feature without a display name cannot be installed; `region_occupancy`'s unit
 //! tests cover how it would read.)
 
@@ -121,7 +121,7 @@ async fn a_tenant_has_one_layout_of_a_region(app: Application) -> laravel::Resul
     // Another tenant has no layout of the region: nothing in the way.
     install(&app, &fx, "tenant-b", &artifact).await.assert_ok();
 
-    // Turned off, the other feature lets go of the region (ADR-0042): tenant-a can take it.
+    // Turned off, the other feature lets go of the region (ADR-0043): tenant-a can take it.
     app.post(fx.env_url("/installations/tenant-a/job-workbench/disable"))
         .token(&fx.publisher_token)
         .json(json!({ "reason": "make room" }))

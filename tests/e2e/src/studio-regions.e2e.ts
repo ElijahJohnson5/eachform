@@ -184,6 +184,49 @@ describe('E6-p: a tenant admin rearranges the job page from Studio', () => {
     expect(await cellsAre(admin, ARRANGED)).toEqual(ARRANGED);
   });
 
+  it('says beside the layout why a save was refused, and keeps the arrangement', async () => {
+    const arranger = regionEditor(admin);
+    // A layout naming a card the job page doesn't have: FieldOps's real checker refuses it.
+    const ops = '**/api/eachform/studio/authoring/conversations/*/ops';
+    await admin.route(ops, async (route) => {
+      const body: unknown = route.request().postDataJSON();
+      const batch = prop(body, 'ops', 'ops');
+      const layout = Array.isArray(batch) ? prop(batch[0], 'definition', 'layout') : undefined;
+      if (Array.isArray(layout)) layout.push({ cells: [{ block: 'jobInvoice' }] });
+      await route.continue({ postData: JSON.stringify(body) });
+    });
+    await arranger.getByRole('button', { name: 'Hide Photos' }).click();
+    const kept = await editorCards(admin);
+    const answered = admin.waitForResponse(
+      (response) => response.url().endsWith('/ops') && response.request().method() === 'POST',
+    );
+    await arranger.getByTestId('region-save').click();
+    expect((await answered).status()).toBe(409);
+    await arranger.getByTestId('region-save').and(admin.locator(':enabled')).waitFor(LONG);
+    await shot(admin, 'after/studio-region-refused');
+    await admin.emulateMedia({ colorScheme: 'dark' });
+    await admin.waitForTimeout(300); // buttons ease their colors over 120 ms
+    await shot(admin, 'after/studio-region-refused-dark');
+    await admin.emulateMedia({ colorScheme: 'light' });
+
+    const refused = arranger.getByTestId('region-refused');
+    await refused.waitFor(LONG);
+    expect(await refused.getAttribute('role')).toBe('alert');
+    expect(await refused.textContent()).toBe(
+      'Studio couldn’t make that change. The layout has a card this page doesn’t have. Your draft is unchanged. Arrange the page’s own cards, or choose Usual layout and start again.',
+    );
+    expect(await admin.evaluate("document.activeElement?.getAttribute('data-testid')")).toBe(
+      'region-refused',
+    );
+    // The admin's arrangement stays, unsaved, to fix; the page behind still previews it.
+    expect(await editorCards(admin)).toEqual(kept);
+    expect(await arranger.getByTestId('region-state').textContent()).toBe('Not saved yet');
+    await admin.unroute(ops);
+    await arranger.getByRole('button', { name: 'Discard changes' }).click();
+    expect(await refused.count()).toBe(0);
+    expect(await cellsAre(admin, ARRANGED)).toEqual(ARRANGED);
+  });
+
   it('rearranges the page in words, and the page follows', async () => {
     await editor(admin).getByRole('tab', { name: 'Chat' }).click();
     await send(admin, ASK_PHOTOS_FIRST, 'draft');

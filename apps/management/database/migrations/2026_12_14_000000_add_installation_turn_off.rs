@@ -1,6 +1,6 @@
 use laravel::db::{self, AnyTransaction};
 
-// ADR-0042: a tenant admin turns the organization's own feature off and on from Studio, and the
+// ADR-0043: a tenant admin turns the organization's own feature off and on from Studio, and the
 // provider turns any installation off and on from the Console or the CLI. Who turned an
 // installation off decides who may turn it on again (a provider's turn-off is a kill switch the
 // tenant cannot undo; a tenant's own turn-off is theirs to undo), so an installation records it:

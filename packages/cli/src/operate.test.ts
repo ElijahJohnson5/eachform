@@ -241,7 +241,7 @@ describe('rollback and disable', () => {
   });
 });
 
-describe('enable (ADR-0042)', () => {
+describe('enable (ADR-0043)', () => {
   const off = { ...observed, state: 'disabled', turnedOffBy: 'provider' };
 
   it('turns an installation the provider turned off on again, bound to what it showed', async () => {

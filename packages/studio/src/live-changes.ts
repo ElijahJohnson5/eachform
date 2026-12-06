@@ -14,7 +14,7 @@ export function liveVersions(features: readonly FeatureState[]): ReadonlyMap<str
     features.map((feature) => {
       const { active } = feature;
       const [newest] = feature.requests;
-      // Turned off or on (ADR-0042): changed once now, and again once the app runs it.
+      // Turned off or on (ADR-0043): changed once now, and again once the app runs it.
       const live =
         active === null
           ? ''

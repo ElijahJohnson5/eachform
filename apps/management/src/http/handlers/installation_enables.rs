@@ -8,7 +8,7 @@ use crate::http::handlers::installation_disables::{ReasonForm, on_moved, tenant_
 use crate::http::web;
 use crate::models::User;
 
-/// `POST …/installations/{tenant}/{feature}/enable` (publishers and owners, ADR-0042): turns an
+/// `POST …/installations/{tenant}/{feature}/enable` (publishers and owners, ADR-0043): turns an
 /// installation the provider turned off on again at the revision it had, only while the artifact
 /// the person saw is still installed.
 pub async fn store(

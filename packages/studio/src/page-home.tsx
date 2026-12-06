@@ -44,7 +44,7 @@ function whereOnPage(feature: FeatureState, entry: StudioEntry, session: StudioS
   const page = thisPage(entry);
   const slots = feature.active?.slots ?? [];
   if (entry.feature === feature.feature) return `${capitalized(page)} is part of it.`;
-  // Turned off for the team (ADR-0042): still listed here, so it can be turned on again.
+  // Turned off for the team (ADR-0043): still listed here, so it can be turned on again.
   const off = feature.active?.state === 'disabled';
   if (entry.region !== undefined && slots.includes(entry.region)) {
     return off ? `Arranged ${page} before it was turned off.` : `Arranges ${page}.`;

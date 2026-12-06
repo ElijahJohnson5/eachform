@@ -122,7 +122,10 @@ export function DefaultText({ tone, children }: TextProps): ReactNode {
   );
 }
 
-/** A status pill. Enum-like values read as words (`in_progress` reads "In progress"). */
+/**
+ * A status pill. Enum-like values read as words (`in_progress` reads "In progress"): the renderer
+ * already says them so, and this keeps doing it for a host that renders the pill itself.
+ */
 export function DefaultBadge({ tone, children }: BadgeProps): ReactNode {
   return (
     <span className={`eachform-badge eachform-badge--${tone}`} dir="auto">

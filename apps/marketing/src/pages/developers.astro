@@ -79,8 +79,13 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
   },
   {
     name: 'Regions',
-    text: 'Places a customer may rearrange with your own blocks. Turning a layout off brings back yours. Behind an experimental import today.',
-    status: 'developing',
+    text: 'Parts of a page a customer may rearrange, using only the blocks you list. Anything but one clean layout renders your default.',
+    status: 'built',
+  },
+  {
+    name: 'Menus',
+    text: 'Your main menu, declared with its entries, roles and pinned links. Your app decides who sees each link before a customer’s arrangement applies.',
+    status: 'built',
   },
 ];
 ---
@@ -90,9 +95,9 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
   description="How Eachform fits into an existing SaaS application: typed capabilities, host-owned authorization, incremental integration levels and the architecture behind them."
 >
   <section class="wrap pt-14 md:pt-20">
-    <h1 class="max-w-[16ch] text-display font-[660]">For the engineers who have to say yes.</h1>
+    <h1 class="max-w-[16ch] text-display font-[760]">For the engineers who have to say yes.</h1>
     <div class="mt-7 grid gap-6 md:grid-cols-[minmax(0,40rem)_1fr] md:items-end">
-      <p class="text-lede text-muted">
+      <p class="text-lede text-graphite">
         Eachform plugs into the app you already run. You register what features may do, your code
         authorizes every call, and customers build only from what you registered. This is an
         overview, not documentation: the SDKs aren’t published yet.
@@ -110,38 +115,38 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
 
   <section id="levels" class="wrap mt-24" aria-labelledby="levels-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="levels-title" class="max-w-[14ch] text-headline font-[640]">
+      <h2 id="levels-title" class="max-w-[14ch] text-headline font-[720]">
         Adopt it a level at a time
       </h2>
-      <p class="measure text-lede text-muted lg:pt-2">
+      <p class="measure text-lede text-graphite lg:pt-2">
         Each level adds what customers can build and what you wire once. The first three are
         meant to be useful on their own. Setup effort grows with each level, most of all at
         the fourth.
       </p>
     </div>
-    <ol class="mt-12 border-t border-line">
+    <ol class="mt-12 border-t border-rule">
       {
         levels.map((level, index) => (
-          <li class="grid gap-4 border-b border-line py-7 lg:grid-cols-[3rem_minmax(0,14rem)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,13rem)] lg:gap-8">
-            <span class="text-title font-[600] text-forest tabular-nums">{index + 1}</span>
-            <h3 class="text-title font-[620]">{level.name}</h3>
+          <li class="grid gap-4 border-b border-rule py-7 lg:grid-cols-[3rem_minmax(0,14rem)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,13rem)] lg:gap-8">
+            <span class="text-title font-[600] text-seal-ink tabular-nums">{index + 1}</span>
+            <h3 class="text-title font-[700]">{level.name}</h3>
             <div>
-              <p class="text-[0.85rem] font-[560] text-muted">Customers build</p>
+              <p class="text-[0.85rem] font-[560] text-graphite">Customers build</p>
               <p class="mt-1">{level.builds}</p>
             </div>
             <div>
-              <p class="text-[0.85rem] font-[560] text-muted">You wire once</p>
+              <p class="text-[0.85rem] font-[560] text-graphite">You wire once</p>
               <p class="mt-1">{level.wire}</p>
             </div>
             <div>
               <Status kind={level.status} />
-              <p class="mt-2 text-[0.9rem] text-muted">{level.note}</p>
+              <p class="mt-2 text-[0.9rem] text-graphite">{level.note}</p>
             </div>
           </li>
         ))
       }
     </ol>
-    <p class="mt-6 max-w-3xl text-[0.95rem] text-muted">
+    <p class="mt-6 max-w-3xl text-[0.95rem] text-graphite">
       Today every level runs through a small runtime that sits next to your app. Whether levels
       1–3 can work without it is a hypothesis we’re testing, not an option yet. Level 4 will
       keep the runtime: rules have to run where your transaction does.
@@ -149,7 +154,7 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
   </section>
 
   <section id="architecture" class="wrap mt-28" aria-labelledby="architecture-title">
-    <h2 id="architecture-title" class="max-w-[18ch] text-headline font-[640]">
+    <h2 id="architecture-title" class="max-w-[18ch] text-headline font-[720]">
       Your data and authority stay with you
     </h2>
     <figure class="mt-12" aria-labelledby="arch-caption">
@@ -191,12 +196,12 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
         <div class="link-v" aria-hidden="true"><span>same-origin requests only</span></div>
         <div class="zone zone-browser">
           <p class="zone-title">Your users’ browsers</p>
-          <p class="text-[0.925rem] text-muted">
+          <p class="text-[0.925rem] text-graphite">
             Talk only to your app. No Eachform URLs, keys or credentials reach the browser.
           </p>
         </div>
       </div>
-      <figcaption id="arch-caption" class="mt-4 text-[0.9rem] text-muted">
+      <figcaption id="arch-caption" class="mt-4 text-[0.9rem] text-graphite">
         The architecture as built today. The cloud doesn’t call your operations or read your
         records: it builds, signs and distributes features, and keeps Studio’s drafts and
         decisions. Studio’s model is called from your app.
@@ -206,34 +211,35 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
 
   <section id="primitives" class="wrap mt-28" aria-labelledby="primitives-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="primitives-title" class="max-w-[14ch] text-headline font-[640]">
+      <h2 id="primitives-title" class="max-w-[14ch] text-headline font-[720]">
         Building blocks you register
       </h2>
-      <p class="measure text-lede text-muted lg:pt-2">
+      <p class="measure text-lede text-graphite lg:pt-2">
         Nothing is reachable by default. Explicit, typed registrations are what make it safe to let
-        customers combine them: each one carries its own schema, permissions and version.
+        customers combine them: each one carries its own schema, permissions and version. All of
+        them are built and tested.
       </p>
     </div>
-    <ul class="mt-12 grid border-t border-line md:grid-cols-2 md:gap-x-16">
+    <ul class="mt-12 grid border-t border-rule md:grid-cols-2 md:gap-x-16">
       {
         primitives.map((item) => (
-          <li class="flex flex-col gap-2 border-b border-line py-6 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <li class="flex flex-col gap-2 border-b border-rule py-6 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
             <div class="max-w-md">
-              <h3 class="font-[620]">{item.name}</h3>
-              <p class="mt-1 text-[0.975rem] text-muted">{item.text}</p>
+              <h3 class="font-[700]">{item.name}</h3>
+              <p class="mt-1 text-[0.975rem] text-graphite">{item.text}</p>
             </div>
-            <Status kind={item.status} class="self-start" />
+            {item.status !== 'built' && <Status kind={item.status} class="self-start" />}
           </li>
         ))
       }
     </ul>
 
-    <div class="mt-12 grid gap-8 rounded-[var(--radius-frame)] bg-mist p-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:p-10">
+    <div class="mt-12 grid gap-8 rounded-[var(--radius-frame)] bg-sunken p-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:p-10">
       <div>
         <Status kind="built" />
-        <h3 class="mt-3 text-title font-[640]">The capability catalog</h3>
+        <h3 class="mt-3 text-title font-[720]">The capability catalog</h3>
       </div>
-      <div class="space-y-3 text-muted">
+      <div class="space-y-3 text-graphite">
         <p>
           Studio can only build well from what it understands. The catalog turns your
           registrations into a map it can read: schemas, plain-language descriptions, the context
@@ -246,12 +252,12 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
       </div>
     </div>
 
-    <div class="mt-5 grid gap-8 rounded-[var(--radius-frame)] border border-line p-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:p-10">
+    <div class="mt-5 grid gap-8 rounded-[var(--radius-frame)] border border-rule p-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:p-10">
       <div>
         <Status kind="built" />
-        <h3 class="mt-3 text-title font-[640]">Your components, from day one</h3>
+        <h3 class="mt-3 text-title font-[720]">Your components, from day one</h3>
       </div>
-      <div class="space-y-3 text-muted">
+      <div class="space-y-3 text-graphite">
         <p>
           Features describe their UI as data, and the React SDK draws it with components you map.
           Start with the built-in defaults, then map your design system’s buttons, fields and
@@ -264,12 +270,12 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
   <section id="code" class="wrap mt-28" aria-labelledby="code-title">
     <div class="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
       <div>
-        <h2 id="code-title" class="max-w-[12ch] text-headline font-[640]">What the code looks like</h2>
-        <p class="mt-5 text-muted">
+        <h2 id="code-title" class="max-w-[12ch] text-headline font-[720]">What the code looks like</h2>
+        <p class="mt-5 text-graphite">
           The examples are abbreviated from the reference app and quickstart in our repository,
           with the real function names. One route in your app serves all of it.
         </p>
-        <p class="mt-3 text-muted">
+        <p class="mt-3 text-graphite">
           None of this is installable yet. When packages are published, this section will link to
           their documentation.
         </p>
@@ -281,42 +287,42 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
   </section>
 
   <section id="tooling" class="wrap mt-28" aria-labelledby="tooling-title">
-    <h2 id="tooling-title" class="max-w-[18ch] text-headline font-[640]">Tooling</h2>
+    <h2 id="tooling-title" class="max-w-[18ch] text-headline font-[720]">Tooling</h2>
     <div class="mt-12 grid gap-5 md:grid-cols-2">
-      <div class="rounded-[var(--radius-frame)] border border-line bg-paper p-7">
+      <div class="min-w-0 rounded-[var(--radius-frame)] border border-rule bg-surface p-7">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h3 class="text-title font-[620]">Guided setup</h3>
+          <h3 class="text-title font-[700]">Guided setup</h3>
           <Status kind="built" />
         </div>
-        <p class="mt-3 text-muted">
+        <p class="mt-3 text-graphite">
           Add Eachform to an existing app, run the whole stack on a laptop and check the
           integration end to end. Every problem comes with a code and a fix.
         </p>
-        <pre class="mt-5 overflow-x-auto rounded-lg bg-canvas p-4 text-[0.85rem] leading-relaxed"><code>eachform init --apply
+        <pre tabindex="0" aria-label="Commands" class="mt-5 overflow-x-auto rounded-lg bg-code p-4 text-code-ink text-[0.85rem] leading-relaxed"><code>eachform init --apply
 eachform link
 eachform dev --local
 eachform doctor
 eachform check --candidate</code></pre>
-        <p class="mt-3 text-[0.875rem] text-muted">
+        <p class="mt-3 text-[0.875rem] text-graphite">
           Setup never guesses your authorization rules. It shows you where to write them.
         </p>
       </div>
-      <div class="rounded-[var(--radius-frame)] border border-line bg-paper p-7">
+      <div class="min-w-0 rounded-[var(--radius-frame)] border border-rule bg-surface p-7">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h3 class="text-title font-[620]">Operating from a terminal or CI</h3>
+          <h3 class="text-title font-[700]">Operating from a terminal or CI</h3>
           <Status kind="built" />
         </div>
-        <p class="mt-3 text-muted">
+        <p class="mt-3 text-graphite">
           Set your publish policy, answer reviews, offer templates, ship your own features, and
           roll back or disable any installation.
         </p>
-        <pre class="mt-5 overflow-x-auto rounded-lg bg-canvas p-4 text-[0.85rem] leading-relaxed"><code>eachform policy preset recommended
+        <pre tabindex="0" aria-label="Commands" class="mt-5 overflow-x-auto rounded-lg bg-code p-4 text-code-ink text-[0.85rem] leading-relaxed"><code>eachform policy preset recommended
 eachform reviews
 eachform templates offer
 eachform ship
 eachform rollback
 eachform disable</code></pre>
-        <p class="mt-3 text-[0.875rem] text-muted">
+        <p class="mt-3 text-[0.875rem] text-graphite">
           Command names only; arguments omitted. The CLI isn’t published yet.
         </p>
       </div>
@@ -338,12 +344,12 @@ eachform disable</code></pre>
     padding: 1.4rem;
   }
   .zone-title {
-    font-weight: 640;
+    font-weight: 720;
     margin-bottom: 0.9rem;
   }
   .zone-cloud {
-    border: 1px solid var(--color-line);
-    background: var(--color-paper);
+    border: 1px solid var(--color-rule);
+    background: var(--color-surface);
   }
   .zone-cloud ul {
     display: grid;
@@ -355,17 +361,18 @@ eachform disable</code></pre>
     flex-direction: column;
     padding: 0.75rem 0.9rem;
     border-radius: 0.5rem;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-rule);
     font-size: 0.95rem;
   }
   .zone-cloud li span,
   .box li {
-    color: var(--color-muted);
+    color: var(--color-graphite);
     font-size: 0.9rem;
   }
+  /* Your infrastructure: dark in both themes, like the code panels. */
   .zone-host {
-    background: var(--color-forest);
-    color: var(--color-paper);
+    background: var(--color-night-raised);
+    color: var(--color-on-night);
   }
   .host-grid {
     display: grid;
@@ -374,8 +381,9 @@ eachform disable</code></pre>
   }
   .box {
     padding: 1rem 1.1rem;
+    border: 1px solid var(--color-night-rule);
     border-radius: 0.6rem;
-    background: var(--color-paper);
+    background: var(--color-surface);
     color: var(--color-ink);
   }
   .box ul {
@@ -395,10 +403,10 @@ eachform disable</code></pre>
     width: 0.35rem;
     height: 0.35rem;
     border-radius: 999px;
-    background: var(--color-sage);
+    background: var(--color-marker);
   }
   .zone-browser {
-    border: 1px dashed var(--color-line);
+    border: 1px dashed var(--color-rule);
   }
   .link-v,
   .link-h {
@@ -406,7 +414,7 @@ eachform disable</code></pre>
     display: grid;
     place-items: center;
     font-size: 0.8rem;
-    color: var(--color-muted);
+    color: var(--color-graphite);
   }
   .link-v {
     height: 3.25rem;
@@ -417,15 +425,15 @@ eachform disable</code></pre>
     left: 50%;
     top: 0;
     bottom: 0;
-    border-left: 1.5px solid var(--color-forest);
+    border-left: 1.5px solid var(--color-seal);
   }
   .link-v span {
     position: relative;
     padding: 0 0.5rem;
-    background: var(--color-canvas);
+    background: var(--color-paper);
   }
   .link-h {
-    color: var(--color-on-forest-muted);
+    color: var(--color-on-night-muted);
   }
   .link-h::before {
     content: '';
@@ -433,11 +441,13 @@ eachform disable</code></pre>
     left: 0.75rem;
     right: 0.75rem;
     top: 50%;
-    border-top: 1.5px dashed var(--color-sage);
+    border-top: 1.5px dashed var(--color-marker);
   }
   .link-h span {
     position: relative;
     top: -1.1rem;
+    padding: 0 0.4rem;
+    background: var(--color-night-raised);
     text-align: center;
   }
 
@@ -457,7 +467,7 @@ eachform disable</code></pre>
       top: 0.4rem;
       bottom: 0.4rem;
       border-top: 0;
-      border-left: 1.5px dashed var(--color-sage);
+      border-left: 1.5px dashed var(--color-marker);
     }
     .link-h span {
       top: 0;

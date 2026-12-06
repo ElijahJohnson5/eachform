@@ -91,7 +91,7 @@ order" then Save menu does not drop the menu. Studio saves the usual order as an
 instead: the first customizable link, named in its usual place, which lays the menu out exactly
 as the usual order does. Publishing that gives the team the usual menu back
 (Studio's `menu-save.ts` and `usualProfile`). This is how an organization undoes its arrangement
-today, or turn "Our menu" off for the team in Studio (ADR-0042), which gives the usual menu back
+today, or turn "Our menu" off for the team in Studio (ADR-0043), which gives the usual menu back
 at once and keeps the arrangement to turn on again.
 
 **One profile per menu per tenant.** Like a region's layout, two installed features that both
@@ -106,7 +106,7 @@ arrange a menu cannot both apply, and which one wins must never depend on instal
   the main menu its usual order there first."
 - The provider reads what they can do instead: install a version without that arrangement, or
   leave it to the organization in Studio.
-- Only enabled installations count (ADR-0042): turning an arrangement off frees the menu, and
+- Only enabled installations count (ADR-0043): turning an arrangement off frees the menu, and
   turning it on again is refused while another arrangement holds it, naming that one ("Turn “Our
   menu” off first, or change the menu there.").
 
@@ -219,7 +219,7 @@ open without protecting data or access.
 - An organization's arrangement is an ordinary feature of its own: History and Restore work on
   it, and publishing the usual order gives the default back. The host operator's kill switch
   (ADR-0008) withholds it like any feature. The organization turns it off and on in Studio, and
-  the provider can turn it off from management (ADR-0042).
+  the provider can turn it off from management (ADR-0043).
 - Another customization that tries to arrange the same menu is refused at publish with a name the
   admin recognizes. Studio sends the admin to "Our menu" instead.
 - The reference app's phone menu button now reads "Menu" (it holds host entries too, not only

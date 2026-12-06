@@ -37,7 +37,7 @@ export function isCustomization(feature: FeatureState): boolean {
 /** Whether Studio can start a conversation on `feature` for this person. */
 export function refinable(session: StudioSession, feature: FeatureState): boolean {
   // The organization's own features are not in the host's list: new features allow them.
-  // A feature turned off for the team is changed again once it is turned on (ADR-0042).
+  // A feature turned off for the team is changed again once it is turned on (ADR-0043).
   if (isOwn(feature)) return session.authoringBlank && feature.active?.state !== 'disabled';
   return feature.active?.state === 'enabled' && canAuthor(session, feature.feature);
 }

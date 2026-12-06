@@ -1,6 +1,6 @@
 'use client';
 
-// History's list of the times a feature was turned off and on again (ADR-0042), newest first: who
+// History's list of the times a feature was turned off and on again (ADR-0043), newest first: who
 // did it (the organization's admins in Studio, or the provider) and when.
 
 import type { ReactNode } from 'react';

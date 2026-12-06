@@ -3092,7 +3092,7 @@ export interface InstallationState {
   };
   state: 'enabled' | 'disabled';
   /**
-   * Who turned a disabled installation off (ADR-0042): `tenant` (the organization's own admin, in Studio; only they turn it on again) or `provider` (a kill switch only the provider undoes). Absent while enabled, and from older control planes.
+   * Who turned a disabled installation off (ADR-0043): `tenant` (the organization's own admin, in Studio; only they turn it on again) or `provider` (a kill switch only the provider undoes). Absent while enabled, and from older control planes.
    */
   turnedOffBy?: 'tenant' | 'provider';
   previousArtifact: Digest | null;

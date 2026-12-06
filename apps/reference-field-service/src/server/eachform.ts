@@ -18,6 +18,7 @@ import { recordActionAudit } from './audit/action-audit.ts';
 import type { Actor } from './auth/actor.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
+import { JOB_KIND, JOB_STATUS, ROLE } from './eachform-choices.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
 import { registerMainNavigation } from './eachform-navigation.ts';
 import { registerJobRegion } from './eachform-regions.ts';
@@ -106,9 +107,9 @@ const JobViewSchema = jsonSchema({
   ],
   properties: {
     id: ID,
-    kind: { enum: ['commercial', 'standard'] },
+    kind: JOB_KIND,
     valueCents: COUNT,
-    status: { type: 'string', maxLength: 32 },
+    status: JOB_STATUS,
     photoCount: COUNT,
     verifiedPhotoCount: COUNT,
     checklistComplete: { type: 'boolean' },
@@ -118,8 +119,6 @@ const JobViewSchema = jsonSchema({
 
 /** Output of the `jobs.get` resource. */
 export type JobView = InferValue<typeof JobViewSchema>;
-
-const JOB_STATUS = { enum: ['scheduled', 'in_progress', 'completed'] } as const;
 
 const JobListInput = jsonSchema({
   type: 'object',
@@ -154,7 +153,7 @@ const JobListSchema = jsonSchema({
         properties: {
           id: ID,
           title: { type: 'string', maxLength: 200 },
-          kind: { enum: ['commercial', 'standard'] },
+          kind: JOB_KIND,
           valueCents: COUNT,
           status: JOB_STATUS,
           customerName: { type: 'string', maxLength: 200 },
@@ -169,8 +168,6 @@ const JobListSchema = jsonSchema({
 
 /** Most jobs one `jobs.list` call returns. */
 const JOB_LIST_LIMIT = 50;
-
-const ROLE = { enum: ['technician', 'supervisor', 'admin'] } as const;
 
 const PeopleSchema = jsonSchema({
   type: 'object',

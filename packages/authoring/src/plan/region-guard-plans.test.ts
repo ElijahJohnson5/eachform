@@ -126,15 +126,16 @@ describe('plans with a layout and guards', () => {
 
   // Same plan, same bytes: carrying layouts and menu profiles changed nothing for plans without
   // one (re-pinned to the catalog with the main menu, ADR-0041, then with writable anchors,
-  // ADR-0039).
+  // ADR-0039, then with labelled host choices, ADR-0035: only the plan digest in each source's
+  // provenance moved).
   it.each([
     [
       'plans/guards/installation-compliance.plan.json',
-      'sha256:aa3f431f22d226b916cd85b923289cd1eab826eb83277f0862e656d86134e73d',
+      'sha256:47c2c4e4a8ff03348f5d523137bd230ea1ab99076ff3bfb17a38f0a5ab3b2308',
     ],
     [
       'plans/compliance/installation-compliance.plan.json',
-      'sha256:75fb030b4ff166087fab198beec1674ac60beb5771e173043e306af0387aeb43',
+      'sha256:31605b90b8932c0c9853bdad275cf196d9cbcd1ba50941d80385ce355a60cda1',
     ],
   ])('%s keeps its source digest', (name, digest) => {
     expect(lowerGuards(plan(name), catalog).sourceDigest).toBe(digest);

@@ -1,4 +1,4 @@
-//! What Studio says about the tenant's installation of a feature beyond its revision (ADR-0042):
+//! What Studio says about the tenant's installation of a feature beyond its revision (ADR-0043):
 //! who turned it off and when (and whether it was this admin), whether the app's runtimes run
 //! its current state yet, where it shows in the app (in the catalog's words, never slot ids), and
 //! when it was turned off and on. Names only, never trees, records or actor ids.

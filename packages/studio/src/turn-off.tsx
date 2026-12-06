@@ -1,6 +1,6 @@
 'use client';
 
-// Turning one of the organization's own features off for its team, and on again (ADR-0042). The
+// Turning one of the organization's own features off for its team, and on again (ADR-0043). The
 // button sits on the feature's row in Home and in its History; a dialog says what changes first.
 // Turning off never deletes records, and needs no review; turning on again brings back the
 // version the organization already published, unless something else took its place meanwhile

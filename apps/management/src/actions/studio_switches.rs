@@ -1,5 +1,5 @@
 //! A tenant admin turns one of the organization's own features off and on from Studio
-//! (ADR-0042). Turning off removes only the organization's own additions, so it needs no review:
+//! (ADR-0043). Turning off removes only the organization's own additions, so it needs no review:
 //! the installation keeps its revision, grants and records, leaves the next snapshot generation,
 //! and stops holding any region or menu. Turning on again puts that same revision back without
 //! review: it was approved or permitted when it went live, and nothing about it changed while it

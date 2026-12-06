@@ -1,4 +1,4 @@
-//! Turning an installation on again (ADR-0042). An installation turned off keeps its artifact,
+//! Turning an installation on again (ADR-0043). An installation turned off keeps its artifact,
 //! grants and records; turning it on puts that same revision back. Who turned it off decides who
 //! may turn it on: the provider's turn-off is a kill switch the tenant cannot undo, and the
 //! tenant's own turn-off of its own feature is the tenant's to undo (the provider can keep it off,

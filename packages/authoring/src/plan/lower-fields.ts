@@ -26,6 +26,17 @@ export interface Scope {
   readonly properties?: PlanCollection['record']['properties'];
   /** The source the page reads `entity` references through (registers it on the page). */
   readonly reference?: (entity: string) => ReferenceSource;
+  /**
+   * The `format` of a shown host output field at a dotted path (resource scopes): a host choice
+   * reads by the provider's labels (`host-choices.ts`); any other field has none.
+   */
+  readonly hostFormat?: (path: string) => unknown;
+}
+
+/** The `format` of a shown output field of a host resource, if it has one. */
+function hostFieldFormat(binding: PlanBinding, scope: Scope): unknown {
+  const bound = bindingKind(binding);
+  return bound.kind === 'field' && !scope.record ? scope.hostFormat?.(bound.path) : undefined;
 }
 
 export function expression(binding: PlanBinding, scope: Scope): unknown {
@@ -100,7 +111,9 @@ export function fieldsNode(fields: readonly DisplayField[], scope: Scope): unkno
           ? computed && computedFormat(computed.type)
           : ((scope.record && scope.properties !== undefined
               ? displayFormat(binding, scope.properties, scope.reference)
-              : undefined) ?? choiceFormat(field.options));
+              : undefined) ??
+            choiceFormat(field.options) ??
+            hostFieldFormat(binding, scope));
       rows.push({
         label: field.label,
         value,

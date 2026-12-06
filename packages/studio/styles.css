@@ -479,7 +479,7 @@
   --ef-tone-soft: var(--ef-color-danger-soft);
 }
 
-/* Off (ADR-0042): at rest, not an error. A hollow dot on the canvas tone. */
+/* Off (ADR-0043): at rest, not an error. A hollow dot on the canvas tone. */
 .ef-pill[data-status='off'] {
   --ef-tone: var(--ef-color-muted);
   --ef-tone-soft: var(--ef-color-sunken);

@@ -1,4 +1,4 @@
-//! Turning a tenant's own feature off and on (ADR-0042). A tenant admin turns the organization's
+//! Turning a tenant's own feature off and on (ADR-0043). A tenant admin turns the organization's
 //! own published feature off from Studio and on again, without review, audited as the tenant's
 //! actor and listed in the feature's history; another tenant reaches none of it, and a provider
 //! feature is the provider's to turn off. The provider can turn a tenant's own feature off and on

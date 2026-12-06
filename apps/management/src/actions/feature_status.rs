@@ -66,7 +66,7 @@ pub struct TenantStatus {
     pub environment: String,
     pub tenant: TenantRef,
     pub state: InstallState,
-    /// Who turned it off (ADR-0042): the tenant in Studio, or the provider.
+    /// Who turned it off (ADR-0043): the tenant in Studio, or the provider.
     pub turned_off_by: Option<TurnedOffBy>,
     /// The revision the tenant should run (installed and enabled, or turned off).
     pub revision: Option<Revision>,

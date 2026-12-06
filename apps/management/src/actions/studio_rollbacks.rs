@@ -87,7 +87,7 @@ pub async fn prepare(
         .filter(|target| history.iter().any(|revision| revision.artifact_id == target.id))
         .or_not_found()?;
     let current = Artifact::find(installation.artifact_id).await?.or_not_found()?;
-    // A turned-off feature is turned on before it is restored (ADR-0042): a restore puts a
+    // A turned-off feature is turned on before it is restored (ADR-0043): a restore puts a
     // revision in front of the team, and a turned-off one holds no region or menu to check.
     if installation.desired_state != DesiredState::Enabled {
         return Err(Refusal::plain(

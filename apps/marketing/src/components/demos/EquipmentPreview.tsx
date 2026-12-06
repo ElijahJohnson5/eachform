@@ -40,7 +40,7 @@ export function EquipmentPreview({ announce }: PreviewProps) {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-xl font-[640] tracking-[-0.02em]">Equipment</h3>
+        <h3 className="text-xl font-[720] tracking-[-0.02em]">Equipment</h3>
         <label className="flex items-center gap-2 text-[0.9rem]">
           <input
             type="checkbox"
@@ -53,19 +53,19 @@ export function EquipmentPreview({ announce }: PreviewProps) {
                   : 'Showing all equipment.',
               );
             }}
-            className="h-4 w-4 accent-forest"
+            className="h-4 w-4 accent-seal"
           />
           Due for service within 30 days
         </label>
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="overflow-x-auto rounded-lg border border-line">
+        <div className="overflow-x-auto rounded-lg border border-rule">
           <table className="w-full text-left text-[0.875rem]">
             <caption className="sr-only">
               Equipment records. Choose a serial number to open its details.
             </caption>
-            <thead className="bg-canvas text-muted">
+            <thead className="bg-paper text-graphite">
               <tr>
                 <th scope="col" className="px-3 py-2 font-[560]">
                   Serial
@@ -85,14 +85,14 @@ export function EquipmentPreview({ announce }: PreviewProps) {
                 return (
                   <tr
                     key={record.id}
-                    className={`border-t border-mist ${isSelected ? 'bg-sage-soft' : ''}`}
+                    className={`border-t border-sunken ${isSelected ? 'bg-marker-soft' : ''}`}
                   >
                     <td className="px-3 py-2">
                       <button
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => setSelectedId(record.id)}
-                        className="font-mono text-[0.85rem] font-[560] whitespace-nowrap text-forest underline decoration-line underline-offset-4 hover:decoration-forest"
+                        className="font-mono text-[0.85rem] font-[560] whitespace-nowrap text-seal-ink underline decoration-rule underline-offset-4 hover:decoration-seal"
                       >
                         {record.serial}
                       </button>
@@ -103,7 +103,7 @@ export function EquipmentPreview({ announce }: PreviewProps) {
                       {due !== null && (
                         <span
                           className={`mt-0.5 block w-fit rounded px-1.5 py-0.5 text-[0.75rem] ${
-                            due.urgent ? 'bg-warning-soft text-warning' : 'bg-mist text-forest'
+                            due.urgent ? 'bg-drift-soft text-drift' : 'bg-sunken text-seal-ink'
                           }`}
                         >
                           {due.text}
@@ -115,7 +115,7 @@ export function EquipmentPreview({ announce }: PreviewProps) {
               })}
               {visible.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="px-3 py-6 text-center text-muted">
+                  <td colSpan={3} className="px-3 py-6 text-center text-graphite">
                     Nothing is due within 30 days. Clear the filter to see every unit.
                   </td>
                 </tr>
@@ -127,14 +127,14 @@ export function EquipmentPreview({ announce }: PreviewProps) {
         {selected !== undefined && (
           <section
             aria-label={`Equipment ${selected.serial}`}
-            className="rounded-lg border border-line p-4 text-[0.9rem]"
+            className="rounded-lg border border-rule p-4 text-[0.9rem]"
           >
-            <p className="font-mono text-[0.85rem] text-muted">{selected.serial}</p>
-            <h4 className="mt-0.5 font-[620]">{selected.model}</h4>
+            <p className="font-mono text-[0.85rem] text-graphite">{selected.serial}</p>
+            <h4 className="mt-0.5 font-[700]">{selected.model}</h4>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-              <dt className="text-muted">Site</dt>
+              <dt className="text-graphite">Site</dt>
               <dd>{selected.site}</dd>
-              <dt className="text-muted">Last service</dt>
+              <dt className="text-graphite">Last service</dt>
               <dd>{formatDate(selected.lastService)}</dd>
             </dl>
             <label htmlFor={`${ids}-next`} className="mt-3 block font-[560]">
@@ -149,7 +149,7 @@ export function EquipmentPreview({ announce }: PreviewProps) {
                   update(selected.id, { nextService: event.target.value });
                 }
               }}
-              className="mt-1 w-full rounded-md border border-line bg-paper px-2.5 py-1.5"
+              className="mt-1 w-full rounded-md border border-rule bg-surface px-2.5 py-1.5"
             />
             <label htmlFor={`${ids}-notes`} className="mt-3 block font-[560]">
               Notes
@@ -160,11 +160,11 @@ export function EquipmentPreview({ announce }: PreviewProps) {
               maxLength={500}
               rows={2}
               onChange={(event) => update(selected.id, { notes: event.target.value })}
-              className="mt-1 w-full rounded-md border border-line bg-paper px-2.5 py-1.5"
+              className="mt-1 w-full rounded-md border border-rule bg-surface px-2.5 py-1.5"
             />
             <p className="mt-3 font-[560]">Service jobs</p>
             {selected.jobs.length === 0 ? (
-              <p className="mt-1 text-muted">No FieldOps jobs linked yet.</p>
+              <p className="mt-1 text-graphite">No FieldOps jobs linked yet.</p>
             ) : (
               <ul className="mt-1 space-y-1">
                 {selected.jobs.map((job) => (
@@ -174,7 +174,7 @@ export function EquipmentPreview({ announce }: PreviewProps) {
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-[0.8rem] text-muted">
+            <p className="mt-3 text-[0.8rem] text-graphite">
               Edits stay in this browser tab. Job links come from FieldOps and show only jobs the
               viewer may open.
             </p>

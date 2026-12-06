@@ -165,12 +165,16 @@ export function Editor({
   const [editing, setEditing] = useState(false);
   const uid = useId();
   const { view, phase } = state;
+  // The last refused edit, shown beside the surface whose save it was (`edit-refusal.tsx`).
+  const refused = state.turns.outcome?.kind === 'refused' ? state.turns.outcome : null;
   const editControls: EditControls = {
     on: editing,
     toggle: () => setEditing(!editing),
     busy: state.busy,
-    onEdit: (batch) => void state.turns.edit(batch),
-    onUndo: () => void state.turns.undo(),
+    onEdit: (batch) => state.turns.edit(batch),
+    onUndo: () => state.turns.undo(),
+    refusal: refused,
+    onReload: state.reload,
   };
   // A new feature's id comes with the conversation's first view.
   const feature = view?.conversation.feature ?? requested;
@@ -260,7 +264,8 @@ export function Editor({
             view={view}
             busy={state.busy}
             onSave={(batch) => state.turns.edit(batch)}
-            refusal={state.turns.outcome?.kind === 'refused' ? state.turns.outcome.message : null}
+            refusal={refused}
+            onReload={state.reload}
           />
         ) : (
           <p className="ef-empty" data-testid="menu-unavailable">
@@ -274,6 +279,8 @@ export function Editor({
             view={view}
             busy={state.busy}
             onSave={(batch) => state.turns.edit(batch)}
+            refusal={refused}
+            onReload={state.reload}
           />
         ) : (
           <p className="ef-empty" data-testid="region-unavailable">

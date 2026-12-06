@@ -24,7 +24,7 @@ export interface Cell {
   observedAt: string | null;
   changedAt: string;
   carriedBy: number | null;
-  /** Who turned it off (ADR-0042): the tenant in Studio, or the provider (`who`, by name). */
+  /** Who turned it off (ADR-0043): the tenant in Studio, or the provider (`who`, by name). */
   turnedOff: { by: 'tenant' | 'provider'; at: string | null; who: string | null } | null;
 }
 

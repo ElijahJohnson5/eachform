@@ -284,7 +284,7 @@ export function featureStatus(feature: FeatureState, words: StatusWords): Studio
 }
 
 /**
- * A turned-off feature (ADR-0042): who turned it off and when, and that its records are kept.
+ * A turned-off feature (ADR-0043): who turned it off and when, and that its records are kept.
  * Until the app has caught up, it says it is turning off.
  */
 function offStatus(feature: FeatureState, words: StatusWords): StudioStatus {
@@ -316,7 +316,7 @@ function offStatus(feature: FeatureState, words: StatusWords): StudioStatus {
   );
 }
 
-/** Whether the organization may turn the feature off or on again itself (ADR-0042). */
+/** Whether the organization may turn the feature off or on again itself (ADR-0043). */
 export type SwitchAction = 'turn-off' | 'turn-on';
 
 /**

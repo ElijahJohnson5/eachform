@@ -143,7 +143,7 @@ async fn feature_view(
                 // can say what is already there (names only, never trees or data).
                 "slots": installed_slots(&artifact),
             });
-            // Who turned it off, whether the app runs its state yet, and where it shows (ADR-0042).
+            // Who turned it off, whether the app runs its state yet, and where it shows (ADR-0043).
             if let (Some(active), Value::Object(extras)) =
                 (active.as_object_mut(), installed.extras(installation, &artifact))
             {

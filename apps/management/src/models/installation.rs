@@ -13,7 +13,7 @@ pub enum DesiredState {
     Disabled,
 }
 
-/// Who turned an installation off (ADR-0042): the tenant's own admin in Studio, or the provider.
+/// Who turned an installation off (ADR-0043): the tenant's own admin in Studio, or the provider.
 /// A provider's turn-off is a kill switch only the provider undoes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]

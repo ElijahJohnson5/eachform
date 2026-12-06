@@ -295,14 +295,14 @@ async fn installation_of(
     }
 }
 
-/// History causes that only turned the installation off or on again (ADR-0042).
+/// History causes that only turned the installation off or on again (ADR-0043).
 const SWITCH_CAUSES: [&str; 3] = ["studio.turned_off", "studio.turned_on", "installation.enabled"];
 
 /// What made the installation current: `published` (a Studio request approved), `restored` (a
 /// Studio restore), `provider_restored`, `provider_disabled` or `provider_installed`.
 async fn cause(installation: &Installation) -> laravel::Result<&'static str> {
     let revisions = installation_history::revisions(installation.id).await?;
-    // Turning it on again (ADR-0042) puts back what was current before it was turned off.
+    // Turning it on again (ADR-0043) puts back what was current before it was turned off.
     let Some(latest) = revisions
         .iter()
         .rev()

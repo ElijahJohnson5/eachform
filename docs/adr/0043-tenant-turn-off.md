@@ -1,4 +1,4 @@
-# ADR-0042: Turning an organization's own feature off and on again
+# ADR-0043: Turning an organization's own feature off and on again
 
 - **Status:** tentative (implemented on `wp/tenant-turn-off`; policy and roles not yet reviewed)
 - **Date:** 2026-12-06

@@ -187,7 +187,7 @@ fn phrase(
             };
             (sentence, installs())
         }
-        // A tenant's admin turns the organization's own feature off and on in Studio (ADR-0042).
+        // A tenant's admin turns the organization's own feature off and on in Studio (ADR-0043).
         "installation.disabled" if event.actor_type == "tenant_actor" => (
             format!("{tenant_name} turned off {feature_name} for their team in Studio"),
             installs(),

@@ -132,7 +132,7 @@ function changeOf(name: string): Change {
 }
 
 /**
- * What a change does, in one line. A tenant's own turn-off (ADR-0042) is theirs to undo:
+ * What a change does, in one line. A tenant's own turn-off (ADR-0043) is theirs to undo:
  * disabling keeps it off for the provider, and enabling is refused by the control plane.
  */
 function changeSummary(change: Change, state: InstallationState, where: string): string {

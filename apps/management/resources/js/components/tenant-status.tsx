@@ -11,7 +11,7 @@ export interface TenantStatus {
   environment: string;
   tenant: TenantRef;
   state: InstallState;
-  /** Who turned it off (ADR-0042): the tenant in Studio, or your team. */
+  /** Who turned it off (ADR-0043): the tenant in Studio, or your team. */
   turnedOffBy: 'tenant' | 'provider' | null;
   revision: { version: string; artifactDigest: string } | null;
   reason: string | null;

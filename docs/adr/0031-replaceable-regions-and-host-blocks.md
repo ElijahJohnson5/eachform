@@ -97,7 +97,7 @@ Points 1–5 hold as written. Point 6 was built with these differences and detai
 - **Occupancy** (`41972ef`): management refuses a second layout of a region for a tenant at
   install, rollback, Studio publish (binding) and Studio restore, with `region_occupied` and a
   plain message naming the customization that holds the page. Only enabled installations count
-  (ADR-0042, superseding "disabled installations count"): turning a layout off frees the page,
+  (ADR-0043, superseding "disabled installations count"): turning a layout off frees the page,
   and turning it on again re-checks and is refused, by name, while another layout holds it.
 - **Latency and skip** (`4658a02`): `eachform.region()` / `eachform.block()` /
   `eachform.resolveRegion()` replace the experimental exports, which are gone. When the signed

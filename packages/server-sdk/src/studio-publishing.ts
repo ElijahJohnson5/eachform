@@ -1,7 +1,7 @@
 /**
  * Studio publishing operations the host relay forwards (ADR-0020): offered revisions, their
  * preview packages, publication requests, rollbacks, renaming a feature the tenant made in
- * Studio (ADR-0033), and turning such a feature off and on (ADR-0042). Each operation has a fixed path, an exact
+ * Studio (ADR-0033), and turning such a feature off and on (ADR-0043). Each operation has a fixed path, an exact
  * request body shape (or none) and a response cap; responses are checked against the request and
  * the host's own tenant before they reach the browser. Refusals (409) pass through with their code
  * and product-language message so Studio can say what to do.
@@ -23,7 +23,7 @@ export const MAX_FEATURES_BYTES: number = 128 * 1024;
 export const MAX_PUBLICATION_BYTES: number = 16 * 1024;
 
 export type PublishingBody = 'publication' | 'rollback' | 'name' | 'switch';
-/** Turning one of the organization's own features off for its team, or on again (ADR-0042). */
+/** Turning one of the organization's own features off for its team, or on again (ADR-0043). */
 const SWITCHES = new Set(['turn-off', 'turn-on']);
 /** A name the browser may send; the control plane decides what a name is (1 to 80 characters). */
 const MAX_NAME = 200;

@@ -27,7 +27,7 @@ const own = (active: Partial<NonNullable<FeatureState['active']>> = {}): Feature
 const off = (by: 'tenant' | 'provider', more: Partial<NonNullable<FeatureState['active']>> = {}) =>
   own({ state: 'disabled', turnedOff: { by, at: '2026-12-06T09:30:00Z' }, settled: true, ...more });
 
-describe('what turning a feature off says (ADR-0042)', () => {
+describe('what turning a feature off says (ADR-0043)', () => {
   it('names where the team stops seeing it and which defaults come back', () => {
     const words = turnOffWords('Equipment', PLACES, 'FieldOps');
     expect(words.title).toBe('Turn off Equipment for your team?');

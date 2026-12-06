@@ -46,7 +46,7 @@ const OFF: FeatureState = {
   switches: [{ state: 'disabled', by: 'tenant', at: '2026-12-06T09:30:00Z' }],
 };
 
-describe('turning an own feature off and on (ADR-0042)', () => {
+describe('turning an own feature off and on (ADR-0043)', () => {
   it('says what changes, sends only the revision shown, and shows it off afterwards', async () => {
     let turnedOff = false;
     const calls = stubRelay(

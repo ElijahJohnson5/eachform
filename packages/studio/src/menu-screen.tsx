@@ -20,7 +20,7 @@ import { Busy, Icon } from './ui.tsx';
 /** What a new customization for the menu is called (the admin can rename it). */
 export const MENU_FEATURE_NAME = 'Our menu';
 
-/** The customization that arranges `menu` now, if one does (one turned off doesn't, ADR-0042). */
+/** The customization that arranges `menu` now, if one does (one turned off doesn't, ADR-0043). */
 export function menuHolder(
   features: readonly FeatureState[],
   menu: string,

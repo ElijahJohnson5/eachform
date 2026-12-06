@@ -158,7 +158,7 @@ pub async fn start(principal: &Principal, start: Start) -> laravel::Result<Value
         let base = installed(principal, &feature).await?;
         let ever = base.is_some() || ever_installed(principal, &feature).await?;
         if base.is_none() && ever {
-            // Turned off (ADR-0042): a draft refines what the team runs, so it is turned on first.
+            // Turned off (ADR-0043): a draft refines what the team runs, so it is turned on first.
             return Err(Refusal::plain(
                 "not_installed",
                 format!(

@@ -2,8 +2,8 @@ import type { StatusKind } from './status.ts';
 
 /**
  * Product claims and their evidence status, reviewed against the Eachform repository on
- * 2026-12-06 (main after the E1–E7 work packages and the scripted M5′ rehearsal,
- * docs/m5/rehearsal/report.md). "Built" means implemented with tests in the pre-release codebase;
+ * 2026-12-06 (main after the E1–E7 work packages, the scripted M5′ rehearsal
+ * (docs/m5/rehearsal/report.md), E6-p regions, navigation profiles and nested pages). "Built" means implemented with tests in the pre-release codebase;
  * nothing is generally available, and no recorded run with a real model has happened yet. Update
  * a status here only with evidence, and every page that shows the claim follows.
  */
@@ -16,7 +16,7 @@ export interface Claim {
 export const capabilities: readonly Claim[] = [
   {
     title: 'Pages and navigation',
-    text: 'Feature pages with lists, detail views, forms, boards and summary tiles, inside your app shell and listed in your navigation.',
+    text: 'Feature pages with lists, detail views, forms, boards and summary tiles, inside your app shell and listed in your navigation. Child pages get their own URLs and breadcrumbs.',
     status: 'built',
   },
   {
@@ -55,9 +55,14 @@ export const capabilities: readonly Claim[] = [
     status: 'built',
   },
   {
-    title: 'Reshaping your screens',
-    text: 'Customers rearrange a region you open up, using your own blocks; turning it off brings back yours. Proven in an experiment on one page; customers can’t make one in Studio yet.',
-    status: 'developing',
+    title: 'Rearranging your pages',
+    text: 'On a page you open up, such as the job page, admins put your cards in the order their team needs, side by side or hidden, and place their own lists beside them. Your app’s default comes back if anything fails. Every rearrangement goes to your review.',
+    status: 'built',
+  },
+  {
+    title: 'Arranging your menu',
+    text: 'Admins order, group, rename and hide links in your main menu, among their own pages. Links you pin stay put, and hiding a link never changes who can open its page.',
+    status: 'built',
   },
   {
     title: 'Keeping up as your app changes',
@@ -70,7 +75,7 @@ export const roadmap: readonly string[] = [
   'Status workflows with a history on each record',
   'Automations when a record changes, built from approved actions',
   'Rules customers write in Studio, at hooks you allow',
-  'Regroup and rename navigation per customer or team',
+  'Different menus and page layouts for each team or role',
   'Workflows that respond to events in your app',
   'Customer changes to approved calculations',
   'Components a customer reuses across features',
