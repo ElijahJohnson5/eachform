@@ -13,8 +13,8 @@ const tenants = [
     id: 'harbor',
     name: 'Harbor Electric',
     user: 'MP',
-    active: 'Install team',
-    added: ['Install team'],
+    active: 'Issues',
+    added: ['Issues'],
   },
   {
     id: 'ridgeline',
@@ -123,18 +123,19 @@ const equipment = [
               {tenant.id === 'harbor' && (
                 <div class="built-by-customer pane">
                   <div class="pane-head">
-                    <strong>Install team</strong>
-                    <span class="pill">7 open</span>
+                    <strong>Issues</strong>
+                    <span class="pill">4 open</span>
+                    <span class="ml-auto pill hide-sm">Urgent: 2</span>
                   </div>
                   <ul class="cards">
                     <li>
-                      <span class="mono">J-3310</span> Panel upgrade, Oak St
+                      <span class="mono">J-3310</span> Breaker trips, Open
                     </li>
                     <li>
-                      <span class="mono">J-3314</span> EV charger, Dunmore Apts
+                      <span class="mono">J-3314</span> Ground fault, In progress
                     </li>
                     <li>
-                      <span class="mono">J-3321</span> Service drop, Kiln Yard
+                      <span class="mono">J-3321</span> Meter seal, In progress
                     </li>
                   </ul>
                 </div>

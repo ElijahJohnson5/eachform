@@ -1,10 +1,11 @@
 import type { StatusKind } from './status.ts';
 
 /**
- * Product claims and their evidence status, reviewed against the Eachform repository
- * (docs/eachform-self-service-implementation-plan.md §3 and the code it cites). "Built" means
- * implemented with tests in the pre-release codebase; nothing is generally available. Update a
- * status here only with evidence, and every page that shows the claim follows.
+ * Product claims and their evidence status, reviewed against the Eachform repository on
+ * 2026-12-06 (main after the E1–E7 work packages and the scripted M5′ rehearsal,
+ * docs/m5/rehearsal/report.md). "Built" means implemented with tests in the pre-release codebase;
+ * nothing is generally available, and no recorded run with a real model has happened yet. Update
+ * a status here only with evidence, and every page that shows the claim follows.
  */
 export interface Claim {
   readonly title: string;
@@ -14,49 +15,61 @@ export interface Claim {
 
 export const capabilities: readonly Claim[] = [
   {
+    title: 'Pages and navigation',
+    text: 'Feature pages with lists, detail views, forms, boards and summary tiles, inside your app shell and listed in your navigation.',
+    status: 'built',
+  },
+  {
     title: 'Panels inside your pages',
-    text: 'Interactive panels and forms in the places you expose, drawn with your own components.',
+    text: 'Panels in the places you expose, drawn with your own components. Customers add read-only panels to your pages from Studio.',
     status: 'built',
   },
   {
     title: 'Records a feature owns',
-    text: 'Business-specific data stored in your database, scoped to one customer and one feature, with schema checks.',
+    text: 'Business data in your database, scoped to one customer and one feature: text, dates, money, choices, people and links to your records, with schema checks.',
     status: 'built',
   },
   {
     title: 'Calls to approved operations',
-    text: 'Features invoke named actions you registered. Your code authorizes and runs each one.',
+    text: 'Forms call actions you registered, alone or as sequences of up to four steps. Your code authorizes each step as it runs.',
+    status: 'built',
+  },
+  {
+    title: 'Computed values and conditions',
+    text: 'Values computed from a record’s own fields, like a total or a score, and fields that appear or become required when others change.',
+    status: 'built',
+  },
+  {
+    title: 'Customers build in Studio',
+    text: 'Customer admins start blank or from your templates, describe what they need, edit it directly, try it on their own data and publish within your policies.',
+    status: 'built',
+  },
+  {
+    title: 'History and restore',
+    text: 'Every published version is kept. Admins change a feature in a new draft while the live one keeps running, and restore an earlier version while their data stays put.',
     status: 'built',
   },
   {
     title: 'Business rules at your hooks',
-    text: 'Bounded rules that run in a sandbox when your app reaches a hook you exposed, such as completing a job. If a rule can’t run, the action is refused.',
+    text: 'Rules your team builds run in a sandbox when your app reaches a hook you exposed, such as completing a job. If a rule can’t run, the action is refused. Customers can’t write these in Studio yet.',
     status: 'built',
   },
   {
-    title: 'New pages and navigation',
-    text: 'Complete modules with their own pages, lists and detail views, combining UI, data and behavior.',
-    status: 'developing',
-  },
-  {
-    title: 'Multi-step tools',
-    text: 'Approved operations composed into customer-specific workflows, authorized step by step.',
-    status: 'developing',
-  },
-  {
-    title: 'Customers build in Studio',
-    text: 'Customer admins describe, preview and publish features themselves, within your policies.',
+    title: 'Reshaping your screens',
+    text: 'Customers rearrange a region you open up, using your own blocks; turning it off brings back yours. Proven in an experiment on one page; customers can’t make one in Studio yet.',
     status: 'developing',
   },
   {
     title: 'Keeping up as your app changes',
-    text: 'Revision history, recovery, and checks that installed features still fit before you ship a release.',
+    text: 'Before you ship a release, see which installed features it affects. Today the CLI checks your contract against its last export; it can’t see installed features yet.',
     status: 'developing',
   },
 ];
 
 export const roadmap: readonly string[] = [
-  'Replace a region you’ve exposed with a customer’s own version',
+  'Status workflows with a history on each record',
+  'Automations when a record changes, built from approved actions',
+  'Rules customers write in Studio, at hooks you allow',
   'Regroup and rename navigation per customer or team',
   'Workflows that respond to events in your app',
   'Customer changes to approved calculations',
@@ -67,17 +80,27 @@ export const roadmap: readonly string[] = [
 export const trust: readonly Claim[] = [
   {
     title: 'Explicit capabilities',
-    text: 'A feature can only use the data, operations, placements and hooks you registered, each with a typed, versioned contract.',
+    text: 'A feature can only use the data, operations, places, pages and hooks you registered, each with a typed, versioned contract.',
     status: 'built',
   },
   {
     title: 'Your authorization, every time',
-    text: 'Tenant and user come from your session. Your access rules run on each read and write, inside your app.',
+    text: 'Tenant and user come from your session. Your access rules run on each read, write and step of a sequence, inside your app.',
     status: 'built',
   },
   {
     title: 'Customer isolation',
-    text: 'Installations, feature records and runtime decisions are scoped to one customer. Tests cover cross-customer access attempts.',
+    text: 'Installations, feature records, drafts and runtime decisions are scoped to one customer. Tests cover cross-customer access attempts.',
+    status: 'built',
+  },
+  {
+    title: 'Publishing under your policy',
+    text: 'Your policy decides which customer changes go live at once and which wait for your team. It judges what the built version actually changes, not what Studio says. Rules, region changes and anything it can’t classify always wait.',
+    status: 'built',
+  },
+  {
+    title: 'Previews that can’t act',
+    text: 'Previews read real data as the admin, through your access rules. They never run an action or write a record.',
     status: 'built',
   },
   {
@@ -87,13 +110,8 @@ export const trust: readonly Claim[] = [
   },
   {
     title: 'Signed, versioned features',
-    text: 'Features build in isolated, offline containers. Approved releases are signed, and each installation pins an exact version you can disable or roll back.',
+    text: 'Every version builds in an isolated, offline container and is signed. Each installation pins an exact version you can disable or roll back.',
     status: 'built',
-  },
-  {
-    title: 'Review before customers publish',
-    text: 'Publishing policies that decide which customer-built features go live directly and which wait for your approval.',
-    status: 'developing',
   },
   {
     title: 'Compatibility checks on your releases',

@@ -20,15 +20,15 @@ const today = [
 const withEachform = [
   'You expose what your product can safely do, once.',
   'The customer describes the feature they need.',
-  'They try it in a preview with sample data.',
-  'They publish it, within the policies you set.',
+  'They try it on their own data, right on the page it changes.',
+  'In-policy changes go live at once. The rest wait for your team.',
 ];
 const journey = [
   ['Add the SDK', 'to your server and front end.'],
   ['Connect your auth', 'so your sessions decide who is who.'],
   ['Expose a capability', 'like reading a job, with your access rule.'],
-  ['Mount Studio', 'inside your app, for customers you allow.'],
-  ['Let customers build', 'and review what they publish.'],
+  ['Mount Studio', 'as a drawer or a page, for the admins you allow.'],
+  ['Set your policy', 'and review what it doesn’t let through.'],
 ];
 ---
 
@@ -45,7 +45,7 @@ const journey = [
       </p>
       <p class="flex items-center gap-2.5 text-[0.95rem] text-muted md:justify-self-end">
         <span class="h-2 w-2 rounded-full bg-forest" aria-hidden="true"></span>
-        In development. Looking for early design partners.
+        Pre-release. Looking for early design partners.
       </p>
     </div>
     <div class="mt-8 flex flex-wrap gap-3">
@@ -92,7 +92,7 @@ const journey = [
       <div class="rounded-[var(--radius-frame)] bg-forest p-6 text-paper on-forest md:p-8">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h3 class="text-title font-[620]">With Eachform</h3>
-          <span class="text-[0.85rem] text-on-forest-muted">The flow we’re building</span>
+          <span class="text-[0.85rem] text-on-forest-muted">Built, in pre-release</span>
         </div>
         <ol class="mt-5">
           {
@@ -124,8 +124,8 @@ const journey = [
         </div>
         <p class="measure text-lede text-on-forest-muted">
           FieldOps is a fictional field-service app. Pick a request to see what its customer
-          asks for, what Studio proposes, and how FieldOps changes. Try the result: it works on
-          sample data.
+          asks for, what Studio drafts, what FieldOps’s policy decides, and what Studio can’t do
+          yet. Try the result: it works on sample data.
         </p>
       </div>
       <div class="mt-10">
@@ -133,7 +133,9 @@ const journey = [
       </div>
       <p class="mt-5 max-w-3xl text-[0.9rem] text-on-forest-muted">
         A scripted illustration. Nothing here calls an AI model, a server or Eachform. Studio’s
-        side of the conversation is fixed text, and your edits stay in this browser tab.
+        side of the conversation is fixed text, and your edits stay in this browser tab. Each
+        request mirrors one the real Studio handled in our own tests: built, sent to review or
+        declined.
       </p>
     </div>
   </section>
@@ -165,12 +167,12 @@ const journey = [
 
     <div class="mt-16 grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <div>
-        <h3 class="text-title font-[620]">The adoption path we’re building</h3>
+        <h3 class="text-title font-[620]">The adoption path</h3>
         <p class="mt-3 text-muted">
-          Start with read-only panels and add storage, actions and rules when you need them.
-          Each level should be useful on its own.
+          Start with read-only panels and add pages, actions and rules when you need them. Each
+          level is useful on its own. The SDK packages aren’t published yet.
         </p>
-        <p class="mt-4"><Status kind="developing" /></p>
+        <p class="mt-4"><Status kind="built" /></p>
         <a href="/developers/#levels" class="link mt-4 inline-block">See the integration levels</a>
       </div>
       <ol class="grid gap-px overflow-hidden rounded-[var(--radius-frame)] border border-line bg-line sm:grid-cols-5">

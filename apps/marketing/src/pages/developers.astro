@@ -25,24 +25,24 @@ const levels: Level[] = [
   },
   {
     name: 'Pages and storage',
-    builds: 'Pages, navigation, saved forms, list and detail views, trackers, team workspaces.',
-    wire: 'A route namespace, a navigation entry point and a storage adapter.',
-    status: 'developing',
-    note: 'Feature records exist for panels; pages and navigation don’t yet.',
+    builds: 'Pages and navigation, forms, list and detail views, boards, summary tiles, trackers.',
+    wire: 'A page surface with its access rule, a navigation entry point and a storage adapter.',
+    status: 'built',
+    note: 'One page route and your own nav in the reference app.',
   },
   {
     name: 'Approved actions',
     builds: 'Forms and short sequences that run real operations in your app.',
     wire: 'Named operations with typed input and output, authorization and idempotency.',
-    status: 'developing',
-    note: 'Single actions are built. Composing several into one tool isn’t.',
+    status: 'built',
+    note: 'Up to four steps, each authorized again as it runs. Not one transaction.',
   },
   {
     name: 'Behavioral rules',
     builds: 'Rules that extend existing paths, such as checks before a job completes.',
     wire: 'Explicit rule hooks inside your transaction, and the runtime that runs them.',
     status: 'built',
-    note: 'One hook in the reference app; multi-instance rollout still in development.',
+    note: 'One hook in the reference app, switched on together across runtimes. Your team builds the rules; Studio can’t yet.',
   },
 ];
 
@@ -73,8 +73,13 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
     status: 'built',
   },
   {
-    name: 'Routes and navigation',
-    text: 'A namespace for feature pages, permission-aware and inside your app shell.',
+    name: 'Page surfaces and navigation',
+    text: 'A namespace for feature pages inside your app shell. Your rule decides who may open them; navigation entries come back as data your layout draws.',
+    status: 'built',
+  },
+  {
+    name: 'Regions',
+    text: 'Places a customer may rearrange with your own blocks. Turning a layout off brings back yours. Behind an experimental import today.',
     status: 'developing',
   },
 ];
@@ -155,7 +160,7 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
             <li><strong>Console</strong><span>contracts, approvals, installs</span></li>
             <li><strong>Build workers</strong><span>isolated, offline containers</span></li>
             <li><strong>Signing</strong><span>approved releases, per-environment snapshots</span></li>
-            <li class="hatch"><strong>Studio service</strong><span>in development</span></li>
+            <li><strong>Studio service</strong><span>drafts, publish policy, reviews</span></li>
           </ul>
         </div>
         <div class="link-v" aria-hidden="true"><span>signed snapshots</span></div>
@@ -167,8 +172,9 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
               <ul>
                 <li>Your sign-in and sessions</li>
                 <li>Your database, including feature records</li>
-                <li>Server SDK: resources, actions, slots, hooks</li>
+                <li>Server SDK: resources, actions, slots, pages, hooks</li>
                 <li>React SDK: features drawn with your components</li>
+                <li>Studio: its model called with your API key</li>
               </ul>
             </div>
             <div class="link-h" aria-hidden="true"><span>private network</span></div>
@@ -191,8 +197,9 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
         </div>
       </div>
       <figcaption id="arch-caption" class="mt-4 text-[0.9rem] text-muted">
-        The architecture as built today. The cloud doesn’t receive your records or call your
-        operations: it builds, signs and distributes features.
+        The architecture as built today. The cloud doesn’t call your operations or read your
+        records: it builds, signs and distributes features, and keeps Studio’s drafts and
+        decisions. Studio’s model is called from your app.
       </figcaption>
     </figure>
   </section>
@@ -223,7 +230,7 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
 
     <div class="mt-12 grid gap-8 rounded-[var(--radius-frame)] bg-mist p-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:p-10">
       <div>
-        <Status kind="developing" />
+        <Status kind="built" />
         <h3 class="mt-3 text-title font-[640]">The capability catalog</h3>
       </div>
       <div class="space-y-3 text-muted">
@@ -259,8 +266,8 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
       <div>
         <h2 id="code-title" class="max-w-[12ch] text-headline font-[640]">What the code looks like</h2>
         <p class="mt-5 text-muted">
-          The first three examples are abbreviated from the reference app in our repository, with
-          the real function names. The last is a target we haven’t built.
+          The examples are abbreviated from the reference app and quickstart in our repository,
+          with the real function names. One route in your app serves all of it.
         </p>
         <p class="mt-3 text-muted">
           None of this is installable yet. When packages are published, this section will link to
@@ -274,41 +281,43 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
   </section>
 
   <section id="tooling" class="wrap mt-28" aria-labelledby="tooling-title">
-    <h2 id="tooling-title" class="max-w-[18ch] text-headline font-[640]">
-      Tooling, today and next
-    </h2>
+    <h2 id="tooling-title" class="max-w-[18ch] text-headline font-[640]">Tooling</h2>
     <div class="mt-12 grid gap-5 md:grid-cols-2">
       <div class="rounded-[var(--radius-frame)] border border-line bg-paper p-7">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h3 class="text-title font-[620]">Provider CLI</h3>
+          <h3 class="text-title font-[620]">Guided setup</h3>
           <Status kind="built" />
         </div>
         <p class="mt-3 text-muted">
-          Push your contract, build and approve features, install, disable and roll back from a
-          terminal or CI.
+          Add Eachform to an existing app, run the whole stack on a laptop and check the
+          integration end to end. Every problem comes with a code and a fix.
         </p>
-        <pre class="mt-5 overflow-x-auto rounded-lg bg-canvas p-4 text-[0.85rem] leading-relaxed"><code>eachform contracts push
-eachform feature push
-eachform build start
-eachform release approve
-eachform install
-eachform rollback</code></pre>
-        <p class="mt-3 text-[0.875rem] text-muted">Command names only; flags omitted.</p>
+        <pre class="mt-5 overflow-x-auto rounded-lg bg-canvas p-4 text-[0.85rem] leading-relaxed"><code>eachform init --apply
+eachform link
+eachform dev --local
+eachform doctor
+eachform check --candidate</code></pre>
+        <p class="mt-3 text-[0.875rem] text-muted">
+          Setup never guesses your authorization rules. It shows you where to write them.
+        </p>
       </div>
-      <div class="hatch rounded-[var(--radius-frame)] border border-line bg-paper p-7">
+      <div class="rounded-[var(--radius-frame)] border border-line bg-paper p-7">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h3 class="text-title font-[620]">Guided setup</h3>
-          <Status kind="developing" />
+          <h3 class="text-title font-[620]">Operating from a terminal or CI</h3>
+          <Status kind="built" />
         </div>
         <p class="mt-3 text-muted">
-          Proposed commands to add Eachform to an existing app, run it locally and diagnose a
-          setup. They don’t exist yet.
+          Set your publish policy, answer reviews, offer templates, ship your own features, and
+          roll back or disable any installation.
         </p>
-        <pre class="mt-5 overflow-x-auto rounded-lg bg-canvas p-4 text-[0.85rem] leading-relaxed"><code>eachform init
-eachform dev
-eachform doctor</code></pre>
+        <pre class="mt-5 overflow-x-auto rounded-lg bg-canvas p-4 text-[0.85rem] leading-relaxed"><code>eachform policy preset recommended
+eachform reviews
+eachform templates offer
+eachform ship
+eachform rollback
+eachform disable</code></pre>
         <p class="mt-3 text-[0.875rem] text-muted">
-          Setup will never guess your authorization rules. It shows you where to write them.
+          Command names only; arguments omitted. The CLI isn’t published yet.
         </p>
       </div>
     </div>
