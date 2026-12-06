@@ -111,6 +111,7 @@ async function dispatch(invocation: Invocation): Promise<void> {
   if ((name === 'disable' || name === 'rollback') && aliasOf(name, positionals) === undefined) {
     return changeCommand(invocation);
   }
+  if (name === 'enable') return changeCommand(invocation);
   const internal = RENAMED[name] ?? name;
   if (isPublicationCommand(internal)) {
     return publicationDispatch(context, internal, positionals, values);

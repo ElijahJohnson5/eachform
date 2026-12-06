@@ -221,7 +221,7 @@ describe('a feature’s status on Home', () => {
         feature({ active: { version: '1.0.0', artifactDigest: DIGEST, state: 'disabled' } }),
         publisher,
       ),
-    ).toMatchObject({ kind: 'off', label: 'Turned off' });
+    ).toMatchObject({ kind: 'off', label: 'Off' });
     const waiting = feature({ requests: [request('awaiting_approval')] });
     expect(featureStatus(waiting, publisher)).toMatchObject({ kind: 'review' });
     expect(isPending(waiting)).toBe(true);

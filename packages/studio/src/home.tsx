@@ -15,8 +15,10 @@ import { MenuCard } from './menu-card.tsx';
 import { thisPage } from './page-words.ts';
 import { canAuthor, useStudioSession } from './session.tsx';
 import type { StudioSession } from './session.tsx';
-import { featureStatus } from './status.ts';
+import { featureStatus, isOff } from './status.ts';
 import { rememberedConversation, stillOpen } from './storage.ts';
+import { turnedOffLine } from './turn-off-words.ts';
+import { SwitchButton } from './turn-off.tsx';
 import type { FeatureOffer, FeatureState } from './types.ts';
 import { Busy, Icon, StatusPill } from './ui.tsx';
 
@@ -36,7 +38,8 @@ export function isCustomization(feature: FeatureState): boolean {
 /** Whether Studio can start a conversation on `feature` for this person. */
 export function refinable(session: StudioSession, feature: FeatureState): boolean {
   // The organization's own features are not in the host's list: new features allow them.
-  if (isOwn(feature)) return session.authoringBlank;
+  // A feature turned off for the team is changed again once it is turned on (ADR-0043).
+  if (isOwn(feature)) return session.authoringBlank && feature.active?.state !== 'disabled';
   return feature.active?.state === 'enabled' && canAuthor(session, feature.feature);
 }
 
@@ -228,8 +231,11 @@ function lastChange(feature: FeatureState, session: StudioSession): string {
   const origin = feature.active.origin
     ? `from your Studio draft ${feature.active.origin.draftVersion}`
     : `from ${provider}`;
+  const version = `Version ${feature.active.version}, ${origin}`;
+  const off = feature.active.state === 'disabled' ? feature.active.turnedOff : null;
+  if (off) return `${version}. ${turnedOffLine(off, provider, formatWhen(off.at))}.`;
   const since = formatWhen(current?.since);
-  return `Version ${feature.active.version}, ${origin}${since ? `. Since ${since}` : ''}.`;
+  return `${version}${since ? `. Since ${since}` : ''}.`;
 }
 
 export function CustomizationRow({
@@ -259,7 +265,10 @@ export function CustomizationRow({
       ? originText(feature.origin, words.provider)
       : null;
   return (
-    <li className="ef-row" data-testid={`customization-${feature.feature}`}>
+    <li
+      className={`ef-row${isOff(feature) ? ' ef-row--off' : ''}`}
+      data-testid={`customization-${feature.feature}`}
+    >
       <div className="ef-row__main">
         <h3 className="ef-row__title">{name}</h3>
         <p className="ef-row__meta">
@@ -317,6 +326,7 @@ export function CustomizationRow({
             History
           </button>
         ) : null}
+        <SwitchButton feature={feature} />
       </div>
     </li>
   );

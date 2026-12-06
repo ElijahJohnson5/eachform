@@ -1,8 +1,10 @@
 //! One profile per host menu per tenant (ADR-0041): installing a feature that arranges a menu
 //! another of the tenant's features already arranges is refused (`navigation_occupied`) in plain
 //! words, naming that feature as people see it (its display name, else a name made from its id;
-//! never the id); other tenants are unaffected, and once the other feature lets go, the install
-//! goes through. Publish, rollback and restore share the same check (`region_occupancy`).
+//! never the id); other tenants are unaffected, and once the other feature lets go (turned off:
+//! only enabled installations hold a menu, ADR-0043), the install goes through and turning the
+//! first one on again is refused the same way. Publish, rollback, restore and turn-on share the
+//! same check (`region_occupancy`).
 
 mod support;
 
@@ -46,7 +48,7 @@ struct Holder {
 }
 
 /// An approved artifact whose install for tenant-a is refused because `holder` (installed for
-/// tenant-a, turned off) already arranges the menu; returns the refusal's message, the
+/// tenant-a, enabled) already arranges the menu; returns the refusal's message, the
 /// artifact and the holder's installation.
 async fn refused_by(
     app: &Application,
@@ -84,7 +86,7 @@ async fn refused_by(
         grants: Names::new(Vec::<String>::new()),
         collections: Names::new(Vec::<String>::new()),
         collection_operations: CollectionOperations::default(),
-        desired_state: DesiredState::Disabled,
+        desired_state: DesiredState::Enabled,
     })
     .await?;
 
@@ -125,9 +127,25 @@ async fn a_tenant_has_one_profile_of_a_menu(app: Application) -> laravel::Result
     // Another tenant has no profile of the menu: nothing in the way.
     install(&app, &fx, "tenant-b", &artifact).await.assert_ok();
 
-    // Once the other feature lets go of the menu, tenant-a can take it.
-    holding.delete().await?;
+    // Turned off, the other feature lets go of the menu (ADR-0043): tenant-a can take it.
+    app.post(fx.env_url("/installations/tenant-a/job-workbench/disable"))
+        .token(&fx.publisher_token)
+        .json(json!({ "reason": "make room" }))
+        .await
+        .assert_ok();
     install(&app, &fx, "tenant-a", &artifact).await.assert_ok();
+    // Turning it on again would make two: refused, naming what holds it now.
+    let refused = app
+        .post(fx.env_url("/installations/tenant-a/job-workbench/enable"))
+        .token(&fx.publisher_token)
+        .json(json!({ "reason": "back" }))
+        .await;
+    refused.assert_status(409);
+    assert_eq!(refused.json()["code"], "navigation_occupied");
+    let message = refused.json()["message"].as_str().unwrap_or_default().to_owned();
+    assert!(message.starts_with("“Installation compliance” already "), "{message}");
+    let held = Installation::find_or_fail(holding.id).await?;
+    assert_eq!(held.desired_state, DesiredState::Disabled);
     Ok(())
 }
 

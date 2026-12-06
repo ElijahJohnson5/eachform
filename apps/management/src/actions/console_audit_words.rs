@@ -187,7 +187,20 @@ fn phrase(
             };
             (sentence, installs())
         }
+        // A tenant's admin turns the organization's own feature off and on in Studio (ADR-0043).
+        "installation.disabled" if event.actor_type == "tenant_actor" => (
+            format!("{tenant_name} turned off {feature_name} for their team in Studio"),
+            installs(),
+        ),
+        "installation.enabled" if event.actor_type == "tenant_actor" => (
+            format!("{tenant_name} turned {feature_name} back on for their team in Studio"),
+            installs(),
+        ),
         "installation.disabled" => (format!("{a} turned off {feature_name} for {tenant_name}"), installs()),
+        "installation.enabled" => (
+            format!("{a} turned {feature_name} back on for {tenant_name}"),
+            installs(),
+        ),
         "installation.rolled_back" => (format!("{a} rolled {tenant_name} back to {what}"), installs()),
         "artifact.approved" => (
             format!("{a} approved {what} for release"),

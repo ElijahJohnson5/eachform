@@ -13,7 +13,7 @@ pub use crate::actions::installation_rules::require_compatible;
 use crate::actions::installation_rules::{names, operations, optional_reason, require_reason, require_unmoved};
 use crate::actions::{audit, contracts, drafts, installation_history, region_occupancy, snapshots};
 use crate::models::{
-    Ability, Artifact, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
+    Ability, Artifact, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation, TurnedOffBy,
 };
 use crate::support::digest;
 use crate::support::errors::{OrNotFound, RegistryError};
@@ -57,12 +57,20 @@ impl Reason {
 }
 
 /// The scope an installation lives in, resolved from the member's organization.
-struct Target {
-    organization_id: laravel::str::Uuid,
-    application: HostApplication,
-    environment: Environment,
-    tenant: ExternalTenant,
-    feature: Feature,
+pub(crate) struct Target {
+    pub(crate) organization_id: laravel::str::Uuid,
+    pub(crate) application: HostApplication,
+    pub(crate) environment: Environment,
+    pub(crate) tenant: ExternalTenant,
+    pub(crate) feature: Feature,
+}
+
+/// Which features a provider change may name: installing and rolling back reach the provider's
+/// features only; turning off and on also reach a tenant's own feature (ADR-0043).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reach {
+    Provider,
+    AlsoTenantMade,
 }
 
 /// Installs (or moves) a feature for a tenant at an approved artifact with the given grants.
@@ -85,7 +93,7 @@ pub async fn put_with_reason(
     reason: Option<&str>,
 ) -> laravel::Result<Installation> {
     member.authorize(Ability::Install)?;
-    let target = target(member, app, environment, tenant, feature).await?;
+    let target = target(member, (app, environment, tenant, feature), Reach::Provider).await?;
     apply(&member.actor(), member.organization_id, trace, target, desired, reason).await
 }
 
@@ -204,6 +212,9 @@ async fn apply(
                     collections: collections.clone(),
                     collection_operations: collection_operations.clone(),
                     desired_state: DesiredState::Enabled,
+                    turned_off_by: None::<TurnedOffBy>,
+                    turned_off_at: None::<laravel::time::Timestamp>,
+                    turned_off_actor: None::<String>,
                 })
                 .await?;
                 record(
@@ -237,28 +248,33 @@ async fn apply(
     .await
 }
 
-/// Disables an installation: its UI and guards leave the next snapshot generation.
+/// Disables an installation: its UI and guards leave the next snapshot generation. The provider
+/// may also turn off a tenant's own feature (ADR-0043). Turning off what the tenant already
+/// turned off makes it the provider's: from then on only the provider turns it on again.
 pub async fn disable(
     member: &Member,
     trace: &Trace,
-    (app, environment, tenant, feature): (&str, &str, &str, &str),
+    scope: (&str, &str, &str, &str),
     reason: Reason,
 ) -> laravel::Result<Installation> {
     member.authorize(Ability::Install)?;
     let expected = reason.expected_artifact.clone();
     let reason = require_reason(&reason)?;
-    let target = target(member, app, environment, tenant, feature).await?;
+    let target = target(member, scope, Reach::AlsoTenantMade).await?;
 
     db::transaction(async |_| {
         let environment = contracts::lock_environment(&target.environment).await?;
         let mut installation = find(&target).await?.or_missing("installation")?;
         require_unmoved(&installation, expected.as_deref()).await?;
-        if installation.desired_state == DesiredState::Disabled {
+        if installation.turned_off_by == Some(TurnedOffBy::Provider) {
             return Ok(installation);
         }
         let before = summary(&installation).await?;
         update!(installation {
-            desired_state: DesiredState::Disabled
+            desired_state: DesiredState::Disabled,
+            turned_off_by: Some(TurnedOffBy::Provider),
+            turned_off_at: Some(laravel::now().timestamp()),
+            turned_off_actor: Some(member.actor().id),
         })
         .await?;
         record(
@@ -290,7 +306,7 @@ pub async fn rollback(
     member.authorize(Ability::Install)?;
     let expected = reason.expected_artifact.clone();
     let reason = require_reason(&reason)?;
-    let target = target(member, app, environment, tenant, feature).await?;
+    let target = target(member, (app, environment, tenant, feature), Reach::Provider).await?;
 
     db::transaction(async |_| {
         let environment = contracts::lock_environment(&target.environment).await?;
@@ -304,7 +320,11 @@ pub async fn rollback(
             return Err(RegistryError::conflict("The previous artifact is not approved."));
         }
         require_compatible(&environment, &previous).await?;
-        require_region_free(&environment, &target, &previous).await?;
+        // A turned-off installation stays off and holds no region or menu (ADR-0043): turning it
+        // on again checks then.
+        if installation.desired_state == DesiredState::Enabled {
+            require_region_free(&environment, &target, &previous).await?;
+        }
         let collections = Names::new(
             installation
                 .collections
@@ -361,6 +381,9 @@ pub async fn view(installation: &Installation) -> laravel::Result<Value> {
     view["tenant"] = json!(tenant.external_id);
     view["feature"] = json!(feature.slug);
     view["previousArtifact"] = json!(previous);
+    if let Some(by) = installation.turned_off_by {
+        view["turnedOffBy"] = json!(by);
+    }
     view["observed"] = json!({
         "generation": installation.observed_generation,
         "artifact": installation.observed_artifact_digest,
@@ -382,11 +405,20 @@ pub async fn summary(installation: &Installation) -> laravel::Result<Value> {
     }))
 }
 
-async fn target(member: &Member, app: &str, environment: &str, tenant: &str, feature: &str) -> laravel::Result<Target> {
+pub(crate) async fn target(
+    member: &Member,
+    (app, environment, tenant, feature): (&str, &str, &str, &str),
+    reach: Reach,
+) -> laravel::Result<Target> {
     let (application, environment) = member.environment(app, environment).await?;
-    let feature = drafts::find_feature(&application, feature)
-        .await?
-        .or_missing("feature")?;
+    let feature = match reach {
+        Reach::Provider => drafts::find_feature(&application, feature).await?,
+        // A tenant's own feature belongs to the environment it was made in.
+        Reach::AlsoTenantMade => drafts::find_console_feature(&application, feature)
+            .await?
+            .filter(|feature| feature.owner_environment_id.is_none_or(|id| id == environment.id)),
+    }
+    .or_missing("feature")?;
     let tenant = ExternalTenant::query()
         .filter(ExternalTenant::environment_id.eq(environment.id) & ExternalTenant::external_id.eq(tenant))
         .first()
@@ -402,7 +434,7 @@ async fn target(member: &Member, app: &str, environment: &str, tenant: &str, fea
     })
 }
 
-async fn find(target: &Target) -> laravel::Result<Option<Installation>> {
+pub(crate) async fn find(target: &Target) -> laravel::Result<Option<Installation>> {
     Installation::query()
         .filter(
             Installation::environment_id.eq(target.environment.id)
@@ -414,13 +446,13 @@ async fn find(target: &Target) -> laravel::Result<Option<Installation>> {
 }
 
 /// Who an installation change is audited as.
-struct Recorder {
-    actor: Actor,
-    organization_id: laravel::str::Uuid,
+pub(crate) struct Recorder {
+    pub(crate) actor: Actor,
+    pub(crate) organization_id: laravel::str::Uuid,
 }
 
 impl Recorder {
-    fn of(member: &Member) -> Self {
+    pub(crate) fn of(member: &Member) -> Self {
         Self {
             actor: member.actor(),
             organization_id: member.organization_id,
@@ -428,7 +460,7 @@ impl Recorder {
     }
 }
 
-async fn record(
+pub(crate) async fn record(
     recorder: &Recorder,
     trace: &Trace,
     target: &Target,
@@ -470,7 +502,11 @@ pub async fn for_environment(environment: &Environment) -> laravel::Result<Vec<I
 
 /// Refuses an artifact that would give the tenant a second layout of a region (ADR-0031) or a
 /// second profile of a menu (ADR-0041).
-async fn require_region_free(environment: &Environment, target: &Target, artifact: &Artifact) -> laravel::Result<()> {
+pub(crate) async fn require_region_free(
+    environment: &Environment,
+    target: &Target,
+    artifact: &Artifact,
+) -> laravel::Result<()> {
     match region_occupancy::conflict(
         environment,
         target.tenant.id,

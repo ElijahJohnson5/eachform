@@ -19,6 +19,7 @@ pub mod environments;
 pub mod features;
 pub mod fixture_checks;
 pub mod installation_disables;
+pub mod installation_enables;
 pub mod installation_rollbacks;
 pub mod installations;
 pub mod integration_guides;

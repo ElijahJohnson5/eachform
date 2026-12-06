@@ -6,10 +6,10 @@ use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::{
     activity, applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
     credentials, dashboard, decisions, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
-    fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides,
-    invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members, organizations, policies,
-    policy_simulations, review_approvals, review_refusals, reviews, runtime_credentials, sessions, studio_eligibility,
-    tenant_names, tenants, tokens, welcome,
+    fixture_checks, installation_disables, installation_enables, installation_rollbacks, installations,
+    integration_guides, invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members,
+    organizations, policies, policy_simulations, review_approvals, review_refusals, reviews, runtime_credentials,
+    sessions, studio_eligibility, tenant_names, tenants, tokens, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -84,6 +84,7 @@ pub fn routes(route: &mut Router) {
                         "/installations/{tenant}/{feature}/disable",
                         installation_disables::store,
                     );
+                    route.post("/installations/{tenant}/{feature}/enable", installation_enables::store);
                     route.post(
                         "/installations/{tenant}/{feature}/rollback",
                         installation_rollbacks::store,

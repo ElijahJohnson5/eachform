@@ -1,9 +1,10 @@
 /**
  * Operator commands that read the environment's installations instead of asking for ids:
- * `features`, `status <feature|build-id>`, `disable <feature>` and `rollback <feature>`.
+ * `features`, `status <feature|build-id>`, `disable <feature>`, `enable <feature>` and
+ * `rollback <feature>`.
  *
- * `disable` and `rollback` look the installation up, show what changes (tenant, feature, the
- * artifact now installed and, for a rollback, the one it returns to), ask on a terminal, then send
+ * `disable`, `enable` and `rollback` look the installation up, show what changes (tenant, feature,
+ * the artifact now installed and, for a rollback, the one it returns to), ask on a terminal, then send
  * the change bound to the artifact it showed (`If-Match`): when the installation moved in between,
  * the control plane refuses and nothing changes (EF0606). `--tenant` picks the tenant when the
  * feature is installed for more than one. `status <feature>` shows the feature's latest build in
@@ -11,6 +12,7 @@
  */
 
 import { canonicalBytes } from '@eachform/protocol';
+import type { InstallationState } from '@eachform/protocol';
 
 import type { Invocation } from './cli-io.ts';
 import {
@@ -116,10 +118,44 @@ async function reasonFor(invocation: Invocation, action: string): Promise<string
   return reason;
 }
 
-/** `eachform disable|rollback <feature> [--tenant <t>] [--reason <r>] [--yes]`. */
+type Change = 'disable' | 'enable' | 'rollback';
+
+/** How each change reads: the summary's verb, the question and the reason prompt. */
+const WORDS: Readonly<Record<Change, { readonly ask: string; readonly why: string }>> = {
+  disable: { ask: 'Disable now?', why: 'disable' },
+  enable: { ask: 'Turn on now?', why: 'turn it on' },
+  rollback: { ask: 'Roll back now?', why: 'roll back' },
+};
+
+function changeOf(name: string): Change {
+  return name === 'rollback' || name === 'enable' ? name : 'disable';
+}
+
+/**
+ * What a change does, in one line. A tenant's own turn-off (ADR-0043) is theirs to undo:
+ * disabling keeps it off for the provider, and enabling is refused by the control plane.
+ */
+function changeSummary(change: Change, state: InstallationState, where: string): string {
+  const { feature, tenant, version, artifact } = state;
+  const byTenant = state.turnedOffBy === 'tenant';
+  switch (change) {
+    case 'rollback':
+      return `Roll back ${feature} for ${tenant} in ${where}: from ${version} (${artifact}) to ${state.previousArtifact ?? ''}`;
+    case 'enable':
+      return byTenant
+        ? `${tenant} turned ${feature} off in Studio; they turn it on again there (asking anyway: the control plane decides)`
+        : `Turn ${feature} ${version} (${artifact}) on again for ${tenant} in ${where}`;
+    default:
+      return byTenant
+        ? `Keep ${feature} ${version} (${artifact}) off for ${tenant} in ${where}: they turned it off in Studio; after this only you can turn it on`
+        : `Disable ${feature} ${version} (${artifact}) for ${tenant} in ${where}`;
+  }
+}
+
+/** `eachform disable|enable|rollback <feature> [--tenant <t>] [--reason <r>] [--yes]`. */
 export async function changeCommand(invocation: Invocation): Promise<void> {
   const { context, values, positionals } = invocation;
-  const action = invocation.name === 'rollback' ? 'rollback' : 'disable';
+  const action = changeOf(invocation.name);
   const feature = check.feature(positionals[0] ?? '');
   const { app, environment } = target(invocation);
   const tenantFlag = stringFlag(values, 'tenant');
@@ -144,13 +180,9 @@ export async function changeCommand(invocation: Invocation): Promise<void> {
       code: 'EF0603',
     });
   }
-  const summary =
-    action === 'rollback'
-      ? `Roll back ${feature} for ${state.tenant} in ${app}/${environment}: from ${state.version} (${state.artifact}) to ${state.previousArtifact ?? ''}`
-      : `Disable ${feature} ${state.version} (${state.artifact}) for ${state.tenant} in ${app}/${environment}`;
-  if (!context.json) context.stdout(summary);
-  const reason = await reasonFor(invocation, action === 'rollback' ? 'roll back' : 'disable');
-  await confirmed(context, values, `${action === 'rollback' ? 'Roll back' : 'Disable'} now?`);
+  if (!context.json) context.stdout(changeSummary(action, state, `${app}/${environment}`));
+  const reason = await reasonFor(invocation, WORDS[action].why);
+  await confirmed(context, values, WORDS[action].ask);
   const response = await context.client
     .request('POST', `${installationPath(app, environment, state.tenant, feature)}/${action}`, {
       body: canonicalBytes({ reason }),

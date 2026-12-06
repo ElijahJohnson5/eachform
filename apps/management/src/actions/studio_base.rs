@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::actions::{console_audit, installation_history, studio_supply};
 use crate::models::{
     Artifact, CandidateState, DesiredState, Feature, Installation, PublicationKind, PublicationRequest,
-    StudioCandidate, StudioConversation, StudioConversationDraft,
+    StudioCandidate, StudioConversation, StudioConversationDraft, TurnedOffBy,
 };
 use crate::support::digest;
 use crate::support::errors::{OrNotFound, Refusal};
@@ -295,11 +295,19 @@ async fn installation_of(
     }
 }
 
+/// History causes that only turned the installation off or on again (ADR-0043).
+const SWITCH_CAUSES: [&str; 3] = ["studio.turned_off", "studio.turned_on", "installation.enabled"];
+
 /// What made the installation current: `published` (a Studio request approved), `restored` (a
 /// Studio restore), `provider_restored`, `provider_disabled` or `provider_installed`.
 async fn cause(installation: &Installation) -> laravel::Result<&'static str> {
     let revisions = installation_history::revisions(installation.id).await?;
-    let Some(latest) = revisions.last() else {
+    // Turning it on again (ADR-0043) puts back what was current before it was turned off.
+    let Some(latest) = revisions
+        .iter()
+        .rev()
+        .find(|revision| !SWITCH_CAUSES.contains(&revision.cause.as_str()))
+    else {
         return Ok("provider_installed");
     };
     if let Some(id) = latest.publication_request_id
@@ -327,7 +335,10 @@ pub async fn change(environment_id: Uuid, tenant_id: Uuid, feature: &Feature) ->
     let candidate = candidate_of(&artifact, tenant_id).await?;
     let revision = format!("revision {}", label(&artifact.version, candidate.as_ref()));
     if installation.desired_state != DesiredState::Enabled {
-        return Ok(format!("{revision} was turned off by your provider"));
+        return Ok(match installation.turned_off_by {
+            Some(TurnedOffBy::Tenant) => format!("{revision} was turned off by your team"),
+            _ => format!("{revision} was turned off by your provider"),
+        });
     }
     Ok(match cause(&installation).await? {
         "published" => format!("{revision} was published"),

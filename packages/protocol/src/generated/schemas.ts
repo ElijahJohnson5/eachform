@@ -6811,6 +6811,14 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "disabled"
         ]
       },
+      "turnedOffBy": {
+        "description": "Who turned a disabled installation off (ADR-0043): `tenant` (the organization's own admin, in Studio; only they turn it on again) or `provider` (a kill switch only the provider undoes). Absent while enabled, and from older control planes.",
+        "type": "string",
+        "enum": [
+          "tenant",
+          "provider"
+        ]
+      },
       "previousArtifact": {
         "anyOf": [
           {

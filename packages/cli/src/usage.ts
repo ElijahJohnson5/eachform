@@ -39,7 +39,9 @@ const OPERATING = `Operating (asks before changing anything; --yes skips, --dige
   rollback <feature> [--tenant <id>] [--reason <text>]
                           Return a tenant's installation to its previous artifact
   disable <feature> [--tenant <id>] [--reason <text>]
-                          Turn a feature off for a tenant
+                          Turn a feature off for a tenant (also one of their own)
+  enable <feature> [--tenant <id>] [--reason <text>]
+                          Turn it on again, unless the tenant turned it off in Studio
   templates offer <feature|build-id> [--fixtures <file>] [--catalog-digest <sha256:…>]
                           Offer the feature's last shipped build to the environment's Studio
                           tenants, with its preview data (eachform/previews/<feature>.preview.json)

@@ -8,13 +8,13 @@ use crate::actions::studio_candidates::MAX_BODY_BYTES as MAX_CANDIDATE_BYTES;
 use crate::actions::studio_conversations as conversations;
 use crate::actions::studio_turns as turns;
 use crate::actions::{app_directory, tenant_mappings};
-use crate::actions::{studio_features, studio_offers};
+use crate::actions::{studio_features, studio_offers, studio_switches};
 use crate::http::handlers::api::{
     apps, build_approvals, build_evidence, build_worker, builds, catalogs, contract_activations, contracts, drafts,
-    environments, guard_rollouts, guard_suites, installation_disables, installation_rollbacks, installations, me,
-    publication_decisions, publication_requests, publish_policies, publish_policy_simulations, review_approvals,
-    review_refusals, reviews, runtime, studio, studio_candidates, studio_conversations, studio_publishing,
-    studio_turn_cancellations, studio_turns, tenants,
+    environments, guard_rollouts, guard_suites, installation_disables, installation_enables, installation_rollbacks,
+    installations, me, publication_decisions, publication_requests, publish_policies, publish_policy_simulations,
+    review_approvals, review_refusals, reviews, runtime, studio, studio_candidates, studio_conversations,
+    studio_publishing, studio_turn_cancellations, studio_turns, tenants,
 };
 use crate::http::handlers::studio_drafts;
 use crate::support::blobs::MAX_BLOB_BYTES;
@@ -49,6 +49,12 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/features/{feature}/name", studio_publishing::rename)
                 .middleware(LimitBody::bytes(studio_features::MAX_NAME_BYTES));
+            route
+                .post("/features/{feature}/turn-off", studio_publishing::turn_off)
+                .middleware(LimitBody::bytes(studio_switches::MAX_BODY_BYTES));
+            route
+                .post("/features/{feature}/turn-on", studio_publishing::turn_on)
+                .middleware(LimitBody::bytes(studio_switches::MAX_BODY_BYTES));
             route
                 .post("/conversations", studio_conversations::store)
                 .middleware(LimitBody::bytes(conversations::MAX_START_BYTES));
@@ -154,6 +160,10 @@ pub fn routes(route: &mut Router) {
             route.post(
                 "/environments/{environment}/installations/{tenant}/{feature}/disable",
                 installation_disables::store,
+            );
+            route.post(
+                "/environments/{environment}/installations/{tenant}/{feature}/enable",
+                installation_enables::store,
             );
             route.post(
                 "/environments/{environment}/installations/{tenant}/{feature}/rollback",

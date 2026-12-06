@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::actions::guard_rollouts::{self, Rollout};
-use crate::actions::{guard_evidence, policy_decisions, snapshots};
+use crate::actions::{guard_evidence, installation_history, policy_decisions, snapshots};
 use crate::models::{
     Artifact, DecisionOutcome, Environment, Feature, Installation, PublicationDecision, PublicationKind,
     PublicationRequest, PublicationState, RuntimeInstance, RuntimeState,
@@ -186,6 +186,11 @@ async fn state_of(request: &PublicationRequest) -> laravel::Result<Status> {
             installation.observed_generation,
         ));
     }
+    // Turned off or on since (ADR-0043): the request did its part, and the switch's own status
+    // (turning off, off, turning on) says what the team has now.
+    if switched_since(&installation, decided_at).await? {
+        return Ok(Status::of(StudioState::Active, None, installation.observed_generation));
+    }
     let environment = Environment::find(request.environment_id).await?.or_not_found()?;
     let generations = snapshots::recent(&environment, 50).await?;
     let carried = snapshots::carried_by(&generations, decided_at);
@@ -242,4 +247,12 @@ async fn state_of(request: &PublicationRequest) -> laravel::Result<Status> {
         None,
         installation.observed_generation,
     ))
+}
+
+async fn switched_since(installation: &Installation, decided_at: laravel::time::Timestamp) -> laravel::Result<bool> {
+    let revisions = installation_history::revisions(installation.id).await?;
+    Ok(revisions.windows(2).any(|pair| match pair {
+        [before, after] => after.desired_state != before.desired_state && after.created_at > decided_at,
+        _ => false,
+    }))
 }

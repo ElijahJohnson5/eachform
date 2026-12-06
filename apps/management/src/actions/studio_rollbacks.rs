@@ -21,10 +21,11 @@ use crate::actions::policy_decisions::{self, Decider, Evaluation};
 use crate::actions::publication_requests::{lock_scope, policy_denied, tenant_actor};
 use crate::actions::studio::Principal;
 use crate::actions::{
-    audit, catalogs, change_facts, contracts, installation_rules, region_occupancy, snapshots, studio_features,
+    audit, catalogs, change_facts, contracts, installation_rules, region_occupancy, snapshots, studio_base,
+    studio_features,
 };
 use crate::models::{
-    Artifact, Environment, ExternalTenant, Feature, Installation, InstallationRevision, PublicationKind,
+    Artifact, DesiredState, Environment, ExternalTenant, Feature, Installation, InstallationRevision, PublicationKind,
     PublicationRequest, PublicationState,
 };
 use crate::support::digest;
@@ -86,6 +87,17 @@ pub async fn prepare(
         .filter(|target| history.iter().any(|revision| revision.artifact_id == target.id))
         .or_not_found()?;
     let current = Artifact::find(installation.artifact_id).await?.or_not_found()?;
+    // A turned-off feature is turned on before it is restored (ADR-0043): a restore puts a
+    // revision in front of the team, and a turned-off one holds no region or menu to check.
+    if installation.desired_state != DesiredState::Enabled {
+        return Err(Refusal::plain(
+            "turned_off",
+            format!(
+                "\u{201c}{}\u{201d} is turned off for your organization. Turn it on again first, then restore an earlier version.",
+                studio_base::feature_label(&feature)
+            ),
+        ));
+    }
     if current.digest != expected_digest {
         return Err(Refusal::with(
             "stale_revision",

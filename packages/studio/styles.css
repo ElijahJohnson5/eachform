@@ -479,6 +479,18 @@
   --ef-tone-soft: var(--ef-color-danger-soft);
 }
 
+/* Off (ADR-0043): at rest, not an error. A hollow dot on the canvas tone. */
+.ef-pill[data-status='off'] {
+  --ef-tone: var(--ef-color-muted);
+  --ef-tone-soft: var(--ef-color-sunken);
+  box-shadow: inset 0 0 0 1px var(--ef-color-line-strong);
+}
+
+.ef-pill[data-status='off'] .ef-pill__dot {
+  border: 1.5px solid currentcolor;
+  background: transparent;
+}
+
 @keyframes ef-pulse {
   50% {
     opacity: 0.35;
@@ -856,6 +868,37 @@
   font-weight: 550;
 }
 
+/* A feature turned off for the team: its name rests, its way back stays prominent. */
+.ef-row--off .ef-row__title {
+  color: var(--ef-color-muted);
+}
+
+.ef-row--off {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 10px,
+    color-mix(in srgb, var(--ef-color-line) 35%, transparent) 10px 11px
+  );
+}
+
+.ef-rows > .ef-row--off:first-child {
+  border-top-left-radius: calc(var(--ef-radius) - 1px);
+  border-top-right-radius: calc(var(--ef-radius) - 1px);
+}
+
+.ef-rows > .ef-row--off:last-child {
+  border-bottom-left-radius: calc(var(--ef-radius) - 1px);
+  border-bottom-right-radius: calc(var(--ef-radius) - 1px);
+}
+
+.ef-offline {
+  padding: 12px 14px;
+  border: 1px dashed var(--ef-color-line-strong);
+  border-radius: var(--ef-radius-small);
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
+}
+
 .ef-row__note {
   display: inline-block;
   margin-top: 4px;
@@ -1198,6 +1241,8 @@
 
 .ef-editor__status {
   display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .ef-editor__actions {
@@ -1956,6 +2001,16 @@
   background: var(--ef-color-success);
 }
 
+.ef-timeline__item--off .ef-timeline__dot,
+.ef-timeline__item--current.ef-timeline__item--paused .ef-timeline__dot {
+  border-color: var(--ef-color-muted);
+  background: var(--ef-color-canvas);
+}
+
+.ef-timeline__item--on .ef-timeline__dot {
+  border-color: var(--ef-color-success);
+}
+
 .ef-timeline__main {
   display: flex;
   flex: 1 1 240px;
@@ -1979,6 +2034,12 @@
   color: var(--ef-color-success);
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+/* The current version of a turned-off feature (ADR-0043): kept, not running. */
+.ef-timeline__item--paused .ef-timeline__now {
+  background: var(--ef-color-sunken);
+  color: var(--ef-color-muted);
 }
 
 /* Dialog ---------------------------------------------------------------------------------------- */

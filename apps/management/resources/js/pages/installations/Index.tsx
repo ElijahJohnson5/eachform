@@ -72,6 +72,7 @@ function Slot({
         canInstall={org.can.install}
         installable={feature.installable}
         vocabulary={vocabulary}
+        tenantMade={feature.madeBy !== null}
       />
     );
   }

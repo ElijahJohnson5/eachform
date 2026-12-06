@@ -1,7 +1,7 @@
 /**
  * Studio publishing operations the host relay forwards (ADR-0020): offered revisions, their
- * preview packages, publication requests, rollbacks, and renaming a feature the tenant made in
- * Studio (ADR-0033). Each operation has a fixed path, an exact
+ * preview packages, publication requests, rollbacks, renaming a feature the tenant made in
+ * Studio (ADR-0033), and turning such a feature off and on (ADR-0043). Each operation has a fixed path, an exact
  * request body shape (or none) and a response cap; responses are checked against the request and
  * the host's own tenant before they reach the browser. Refusals (409) pass through with their code
  * and product-language message so Studio can say what to do.
@@ -22,7 +22,9 @@ export const MAX_PREVIEW_BYTES: number = 768 * 1024;
 export const MAX_FEATURES_BYTES: number = 128 * 1024;
 export const MAX_PUBLICATION_BYTES: number = 16 * 1024;
 
-export type PublishingBody = 'publication' | 'rollback' | 'name';
+export type PublishingBody = 'publication' | 'rollback' | 'name' | 'switch';
+/** Turning one of the organization's own features off for its team, or on again (ADR-0043). */
+const SWITCHES = new Set(['turn-off', 'turn-on']);
 /** A name the browser may send; the control plane decides what a name is (1 to 80 characters). */
 const MAX_NAME = 200;
 
@@ -30,7 +32,10 @@ export interface PublishingOperation {
   readonly method: 'GET' | 'POST';
   readonly path: string;
   readonly body?: PublishingBody;
-  /** Makes something live (a publication request or a restore): the author must be a publisher. */
+  /**
+   * Changes what is live (a publication request, a restore, turning a feature off or on): the
+   * author must be a publisher.
+   */
   readonly publishes?: boolean;
   readonly maxResponseBytes: number;
   /** Whether a 2xx response belongs to this request and the host's tenant. */
@@ -117,6 +122,26 @@ export function publishingOperation(
     method === 'POST' &&
     surface === 'features' &&
     segments.length === 3 &&
+    action !== undefined &&
+    SWITCHES.has(action) &&
+    id &&
+    id.length <= 80 &&
+    SLUG.test(id)
+  ) {
+    return {
+      method,
+      path: `features/${id}/${action}`,
+      body: 'switch',
+      publishes: true,
+      maxResponseBytes: MAX_PUBLICATION_BYTES,
+      accepts: (value) =>
+        value['feature'] === id && (value['state'] === 'enabled' || value['state'] === 'disabled'),
+    };
+  }
+  if (
+    method === 'POST' &&
+    surface === 'features' &&
+    segments.length === 3 &&
     action === 'name' &&
     id &&
     id.length <= 80 &&
@@ -142,6 +167,7 @@ const BODY_FIELDS: Record<PublishingBody, Readonly<Record<string, (value: unknow
   publication: { bindingDigest: isDigest },
   rollback: { targetArtifactDigest: isDigest, expectedArtifactDigest: isDigest },
   name: { name: isName },
+  switch: { expectedArtifactDigest: isDigest },
 };
 
 /**

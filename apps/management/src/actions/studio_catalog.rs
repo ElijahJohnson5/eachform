@@ -15,7 +15,7 @@ use crate::actions::revision_contents;
 use crate::actions::studio::Principal;
 use crate::actions::studio_review;
 use crate::actions::{change_facts, contracts, installation_history, policy_decisions};
-use crate::actions::{studio_base, studio_features};
+use crate::actions::{studio_base, studio_features, studio_installed};
 use crate::models::{
     Artifact, Environment, ExternalTenant, Feature, Installation, PublicationKind, PublicationRequest, StudioCandidate,
     StudioOffer,
@@ -60,10 +60,12 @@ pub async fn features(principal: &Principal) -> laravel::Result<Value> {
     {
         by_feature.entry(own).or_default();
     }
+    let installed =
+        studio_installed::Context::of(&environment, publication_requests::tenant_actor(principal).id).await?;
     let mut features = Vec::new();
     for (feature_id, offers) in by_feature {
         let feature = Feature::find(feature_id).await?.or_not_found()?;
-        features.push(feature_view(&environment, &tenant, &feature, &offers).await?);
+        features.push(feature_view(&environment, &tenant, &feature, &offers, &installed).await?);
     }
     Ok(json!({ "features": features }))
 }
@@ -73,6 +75,7 @@ async fn feature_view(
     tenant: &ExternalTenant,
     feature: &Feature,
     offers: &[StudioOffer],
+    installed: &studio_installed::Context,
 ) -> laravel::Result<Value> {
     let installation = Installation::query()
         .filter(
@@ -124,11 +127,11 @@ async fn feature_view(
             .and_then(|revision| revision.publication_request_id),
         None => None,
     };
-    let (active, history) = match &installation {
+    let (active, history, switches) = match &installation {
         Some(installation) => {
             let artifact = Artifact::find(installation.artifact_id).await?.or_not_found()?;
             let candidate = studio_base::candidate_of(&artifact, tenant.id).await?;
-            let active = json!({
+            let mut active = json!({
                 "version": artifact.version,
                 "artifactDigest": artifact.digest,
                 "origin": candidate.map(|candidate| json!({ "kind": "studio_draft", "draftVersion": candidate.draft_version })),
@@ -140,9 +143,19 @@ async fn feature_view(
                 // can say what is already there (names only, never trees or data).
                 "slots": installed_slots(&artifact),
             });
-            (active, history_view(installation).await?)
+            // Who turned it off, whether the app runs its state yet, and where it shows (ADR-0043).
+            if let (Some(active), Value::Object(extras)) =
+                (active.as_object_mut(), installed.extras(installation, &artifact))
+            {
+                active.extend(extras);
+            }
+            (
+                active,
+                history_view(installation).await?,
+                studio_installed::switches(installation).await?,
+            )
         }
-        None => (Value::Null, Vec::new()),
+        None => (Value::Null, Vec::new(), Vec::new()),
     };
     Ok(json!({
         "feature": feature.slug,
@@ -153,6 +166,7 @@ async fn feature_view(
         "offers": offered,
         "requests": request_views,
         "history": history,
+        "switches": switches,
     }))
 }
 
