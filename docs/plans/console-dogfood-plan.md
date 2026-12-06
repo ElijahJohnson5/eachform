@@ -254,6 +254,11 @@ extra setup:
 | DF-8 | `wp/df-8-console-studio`   | `crates/server-sdk` Studio relay, `eachform authoring serve` in `packages/authoring`, the Studio drawer in the Console layout                                                                                                                                                                 | DF-7, E3-b            | 5–8  |
 | DF-9 | `wp/df-9-dogfood-proof`    | `tests/e2e` and `docs/dogfood/`: Priya's story (§3) from a blank Studio in the Console, another organization unaffected, break-glass on and off                                                                                                                                               | DF-6, DF-8            | 3–4  |
 
+DF-7 runs in two parts. **DF-7a** (`wp/df-7a-console-host`, done, `docs/dogfood/console-host.md`):
+the adapter on `eachform-server`, the contract, `eachform-describe`, `console:setup`, D4 and D7 with
+the break-glass, and the slots in the Inertia layout. **DF-7b**: the `eachform.feature_storage`
+migration and storage role, regions, menus and pages once DF-5 serves them, and `console:dev`.
+
 **Order.**
 
 ```
