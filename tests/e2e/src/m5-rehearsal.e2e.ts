@@ -306,7 +306,7 @@ describe('M5′ rehearsal', () => {
   });
 
   it('reshapes the job page for tenant A only, and falls back when disabled', async () => {
-    const reshaped = ['block:jobChecklist', 'panel:equipment', 'block:jobPhotos'];
+    const reshaped = ['block:jobChecklist', 'content', 'block:jobPhotos'];
     await installReshape(m5.cli, setup.reshape.artifact);
     const acme = await signIn(browser, USERS.acmeSupervisor.email, m5.file.appUrl);
     expect(await regionCellsBecome(acme.page, JOBS.acmeCommercialHigh.id, reshaped)).toEqual(

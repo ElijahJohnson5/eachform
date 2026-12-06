@@ -1,8 +1,8 @@
 // The provider's one-time setup before the M5′ freeze, as FieldOps would do it once: register
 // and activate the contract with its catalog, choose the Recommended publish policy with
 // jobs.addInternalNote switched to "Tenants can use without review" (the plan's §6.3 worked
-// example; jobs.recordInspection stays reviewed), and build and approve the E6-x reshape fixture
-// (job-workbench: a trusted, host-side layout for the job page) without installing it.
+// example; jobs.recordInspection stays reviewed), and build and approve the job-page reshape
+// (job-workbench: a layout plan built into a signed artifact, ADR-0031) without installing it.
 // After this, nothing about the host, policy, catalog or engine changes until the run ends.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -144,7 +144,7 @@ export async function installReshape(cli: Cli, artifact: string): Promise<void> 
     '--grant',
     'jobs.read',
     '--collection',
-    'kit',
+    'equipment',
   );
 }
 

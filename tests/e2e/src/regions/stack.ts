@@ -1,7 +1,7 @@
-// The region experiment's own stack (E6-x): a runtime process with its own local config
-// (target/region-runtime: the reference contract and the fixture bundles, installations chosen
-// per test and applied with SIGHUP) and a `next start` of the built reference app pointed at it,
-// next to the shared e2e stack, which stays untouched (tenant-a there has no replacement).
+// The regions suite's own stack (ADR-0031): a runtime process with its own local config
+// (target/region-runtime: the reference contract and the bundles built from the layout plans in
+// fixture.ts, installations chosen per test and applied with SIGHUP) and a `next start` of the built reference app pointed at it,
+// next to the shared e2e stack, which stays untouched (tenant-a there has no layout).
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -27,6 +27,8 @@ export interface RegionStack {
   readonly app: string;
   /** Applies these installations (and only these) and waits for the runtime to load them. */
   install(installations: readonly RegionInstallation[]): Promise<void>;
+  /** Writes installations the runtime must refuse and signals it (nothing to wait for). */
+  refuse(installations: readonly RegionInstallation[]): Promise<void>;
   close(): void;
 }
 
@@ -80,7 +82,9 @@ async function writeConfig(generation: number, installations: readonly RegionIns
       tenantId,
       feature,
       grants: ['jobs.read'],
-      ...(feature === 'job-workbench' ? { collections: ['kit'] } : {}),
+      ...(feature === 'job-workbench'
+        ? { collections: ['equipment'], collectionOperations: { equipment: ['read', 'list'] } }
+        : {}),
     })),
   };
   await writeFile(CONFIG, `${JSON.stringify(config, null, 2)}\n`);
@@ -150,6 +154,11 @@ export async function startRegionStack(databaseUrl: string): Promise<RegionStack
       runtime.kill('SIGHUP');
       const expected = generation;
       await poll('runtime reload', async () => (await health()) === expected);
+    },
+    async refuse(installations) {
+      generation += 1;
+      await writeConfig(generation, installations);
+      runtime.kill('SIGHUP');
     },
     close() {
       for (const child of children) child.kill('SIGTERM');
