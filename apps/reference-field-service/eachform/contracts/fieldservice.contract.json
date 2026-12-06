@@ -16,7 +16,23 @@
     }
   },
   "appId": "fieldservice",
-  "components": {},
+  "components": {
+    "jobChecklist": {
+      "description": "The inspection card: checklist and supervisor approval, with their forms.",
+      "props": "component.jobChecklist.props",
+      "version": "1.0.0"
+    },
+    "jobPhotos": {
+      "description": "The job photos card, with photo verification for supervisors and admins.",
+      "props": "component.jobPhotos.props",
+      "version": "1.0.0"
+    },
+    "jobSummary": {
+      "description": "The job details card: schedule, type, value, status and completion.",
+      "props": "component.jobSummary.props",
+      "version": "1.0.0"
+    }
+  },
   "environment": "development",
   "hooks": {
     "job.beforeComplete": {
@@ -129,6 +145,42 @@
         }
       },
       "required": ["checklistComplete"],
+      "type": "object"
+    },
+    "component.jobChecklist.props": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
+      "type": "object"
+    },
+    "component.jobPhotos.props": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
+      "type": "object"
+    },
+    "component.jobSummary.props": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
       "type": "object"
     },
     "hook.job.beforeComplete.input": {
@@ -416,6 +468,18 @@
       "required": ["items"],
       "type": "object"
     },
+    "slot.job.details.main.context": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
+      "type": "object"
+    },
     "slot.job.details.sidebar.context": {
       "additionalProperties": false,
       "properties": {
@@ -430,6 +494,12 @@
     }
   },
   "slots": {
+    "job.details.main": {
+      "context": "slot.job.details.main.context",
+      "description": "EXPERIMENTAL. Main column of the job details page: a replacement arranges the job blocks and its own panel. The context is a hint; the job is re-resolved.",
+      "permissions": ["jobs.read"],
+      "version": "1.0.0"
+    },
     "job.details.sidebar": {
       "context": "slot.job.details.sidebar.context",
       "description": "Sidebar of the job details page. The context is a hint; the job is re-resolved.",

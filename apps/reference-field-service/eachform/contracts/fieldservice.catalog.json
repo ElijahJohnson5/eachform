@@ -55,6 +55,42 @@
       },
       "version": "1.0.0"
     },
+    "component:jobChecklist": {
+      "authorable": false,
+      "description": "The inspection card: checklist and supervisor approval, with their forms.",
+      "kind": "component",
+      "name": "jobChecklist",
+      "permissions": [],
+      "relationships": [],
+      "schemas": {
+        "props": "component.jobChecklist.props"
+      },
+      "version": "1.0.0"
+    },
+    "component:jobPhotos": {
+      "authorable": false,
+      "description": "The job photos card, with photo verification for supervisors and admins.",
+      "kind": "component",
+      "name": "jobPhotos",
+      "permissions": [],
+      "relationships": [],
+      "schemas": {
+        "props": "component.jobPhotos.props"
+      },
+      "version": "1.0.0"
+    },
+    "component:jobSummary": {
+      "authorable": false,
+      "description": "The job details card: schedule, type, value, status and completion.",
+      "kind": "component",
+      "name": "jobSummary",
+      "permissions": [],
+      "relationships": [],
+      "schemas": {
+        "props": "component.jobSummary.props"
+      },
+      "version": "1.0.0"
+    },
     "hook:job.beforeComplete": {
       "authorable": true,
       "description": "Runs inside the job completion transaction, with the job row locked, after the app checked access and status. Evidence comes from host records.",
@@ -190,6 +226,23 @@
       },
       "version": "1.0.0"
     },
+    "slot:job.details.main": {
+      "authorable": false,
+      "description": "EXPERIMENTAL. Main column of the job details page: a replacement arranges the job blocks and its own panel. The context is a hint; the job is re-resolved.",
+      "kind": "slot",
+      "name": "job.details.main",
+      "permissions": ["jobs.read"],
+      "relationships": [
+        {
+          "target": "resource:jobs.get",
+          "type": "reads"
+        }
+      ],
+      "schemas": {
+        "context": "slot.job.details.main.context"
+      },
+      "version": "1.0.0"
+    },
     "slot:job.details.sidebar": {
       "authorable": false,
       "description": "Sidebar of the job details page. The context is a hint; the job is re-resolved.",
@@ -213,7 +266,7 @@
     }
   },
   "catalogVersion": 2,
-  "contract": "sha256:c3e85da1458f7a8330fcc57300064d02a2133de9cc9393b3e96f94f50ca55093",
+  "contract": "sha256:bda8dd94a26f0ba094bd0392a880357e025c74a0b374f5ea1b704e4ff3f2789c",
   "diagnostics": [],
   "environment": "development",
   "renderer": {
@@ -331,6 +384,42 @@
         }
       },
       "required": ["checklistComplete"],
+      "type": "object"
+    },
+    "component.jobChecklist.props": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
+      "type": "object"
+    },
+    "component.jobPhotos.props": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
+      "type": "object"
+    },
+    "component.jobSummary.props": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
       "type": "object"
     },
     "hook.job.beforeComplete.input": {
@@ -616,6 +705,18 @@
         }
       },
       "required": ["items"],
+      "type": "object"
+    },
+    "slot.job.details.main.context": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
       "type": "object"
     },
     "slot.job.details.sidebar.context": {
