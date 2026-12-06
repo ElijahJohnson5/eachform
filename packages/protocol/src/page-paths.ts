@@ -4,6 +4,8 @@
 
 import { MAX_PAGE_DEPTH } from './semantic-pages.ts';
 
+export { MAX_PAGE_DEPTH, messageFields } from './semantic-pages.ts';
+
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_SLUG_LENGTH = 64;
 
