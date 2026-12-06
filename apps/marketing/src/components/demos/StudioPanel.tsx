@@ -20,19 +20,19 @@ export function StudioPanel({ scenario, stage, onPublish, className = '' }: Stud
   return (
     <section aria-label="Eachform Studio (scripted)" className={`bg-paper ${className}`}>
       <div className="flex items-center justify-between gap-3 border-b border-sunken px-4 py-3">
-        <h3 className="text-[0.95rem] font-[700]">Studio</h3>
-        <span className="text-[0.8rem] text-graphite">Scripted conversation</span>
+        <h3 className="text-small font-[700]">Studio</h3>
+        <span className="text-meta text-graphite">Scripted conversation</span>
       </div>
 
-      <ol className="space-y-4 p-4 text-[0.9rem]">
+      <ol className="space-y-4 p-4 text-small">
         <li>
-          <p className="text-[0.8rem] font-[560] text-graphite">{firstName}</p>
+          <p className="text-meta font-[560] text-graphite">{firstName}</p>
           <p className="mt-1 rounded-lg rounded-tl-sm bg-ink px-3 py-2.5 text-surface">
             {scenario.request}
           </p>
         </li>
         <li>
-          <p className="text-[0.8rem] font-[560] text-graphite">Studio</p>
+          <p className="text-meta font-[560] text-graphite">Studio</p>
           <div className="mt-1 space-y-3 rounded-lg rounded-tl-sm border border-rule bg-surface px-3 py-2.5">
             <p>{scenario.clarification}</p>
             <div>
@@ -40,7 +40,7 @@ export function StudioPanel({ scenario, stage, onPublish, className = '' }: Stud
               <dl className="mt-1.5 space-y-2">
                 {scenario.outline.map((group) => (
                   <div key={group.heading}>
-                    <dt className="text-[0.8rem] font-[560] text-graphite">{group.heading}</dt>
+                    <dt className="text-meta font-[560] text-graphite">{group.heading}</dt>
                     {group.items.map((item) => (
                       <dd key={item} className="mt-0.5 flex gap-2">
                         <span
@@ -64,7 +64,7 @@ export function StudioPanel({ scenario, stage, onPublish, className = '' }: Stud
               </div>
             )}
             <div>
-              <p className="text-[0.8rem] font-[560] text-graphite">
+              <p className="text-meta font-[560] text-graphite">
                 Uses what FieldOps already exposes
               </p>
               <ul className="mt-1 flex flex-wrap gap-1.5">
@@ -83,9 +83,9 @@ export function StudioPanel({ scenario, stage, onPublish, className = '' }: Stud
       </ol>
 
       <div className="border-t border-sunken p-4">
-        <p className="mb-3 text-[0.85rem] text-graphite">{scenario.policy.reason}</p>
+        <p className="mb-3 text-meta text-graphite">{scenario.policy.reason}</p>
         {stage === 'published' ? (
-          <p className="flex items-center gap-2 text-[0.9rem] font-[560] text-seal-ink">
+          <p className="flex items-center gap-2 text-small font-[560] text-seal-ink">
             {scenario.policy.kind === 'live' ? (
               <Check aria-hidden="true" size={18} />
             ) : (
@@ -105,7 +105,7 @@ export function StudioPanel({ scenario, stage, onPublish, className = '' }: Stud
             {stage === 'publishing' ? 'Publishing…' : `Publish to ${scenario.tenant}`}
           </button>
         )}
-        <p className="mt-2 text-[0.8rem] text-graphite">
+        <p className="mt-2 text-meta text-graphite">
           Simulated. Publishing here only changes this page.
         </p>
       </div>

@@ -55,6 +55,12 @@ everywhere:
 - **marker yellow** is what a customer built, the colour Studio gives a draft;
 - a diagonal **hatch** marks anything illustrative (the concept demo).
 
+Type uses one scale, defined in `src/styles/global.css` and anchored to the Console's 15px interface
+text. Body text is 16px. The other steps are `text-meta` (13px: captions, labels), `text-small`
+(15px: secondary copy), `text-lede`, `text-title` (card and step headings), `text-headline`
+(section headings, at most 40px) and `text-display` (page headings only, at most 68px). Use these
+steps, not arbitrary sizes. Only a page's own heading is meant to be large.
+
 Light and dark, like the Console and Studio: the site follows the system setting, and the theme
 switch in the header and footer pins one (`.light` / `.dark` on `<html>`, kept in localStorage and
 applied by an inline script before the first paint; `/privacy/` says so). Code panels and the

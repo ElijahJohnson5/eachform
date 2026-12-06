@@ -103,7 +103,7 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
         overview, not documentation: the SDKs aren’t published yet.
       </p>
     </div>
-    <nav aria-label="On this page" class="mt-10 flex flex-wrap gap-x-7 gap-y-2 text-[0.95rem]">
+    <nav aria-label="On this page" class="mt-10 flex flex-wrap gap-x-7 gap-y-2 text-small">
       <a class="link" href="#levels">Integration levels</a>
       <a class="link" href="#architecture">Architecture</a>
       <a class="link" href="#primitives">Building blocks</a>
@@ -115,7 +115,7 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
 
   <section id="levels" class="wrap mt-24" aria-labelledby="levels-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="levels-title" class="max-w-[14ch] text-headline font-[720]">
+      <h2 id="levels-title" class="max-w-[20ch] text-headline font-[720]">
         Adopt it a level at a time
       </h2>
       <p class="measure text-lede text-graphite lg:pt-2">
@@ -131,22 +131,22 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
             <span class="text-title font-[600] text-seal-ink tabular-nums">{index + 1}</span>
             <h3 class="text-title font-[700]">{level.name}</h3>
             <div>
-              <p class="text-[0.85rem] font-[560] text-graphite">Customers build</p>
+              <p class="text-meta font-[560] text-graphite">Customers build</p>
               <p class="mt-1">{level.builds}</p>
             </div>
             <div>
-              <p class="text-[0.85rem] font-[560] text-graphite">You wire once</p>
+              <p class="text-meta font-[560] text-graphite">You wire once</p>
               <p class="mt-1">{level.wire}</p>
             </div>
             <div>
               <Status kind={level.status} />
-              <p class="mt-2 text-[0.9rem] text-graphite">{level.note}</p>
+              <p class="mt-2 text-small text-graphite">{level.note}</p>
             </div>
           </li>
         ))
       }
     </ol>
-    <p class="mt-6 max-w-3xl text-[0.95rem] text-graphite">
+    <p class="mt-6 max-w-3xl text-small text-graphite">
       Today every level runs through a small runtime that sits next to your app. Whether levels
       1–3 can work without it is a hypothesis we’re testing, not an option yet. Level 4 will
       keep the runtime: rules have to run where your transaction does.
@@ -196,12 +196,12 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
         <div class="link-v" aria-hidden="true"><span>same-origin requests only</span></div>
         <div class="zone zone-browser">
           <p class="zone-title">Your users’ browsers</p>
-          <p class="text-[0.925rem] text-graphite">
+          <p class="text-small text-graphite">
             Talk only to your app. No Eachform URLs, keys or credentials reach the browser.
           </p>
         </div>
       </div>
-      <figcaption id="arch-caption" class="mt-4 text-[0.9rem] text-graphite">
+      <figcaption id="arch-caption" class="mt-4 text-small text-graphite">
         The architecture as built today. The cloud doesn’t call your operations or read your
         records: it builds, signs and distributes features, and keeps Studio’s drafts and
         decisions. Studio’s model is called from your app.
@@ -211,7 +211,7 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
 
   <section id="primitives" class="wrap mt-28" aria-labelledby="primitives-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="primitives-title" class="max-w-[14ch] text-headline font-[720]">
+      <h2 id="primitives-title" class="max-w-[20ch] text-headline font-[720]">
         Building blocks you register
       </h2>
       <p class="measure text-lede text-graphite lg:pt-2">
@@ -226,7 +226,7 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
           <li class="flex flex-col gap-2 border-b border-rule py-6 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
             <div class="max-w-md">
               <h3 class="font-[700]">{item.name}</h3>
-              <p class="mt-1 text-[0.975rem] text-graphite">{item.text}</p>
+              <p class="mt-1 text-base text-graphite">{item.text}</p>
             </div>
             {item.status !== 'built' && <Status kind={item.status} class="self-start" />}
           </li>
@@ -270,7 +270,7 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
   <section id="code" class="wrap mt-28" aria-labelledby="code-title">
     <div class="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
       <div>
-        <h2 id="code-title" class="max-w-[12ch] text-headline font-[720]">What the code looks like</h2>
+        <h2 id="code-title" class="max-w-[20ch] text-headline font-[720]">What the code looks like</h2>
         <p class="mt-5 text-graphite">
           The examples are abbreviated from the reference app and quickstart in our repository,
           with the real function names. One route in your app serves all of it.
@@ -298,12 +298,12 @@ const primitives: { name: string; text: string; status: StatusKind }[] = [
           Add Eachform to an existing app, run the whole stack on a laptop and check the
           integration end to end. Every problem comes with a code and a fix.
         </p>
-        <pre tabindex="0" aria-label="Commands" class="mt-5 overflow-x-auto rounded-lg bg-code p-4 text-code-ink text-[0.85rem] leading-relaxed"><code>eachform init --apply
+        <pre tabindex="0" aria-label="Commands" class="mt-5 overflow-x-auto rounded-lg bg-code p-4 text-code-ink text-meta leading-relaxed"><code>eachform init --apply
 eachform link
 eachform dev --local
 eachform doctor
 eachform check --candidate</code></pre>
-        <p class="mt-3 text-[0.875rem] text-graphite">
+        <p class="mt-3 text-meta text-graphite">
           Setup never guesses your authorization rules. It shows you where to write them.
         </p>
       </div>
@@ -316,13 +316,13 @@ eachform check --candidate</code></pre>
           Set your publish policy, answer reviews, offer templates, ship your own features, and
           roll back or disable any installation.
         </p>
-        <pre tabindex="0" aria-label="Commands" class="mt-5 overflow-x-auto rounded-lg bg-code p-4 text-code-ink text-[0.85rem] leading-relaxed"><code>eachform policy preset recommended
+        <pre tabindex="0" aria-label="Commands" class="mt-5 overflow-x-auto rounded-lg bg-code p-4 text-code-ink text-meta leading-relaxed"><code>eachform policy preset recommended
 eachform reviews
 eachform templates offer
 eachform ship
 eachform rollback
 eachform disable</code></pre>
-        <p class="mt-3 text-[0.875rem] text-graphite">
+        <p class="mt-3 text-meta text-graphite">
           Command names only; arguments omitted. The CLI isn’t published yet.
         </p>
       </div>

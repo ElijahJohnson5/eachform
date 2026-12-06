@@ -15,7 +15,7 @@ const current = (href: string) => (path === href ? 'page' : undefined);
     </a>
 
     <nav aria-label="Main" class="hidden items-center gap-8 md:flex">
-      <ul class="flex items-center gap-7 text-[0.975rem]">
+      <ul class="flex items-center gap-7 text-base">
         {
           nav.map((item) => (
             <li>
@@ -31,7 +31,7 @@ const current = (href: string) => (path === href ? 'page' : undefined);
         }
       </ul>
       <ThemeSwitch />
-      <a href="/early-access/" class="btn btn-primary !min-h-10 !py-2 text-[0.95rem]"
+      <a href="/early-access/" class="btn btn-primary !min-h-10 !py-2 text-small"
         >Become a design partner</a
       >
     </nav>
@@ -39,7 +39,7 @@ const current = (href: string) => (path === href ? 'page' : undefined);
     <!-- Small screens: a disclosure that works without JavaScript. -->
     <details class="menu relative md:hidden">
       <summary
-        class="flex h-10 cursor-pointer list-none items-center rounded-md border border-rule bg-surface px-3 text-[0.95rem] font-[560]"
+        class="flex h-10 cursor-pointer list-none items-center rounded-md border border-rule bg-surface px-3 text-small font-[560]"
       >
         Menu
       </summary>

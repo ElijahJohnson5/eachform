@@ -39,7 +39,7 @@ const journey = [
     <div class="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-end">
       <div>
         <p
-          class="inline-flex items-center gap-2 rounded-full border border-rule bg-surface py-1 pr-3 pl-2.5 text-[0.875rem] font-[650] text-graphite"
+          class="inline-flex items-center gap-2 rounded-full border border-rule bg-surface py-1 pr-3 pl-2.5 text-meta font-[650] text-graphite"
         >
           <span class="h-2 w-2 rounded-full bg-seal" aria-hidden="true"></span>
           Pre-release. Looking for early design partners.
@@ -72,9 +72,9 @@ const journey = [
   </section>
 
   <!-- Problem -->
-  <section class="wrap mt-28 md:mt-36" aria-labelledby="problem-title">
+  <section class="wrap mt-28 md:mt-32" aria-labelledby="problem-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="problem-title" class="max-w-[14ch] text-headline font-[720]">
+      <h2 id="problem-title" class="max-w-[20ch] text-headline font-[720]">
         Your customers shouldn’t have to wait for your roadmap.
       </h2>
       <div class="measure space-y-4 text-lede text-graphite lg:pt-2">
@@ -106,7 +106,7 @@ const journey = [
       <div class="rounded-[var(--radius-frame)] on-night bg-night-raised p-6 md:p-8">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h3 class="text-title font-[700]">With Eachform</h3>
-          <span class="text-[0.85rem] text-on-night-muted">Built, in pre-release</span>
+          <span class="text-meta text-on-night-muted">Built, in pre-release</span>
         </div>
         <ol class="mt-5">
           {
@@ -127,14 +127,14 @@ const journey = [
   <!-- Concept demo -->
   <section
     id="demo"
-    class="on-night mt-28 py-20 md:mt-36 md:py-24"
+    class="on-night mt-28 py-20 md:mt-32 md:py-24"
     aria-labelledby="demo-title"
   >
     <div class="wrap">
       <div class="grid gap-x-16 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
         <div>
           <Status kind="concept" />
-          <h2 id="demo-title" class="mt-4 max-w-[16ch] text-headline font-[720]">
+          <h2 id="demo-title" class="mt-4 max-w-[20ch] text-headline font-[720]">
             Now try it yourself.
           </h2>
         </div>
@@ -147,7 +147,7 @@ const journey = [
       <div class="mt-10">
         <FieldOpsDemo client:visible />
       </div>
-      <p class="mt-5 max-w-3xl text-[0.9rem] text-on-night-muted">
+      <p class="mt-5 max-w-3xl text-small text-on-night-muted">
         A scripted illustration. Nothing here calls an AI model, a server or Eachform. Studio’s
         side of the conversation is fixed text, and your edits stay in this browser tab. Each
         request mirrors one the real Studio handled in our own tests: built, sent to review or
@@ -158,9 +158,9 @@ const journey = [
 
 
   <!-- Integration -->
-  <section class="wrap mt-28 md:mt-36" aria-labelledby="integrate-title">
+  <section class="wrap mt-28 md:mt-32" aria-labelledby="integrate-title">
     <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <h2 id="integrate-title" class="max-w-[15ch] text-headline font-[720]">
+      <h2 id="integrate-title" class="max-w-[20ch] text-headline font-[720]">
         Integrate once. Let your customers take it from there.
       </h2>
       <div class="measure space-y-4 text-lede text-graphite lg:pt-2">
@@ -196,7 +196,7 @@ const journey = [
             <li class="bg-surface p-5">
               <span class="font-[560] text-seal-ink tabular-nums">{index + 1}</span>
               <p class="mt-6 font-[600]">{title}</p>
-              <p class="mt-1 text-[0.925rem] text-graphite">{text}</p>
+              <p class="mt-1 text-small text-graphite">{text}</p>
             </li>
           ))
         }
@@ -205,10 +205,10 @@ const journey = [
   </section>
 
   <!-- Developer credibility -->
-  <section class="wrap mt-28 md:mt-36" aria-labelledby="dev-title">
+  <section class="wrap mt-28 md:mt-32" aria-labelledby="dev-title">
     <div class="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
       <div>
-        <h2 id="dev-title" class="max-w-[13ch] text-headline font-[720]">
+        <h2 id="dev-title" class="max-w-[20ch] text-headline font-[720]">
           Your application. Your data. Your boundaries.
         </h2>
         <ul class="mt-8 space-y-5">

@@ -9,16 +9,16 @@ interface Props {
 const { showDeveloperLink = true } = Astro.props;
 ---
 
-<section id="trust" class="wrap mt-28 md:mt-36" aria-labelledby="trust-title">
+<section id="trust" class="wrap mt-28 md:mt-32" aria-labelledby="trust-title">
   <div class="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
     <div class="lg:sticky lg:top-8 lg:self-start">
-      <h2 id="trust-title" class="max-w-[13ch] text-headline font-[720]">
+      <h2 id="trust-title" class="max-w-[20ch] text-headline font-[720]">
         Safe enough to hand to customers.
       </h2>
       <p class="mt-5 text-lede text-graphite">
         The guarantees we design for. Each is built and tested unless it says otherwise.
       </p>
-      <p class="mt-4 text-[0.95rem] text-graphite">
+      <p class="mt-4 text-small text-graphite">
         Tested in our pre-release code, not independently audited. Tests show a feature does what
         was tested; they can’t prove every business rule is right.
       </p>
@@ -38,7 +38,7 @@ const { showDeveloperLink = true } = Astro.props;
               {item.title}
               {item.status !== 'built' && <Status kind={item.status} />}
             </dt>
-            <dd class="mt-1.5 text-[0.975rem] text-graphite">{item.text}</dd>
+            <dd class="mt-1.5 text-base text-graphite">{item.text}</dd>
           </div>
         ))
       }
