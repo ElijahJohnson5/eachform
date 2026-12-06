@@ -259,6 +259,15 @@ export function registerHook<I extends SchemaSource>(
 }
 
 /** A component from `createEachformServer({ components })`. */
+/** A catalog label: 1-64 characters of plain text. */
+export function componentLabel(label: string, value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > 64) {
+    throw new EachformConfigError(`${label}: label must be 1-64 characters`);
+  }
+  return value;
+}
+
 export function registerComponent(
   state: ServerState,
   name: string,
@@ -271,6 +280,7 @@ export function registerComponent(
     name,
     version: options.version,
     description: options.description,
+    label: componentLabel(label, options.label),
     props: props.compiled,
     catalog: checkCatalogOptions(label, options.catalog),
   };

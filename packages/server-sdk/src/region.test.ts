@@ -1,15 +1,11 @@
+// Replaceable regions (ADR-0031): registration (contract and catalog), and resolution of the
+// tenant's signed layout through the slot pipeline with a clean default for everything else.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import type { TrustedContext } from './context.ts';
 import { EachformConfigError } from './errors.ts';
-import {
-  experimentalBlock,
-  experimentalRegion,
-  experimentalResolveRegion,
-  regionBlocks,
-} from './regions-experimental.ts';
-import type { RegionLayout } from './regions-experimental.ts';
+import { regionBlocks } from './region-resolve.ts';
 import { createEachformServer } from './server.ts';
 import type { EachformServer } from './server.ts';
 import {
@@ -23,24 +19,32 @@ import type { CapturingLogger, FakeRuntime, RecordedRequest } from './testing.ts
 
 const JobRef = z.strictObject({ jobId: z.string().max(64) });
 const REGION = 'job.details.main';
-const WORKBENCH: RegionLayout = {
-  rows: [
-    { cells: [{ block: 'jobChecklist' }, { panel: 'equipment' }] },
-    { cells: [{ block: 'jobPhotos' }] },
-  ],
-};
+const BLOCKS = ['jobSummary', 'jobChecklist', 'jobPhotos'];
 
-const TREE = {
+/** Checklist with the job's status beside it, then the photos; the summary hidden. */
+const LAYOUT = {
   protocol: 1,
   data: { job: { resource: 'jobs.get', input: { jobId: { bind: 'slot.jobId' } } } },
-  root: { type: 'text', value: { bind: 'data.job.status' } },
+  root: {
+    type: 'stack',
+    children: [
+      {
+        type: 'columns',
+        children: [
+          { type: 'hostBlock', block: 'jobChecklist' },
+          { type: 'text', value: { bind: 'data.job.status' } },
+        ],
+      },
+      { type: 'hostBlock', block: 'jobPhotos' },
+    ],
+  },
 };
 
-function panel(feature: string, panelId = 'equipment') {
+function panel(feature = 'job-workbench', tree: unknown = LAYOUT, panelId = 'job-details-main') {
   return {
     feature,
     panelId,
-    tree: TREE,
+    tree,
     data: { job: { resource: 'jobs.get', input: { jobId: 'job_1' } } },
   };
 }
@@ -75,27 +79,36 @@ function build(): EachformServer {
     authorize: () => allowed,
     resolve: ({ input }) => ({ id: input.jobId, status: 'in_progress' }),
   });
-  for (const block of ['jobSummary', 'jobChecklist', 'jobPhotos']) {
-    experimentalBlock(server, block, { version: '1.0.0', description: block, props: JobRef });
+  for (const [block, label] of [
+    ['jobSummary', 'Summary'],
+    ['jobChecklist', 'Inspection'],
+    ['jobPhotos', 'Photos'],
+  ] as const) {
+    server.block(block, { version: '1.0.0', description: `${label} card.`, label, props: JobRef });
   }
-  experimentalRegion(server, REGION, {
+  server.region(REGION, {
     version: '1.0.0',
     description: 'Main column of the job page.',
+    label: 'The job page',
     context: JobRef,
-    modes: ['replace'],
-    blocks: ['jobSummary', 'jobChecklist', 'jobPhotos'],
+    blocks: BLOCKS,
     permissions: ['jobs.read'],
     resources: ['jobs.get'],
-    replacements: {
-      'job-workbench': WORKBENCH,
-      'photo-review': { rows: [{ cells: [{ block: 'jobPhotos' }] }] },
+    accessClasses: {
+      'job-anchored': {
+        description: 'Records about this job.',
+        anchor: { entity: 'job', context: 'jobId' },
+        operations: ['list', 'read'],
+        authorize: () => true,
+      },
     },
+    catalog: { authorable: true },
   });
   return server;
 }
 
 const resolve = (context: unknown = TENANT_A, regionContext: Record<string, unknown> = {}) =>
-  experimentalResolveRegion(eachform, context, {
+  eachform.resolveRegion(context, {
     region: REGION,
     context: { jobId: 'job_1', ...regionContext },
   });
@@ -109,82 +122,91 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  eachform.close();
   await runtime.close();
 });
 
 describe('registration', () => {
-  it('exports the region as a slot and the blocks as components, nothing more', () => {
+  it('exports the region with its blocks in the contract', () => {
     const { bundle } = eachform.exportContract();
-    expect(Object.keys(bundle.slots)).toEqual([REGION]);
-    expect(Object.keys(bundle.components).toSorted()).toEqual([
-      'jobChecklist',
-      'jobPhotos',
-      'jobSummary',
-    ]);
-    expect(JSON.stringify(bundle)).not.toContain('job-workbench');
-    expect(JSON.stringify(bundle)).not.toContain('replace');
+    expect(bundle.slots[REGION]?.region).toEqual({ modes: ['replace'], blocks: BLOCKS });
+    expect(Object.keys(bundle.components).toSorted()).toEqual(BLOCKS.toSorted());
+    expect(JSON.stringify(bundle)).not.toContain('job-anchored');
   });
 
-  it('refuses blocks and layouts that do not fit the region', () => {
+  it('describes the region, its blocks and access classes in the catalog', () => {
+    const { catalog } = eachform.exportCatalog();
+    const region = catalog.capabilities[`slot:${REGION}`];
+    expect(region).toMatchObject({ authorable: true, label: 'The job page' });
+    expect(region?.relationships).toEqual(
+      expect.arrayContaining(
+        BLOCKS.map((block) => ({ type: 'places', target: `component:${block}` })),
+      ),
+    );
+    expect(catalog.capabilities['component:jobChecklist']).toMatchObject({
+      label: 'Inspection',
+      authorable: false,
+    });
+    expect(catalog.storage?.surfaces[REGION]?.accessClasses['job-anchored']?.operations).toEqual([
+      'list',
+      'read',
+    ]);
+    expect(catalog.renderer.nodes).toEqual(expect.arrayContaining(['hostBlock', 'columns']));
+    expect(catalog.renderer.pageNodes).not.toContain('hostBlock');
+  });
+
+  it('refuses regions that do not fit their blocks', () => {
     const base = {
       version: '1.0.0',
       description: 'x',
+      label: 'X',
       context: JobRef,
-      modes: ['replace'] as const,
       permissions: ['jobs.read'],
     };
     const attempt = (name: string, extra: Record<string, unknown>) => () =>
-      experimentalRegion(eachform, name, { ...base, blocks: ['jobSummary'], ...extra });
+      eachform.region(name, { ...base, blocks: ['jobSummary'], ...extra });
     expect(attempt('a.one', { blocks: ['jobMissing'] })).toThrow(/not registered/);
     expect(attempt('a.two', { blocks: ['jobSummary', 'jobSummary'] })).toThrow(/twice/);
     expect(attempt('a.three', { modes: ['append'] })).toThrow(/modes/);
-    expect(
-      attempt('a.four', { replacements: { x: { rows: [{ cells: [{ block: 'jobPhotos' }] }] } } }),
-    ).toThrow(/not a block of this region/);
+    expect(attempt('a.four', { timeoutMs: 10 })).toThrow(/timeoutMs/);
     expect(
       attempt('a.five', {
-        replacements: { x: { rows: [{ cells: [{ panel: 'p' }, { panel: 'p' }] }] } },
-      }),
-    ).toThrow(/placed twice/);
-    expect(
-      attempt('a.six', {
-        replacements: {
-          x: { rows: [{ cells: [{ block: 'jobSummary', props: { jobId: 'b' } }] }] },
+        accessClasses: {
+          'job-anchored': {
+            description: 'x',
+            anchor: { entity: 'job', context: 'jobId' },
+            operations: ['list', 'create'],
+            authorize: () => true,
+          },
         },
       }),
-    ).toThrow(/exactly one of block or panel/);
-    expect(attempt('a.seven', { replacements: { Bad_Id: { rows: [] } } })).toThrow(/feature id/);
-    expect(
-      attempt('a.eight', {
-        replacements: {
-          x: { rows: [{ cells: [1, 2, 3, 4].map(() => ({ block: 'jobSummary' })) }] },
-        },
-      }),
-    ).toThrow(/1-3 cells/);
-    for (const name of ['a.one', 'a.two', 'a.three', 'a.four', 'a.five', 'a.six', 'a.eight']) {
+    ).toThrow(/only lists and reads/);
+    for (const name of ['a.one', 'a.two', 'a.three', 'a.four', 'a.five']) {
       expect(Object.keys(eachform.exportContract().bundle.slots)).not.toContain(name);
     }
   });
 
-  it('refuses a block whose props are not the region context', () => {
-    experimentalBlock(eachform, 'jobWide', {
+  it('refuses a block whose props are not the region context, or without a label', () => {
+    eachform.block('jobWide', {
       version: '1.0.0',
       description: 'Takes more than a job reference.',
+      label: 'Wide',
       props: z.strictObject({ jobId: z.string().max(64), customerId: z.string() }),
     });
     expect(() =>
-      experimentalRegion(eachform, 'b.one', {
+      eachform.region('b.one', {
         version: '1.0.0',
         description: 'x',
+        label: 'X',
         context: JobRef,
-        modes: ['replace'],
         blocks: ['jobWide'],
       }),
     ).toThrow(EachformConfigError);
     expect(() =>
-      experimentalBlock(eachform, 'job.dotted', {
+      eachform.block('job.dotted', {
         version: '1.0.0',
         description: 'x',
+        label: 'X',
         props: JobRef,
       }),
     ).toThrow(/component name/);
@@ -192,66 +214,69 @@ describe('registration', () => {
 });
 
 describe('resolution', () => {
-  it('is the default when nothing occupies the region', async () => {
+  it('is the default, with the blocks in order, when nothing lays out the region', async () => {
     expect(await resolve()).toEqual({
       status: 'default',
       region: REGION,
       reason: 'no_replacement',
+      blocks: BLOCKS,
     });
   });
 
-  it('replaces the region for the occupying feature with its layout and served panel', async () => {
-    served = [panel('job-workbench')];
+  it("serves the tenant's signed layout with its data and the blocks it places", async () => {
+    served = [panel()];
     const result = await resolve();
     expect(result).toMatchObject({
       status: 'replaced',
       feature: 'job-workbench',
-      layout: WORKBENCH,
       blocks: ['jobChecklist', 'jobPhotos'],
     });
     if (result.status !== 'replaced') throw new Error('unreachable');
-    expect(result.panels).toHaveLength(1);
-    expect(result.panels[0]?.data).toEqual({ job: { id: 'job_1', status: 'in_progress' } });
-    // The runtime got the region context and trusted identity only.
+    expect(result.panel.data).toEqual({ job: { id: 'job_1', status: 'in_progress' } });
     const sent = JSON.parse(runtime.requests.at(-1)?.body.toString('utf8') ?? '{}');
     expect(sent.slot).toBe(REGION);
     expect(sent.slotContext).toEqual({ jobId: 'job_1' });
   });
 
-  it('ignores features without a trusted layout', async () => {
-    served = [panel('installation-compliance', 'inspection-panel')];
-    expect(await resolve()).toMatchObject({ status: 'default', reason: 'no_replacement' });
-    expect(capture.events.map((e) => e.event)).toContain('eachform.region.ignored_features');
+  it('refuses a layout with a block the region does not offer, whatever the runtime says', async () => {
+    const tree = structuredClone(LAYOUT);
+    tree.root.children[1] = { type: 'hostBlock', block: 'customerNotes' };
+    served = [panel('job-workbench', tree)];
+    expect(await resolve()).toMatchObject({ status: 'default', reason: 'withheld' });
+    expect(capture.events.map((e) => e.event)).toContain('eachform.region.refused');
   });
 
-  it('applies neither replacement when two occupy the region (exclusive occupancy)', async () => {
-    served = [panel('job-workbench'), panel('photo-review', 'photos')];
+  it('applies no layout when two features lay out the region', async () => {
+    served = [panel('job-workbench'), panel('photo-review')];
     expect(await resolve()).toMatchObject({ status: 'default', reason: 'conflict' });
     const conflict = capture.events.find((e) => e.event === 'eachform.region.conflict');
-    expect(conflict?.level).toBe('warn');
     expect(conflict?.fields['features']).toBe('job-workbench photo-review');
   });
 
-  it('is the default when the host withholds a placed panel (a denied actor)', async () => {
+  it('is the default, with none of the data, for an actor the host refuses', async () => {
     allowed = false;
-    served = [panel('job-workbench')];
+    served = [panel()];
     const result = await resolve();
     expect(result).toMatchObject({ status: 'default', reason: 'withheld' });
     expect(JSON.stringify(result)).not.toContain('in_progress');
   });
 
-  it('is the default when the runtime does not answer or is an impostor', async () => {
-    served = [panel('job-workbench')];
+  it('is the default when the runtime is down, an impostor or slower than the region allows', async () => {
+    served = [panel()];
     runtime.handler = () => ({ status: 503, body: { error: 'unavailable' } });
     const down = await resolve();
     expect(down).toMatchObject({ status: 'default', reason: 'unavailable' });
     expect(down.status === 'default' ? down.diagnosticId : undefined).toMatch(/.+/);
     runtime.handler = (request) => ({ ...respond(request), sign: false });
     expect(await resolve()).toMatchObject({ status: 'default', reason: 'unavailable' });
+    runtime.handler = (request) => ({ ...respond(request), delayMs: 2000 });
+    const started = performance.now();
+    expect(await resolve()).toMatchObject({ status: 'default', reason: 'unavailable' });
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 
   it('is the default for a bad context or no signed-in user, without a runtime call', async () => {
-    served = [panel('job-workbench')];
+    served = [panel()];
     expect(await resolve(TENANT_A, { extra: 1 })).toMatchObject({ reason: 'bad_context' });
     expect(await resolve(null)).toMatchObject({ reason: 'signed_out' });
     expect(runtime.requests).toHaveLength(0);
@@ -259,23 +284,20 @@ describe('resolution', () => {
 
   it('throws for a region the host never registered', async () => {
     await expect(
-      experimentalResolveRegion(eachform, TENANT_A satisfies TrustedContext, {
-        region: 'nope.region',
-        context: {},
-      }),
+      eachform.resolveRegion(TENANT_A satisfies TrustedContext, { region: 'nope', context: {} }),
     ).rejects.toThrow(/not registered/);
   });
 });
 
 describe('regionBlocks', () => {
-  it('keeps only the placed blocks; nothing for the default', async () => {
-    served = [panel('job-workbench')];
+  it('keeps only the blocks a resolution shows', async () => {
     const elements = { jobSummary: 'summary', jobChecklist: 'checklist', jobPhotos: 'photos' };
+    served = [panel()];
     expect(regionBlocks(await resolve(), elements)).toEqual({
       jobChecklist: 'checklist',
       jobPhotos: 'photos',
     });
     served = [];
-    expect(regionBlocks(await resolve(), elements)).toEqual({});
+    expect(regionBlocks(await resolve(), elements)).toEqual(elements);
   });
 });

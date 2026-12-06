@@ -462,6 +462,8 @@ export interface PageSurfaceOptions<C extends SchemaSource, THost = undefined> {
 export interface ComponentOptions {
   readonly version: string;
   readonly description: string;
+  /** Short name people read (a host block's card title, e.g. `Inspection`). Catalog only. */
+  readonly label?: string;
   readonly props: SchemaSource;
   /** Capability Catalog metadata ({@link CatalogOptions}). Not part of the contract. */
   readonly catalog?: CatalogOptions;
@@ -520,6 +522,23 @@ export interface RegisteredSlot {
       }
     | undefined;
   readonly catalog?: CatalogOptions | undefined;
+  /** Set when the slot is a replaceable region (`EachformServer.region`, ADR-0031). */
+  readonly region?: RegisteredRegion | undefined;
+}
+
+/** What makes a slot a replaceable region (ADR-0031). */
+export interface RegisteredRegion {
+  /** The host blocks a layout may place, in the order of the host's default screen. */
+  readonly blocks: readonly string[];
+  /** Short name people read (e.g. `The job page`). Catalog only. */
+  readonly label: string | undefined;
+  /**
+   * The region as a page surface (its access classes, read-only), so a layout reads feature
+   * records exactly as a page does.
+   */
+  readonly surface: RegisteredPageSurface;
+  /** How long a render waits for the runtime before showing the default, in ms. */
+  readonly timeoutMs: number;
 }
 
 /** A registered access class (see {@link AccessClassOptions}). */
@@ -557,6 +576,7 @@ export interface RegisteredComponent {
   readonly name: string;
   readonly version: string;
   readonly description: string;
+  readonly label?: string | undefined;
   readonly props: CompiledSchema;
   readonly catalog?: CatalogOptions | undefined;
 }

@@ -8,6 +8,7 @@ import type {
   AccessClassOptions,
   PageSurfaceOptions,
   RegisteredPageSurface,
+  RegisteredRegion,
   RegisteredSlot,
   SlotOptions,
   SlotRecordOptions,
@@ -68,6 +69,7 @@ export function registerSlot<C extends SchemaSource, THost>(
   state: ServerState,
   name: string,
   options: SlotOptions<C, THost>,
+  region?: (slot: RegisteredSlot) => RegisteredRegion,
 ): void {
   const label = `slot ${name}`;
   assertNew(state.slots, name, label);
@@ -84,7 +86,7 @@ export function registerSlot<C extends SchemaSource, THost>(
   // THost only types the host's own hook; the SDK passes the host object through untouched.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
   const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
-  const record: RegisteredSlot = {
+  const slot: RegisteredSlot = {
     name,
     version: options.version,
     description: options.description,
@@ -95,6 +97,7 @@ export function registerSlot<C extends SchemaSource, THost>(
     records,
     catalog: checkCatalogOptions(label, options.catalog),
   };
+  const record: RegisteredSlot = region ? { ...slot, region: region(slot) } : slot;
   commitRegistration(
     state,
     label,

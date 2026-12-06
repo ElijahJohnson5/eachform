@@ -54,11 +54,6 @@
       "@eachform/source": "./src/storage/redis.ts",
       "types": "./dist/storage/redis.d.ts",
       "default": "./dist/storage/redis.js"
-    },
-    "./regions-experimental": {
-      "@eachform/source": "./src/regions-experimental.ts",
-      "types": "./dist/regions-experimental.d.ts",
-      "default": "./dist/regions-experimental.js"
     }
   },
   "publishConfig": {
@@ -94,10 +89,6 @@
       "./storage/redis": {
         "types": "./dist/storage/redis.d.ts",
         "default": "./dist/storage/redis.js"
-      },
-      "./regions-experimental": {
-        "types": "./dist/regions-experimental.d.ts",
-        "default": "./dist/regions-experimental.js"
       }
     }
   },
