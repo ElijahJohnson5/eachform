@@ -1,17 +1,28 @@
 /**
  * Synthetic data and scripted Studio responses for the FieldOps concept demo. FieldOps, its
- * customers and every record here are fictional. Nothing is generated: each scenario's request
- * and proposed outline are fixed text.
+ * customers and every record here are fictional. Nothing is generated: each scenario's request,
+ * Studio's reply and the publish outcome are fixed text. The scenarios follow what the real
+ * Studio built, routed to review or refused in the M5′ rehearsal (docs/m5/rehearsal/report.md),
+ * so the demo shows nothing today's primitives can't express.
  */
 
-export type ScenarioId = 'equipment' | 'compliance' | 'team';
+export type ScenarioId = 'equipment' | 'issues' | 'compliance';
 
-/** Where the scripted Studio flow is: previewing, mid-publish, or (simulated) published. */
+/** Where the scripted Studio flow is: a draft, mid-publish, or (simulated) published. */
 export type Stage = 'preview' | 'publishing' | 'published';
 
 export interface OutlineGroup {
   readonly heading: string;
   readonly items: readonly string[];
+}
+
+/**
+ * What the provider's publish policy decides for this change: it goes live at once, or it waits
+ * for the provider's review. The reason is how Studio says it, in the admin's terms.
+ */
+export interface PolicyOutcome {
+  readonly kind: 'live' | 'review';
+  readonly reason: string;
 }
 
 export interface Scenario {
@@ -20,15 +31,18 @@ export interface Scenario {
   readonly tenant: string;
   readonly requester: string;
   readonly request: string;
-  /** What the assistant settled before proposing, in the customer's words. */
+  /** What the assistant settled before drafting, in the customer's words. */
   readonly clarification: string;
   readonly outline: readonly OutlineGroup[];
+  /** Part of the request Studio can't build, said the way Studio says it. */
+  readonly declined?: string;
   /** Host capabilities the provider exposed that this feature uses. */
   readonly capabilities: readonly string[];
   /** Navigation entry the feature adds, or null when it lives on an existing page. */
   readonly navItem: string | null;
   readonly activeNav: string;
   readonly audience: string;
+  readonly policy: PolicyOutcome;
 }
 
 export const DEMO_TODAY = '2026-12-03';
@@ -42,28 +56,72 @@ export const scenarios: readonly Scenario[] = [
     request:
       'Add an equipment tracker with serial numbers, service dates and the jobs each unit was serviced on.',
     clarification:
-      'Should technicians be able to edit equipment? You said dispatchers keep the records, so technicians get read-only access.',
+      'Who keeps the records? You said dispatchers do, so dispatchers and admins edit and supervisors can only view.',
     outline: [
       {
         heading: 'Pages',
-        items: ['Equipment list and detail, in the main navigation'],
+        items: ['Equipment list and detail, in FieldOps’s navigation'],
       },
       {
         heading: 'Data',
         items: [
-          'Equipment records: serial, model, site, last and next service, notes',
-          'Links to FieldOps jobs, shown only when the viewer can see that job',
+          'Equipment records: serial, model, site, service dates, notes',
+          'Links to FieldOps jobs, shown only when the viewer can open that job',
         ],
       },
       {
         heading: 'Access',
-        items: ['Dispatchers and admins edit', 'Technicians view'],
+        items: ['Dispatchers and admins edit', 'Supervisors view'],
       },
     ],
-    capabilities: ['jobs.list (read)', 'sites.list (read)', 'Feature records'],
+    capabilities: ['jobs.list (read)', 'Feature records'],
     navItem: 'Equipment',
     activeNav: 'Equipment',
-    audience: "Northwind's dispatchers and technicians",
+    audience: "Northwind's dispatchers and supervisors",
+    policy: {
+      kind: 'live',
+      reason: 'FieldOps’s rules let this change go live right away.',
+    },
+  },
+  {
+    id: 'issues',
+    tab: 'Issue board',
+    tenant: 'Harbor Electric',
+    requester: 'Mei, service manager',
+    request:
+      'Track customer issues against jobs on a board from open to resolved, with how many are open and how many are urgent.',
+    clarification:
+      'Who can close an issue? You said only supervisors, so anyone can start work on a card, but only supervisors can move it to Resolved.',
+    outline: [
+      {
+        heading: 'Pages',
+        items: ['Issue board, grouped by status, in FieldOps’s navigation'],
+      },
+      {
+        heading: 'Data',
+        items: ['Issues: job, summary, priority (a choice), status'],
+      },
+      {
+        heading: 'Moves',
+        items: [
+          'Open → In progress: anyone who can open the page',
+          'In progress → Resolved: supervisors',
+        ],
+      },
+      {
+        heading: 'At a glance',
+        items: ['Open issues', 'Urgent and not resolved'],
+      },
+    ],
+    capabilities: ['jobs.list (read)', 'Feature records'],
+    navItem: 'Issues',
+    activeNav: 'Issues',
+    audience: "Harbor's supervisors and dispatchers",
+    policy: {
+      kind: 'review',
+      reason:
+        'Moving cards changes records in a way FieldOps’s rules don’t cover, so FieldOps reviews this change before it goes live.',
+    },
   },
   {
     id: 'compliance',
@@ -71,62 +129,30 @@ export const scenarios: readonly Scenario[] = [
     tenant: 'Ridgeline Solar',
     requester: 'Amara, head of installs',
     request:
-      'Require an inspection checklist and three verified photos for commercial jobs, and supervisor approval above $5,000.',
+      'Require an inspection checklist and three verified photos before commercial jobs can be completed.',
     clarification:
-      'I read “above $5,000” as commercial jobs over $5,000. Standard jobs can be completed as they are today.',
-    outline: [
-      {
-        heading: 'Placement',
-        items: ['Installation compliance panel on the job page'],
-      },
-      {
-        heading: 'Data',
-        items: ['Inspection checklist answers for each job'],
-      },
-      {
-        heading: 'Rule, checked when a job is completed',
-        items: [
-          'Commercial jobs need a complete checklist and 3 verified photos',
-          'Commercial jobs over $5,000 also need supervisor approval',
-        ],
-      },
-    ],
-    capabilities: [
-      'jobs.get (read)',
-      'Verified photos and approvals (FieldOps records)',
-      'job.beforeComplete (rule hook)',
-    ],
-    navItem: null,
-    activeNav: 'Jobs',
-    audience: "Ridgeline's installers and supervisors",
-  },
-  {
-    id: 'team',
-    tab: 'Team workspace',
-    tenant: 'Harbor Electric',
-    requester: 'Mei, install team lead',
-    request:
-      'Create a workspace for the installation team with our open jobs and handoff notes between shifts.',
-    clarification:
-      'Which jobs count as the installation team’s? I’ll use open jobs assigned to members of the Installation team in FieldOps.',
+      'I’ve drafted a list of commercial jobs still waiting for an inspection, and a checklist that records the inspection in FieldOps itself.',
     outline: [
       {
         heading: 'Pages',
-        items: ['Install team workspace, visible to the Installation team'],
+        items: ['Inspections: commercial jobs waiting for one, and the checklist'],
       },
       {
-        heading: 'Data',
-        items: ['Handoff notes and a “needs handoff” flag on each job'],
-      },
-      {
-        heading: 'Views',
-        items: ['All open jobs, flagged for handoff, due today'],
+        heading: 'Uses a FieldOps action',
+        items: ['Recording an inspection on the job, with FieldOps’s own checks'],
       },
     ],
-    capabilities: ['jobs.list (read)', 'teams.members (read)', 'Feature records'],
-    navItem: 'Install team',
-    activeNav: 'Install team',
-    audience: "Harbor's Installation team",
+    declined:
+      'Studio can’t add rules that block an action in the app yet, so completing a job works as it does today. Ask FieldOps to add this rule for you.',
+    capabilities: ['jobs.list (read)', 'jobs.get (read)', 'jobs.recordInspection (action)'],
+    navItem: 'Inspections',
+    activeNav: 'Inspections',
+    audience: "Ridgeline's supervisors",
+    policy: {
+      kind: 'review',
+      reason:
+        'Recording an inspection calls a FieldOps action that isn’t on its no-review list, so FieldOps reviews this change before it goes live.',
+    },
   },
 ];
 
@@ -197,120 +223,99 @@ export const equipment: readonly EquipmentRecord[] = [
   },
 ];
 
-export interface TeamJob {
+export type IssueStatus = 'open' | 'progress' | 'resolved';
+
+export const ISSUE_COLUMNS: readonly { readonly id: IssueStatus; readonly label: string }[] = [
+  { id: 'open', label: 'Open' },
+  { id: 'progress', label: 'In progress' },
+  { id: 'resolved', label: 'Resolved' },
+];
+
+export type IssueRole = 'supervisor' | 'dispatcher';
+
+export interface Issue {
   readonly id: string;
-  readonly title: string;
-  readonly site: string;
-  readonly technician: string;
-  readonly due: string;
-  readonly flagged: boolean;
-  readonly note: string;
+  readonly job: string;
+  readonly summary: string;
+  readonly urgent: boolean;
+  readonly status: IssueStatus;
 }
 
-export const teamJobs: readonly TeamJob[] = [
+export const issues: readonly Issue[] = [
   {
-    id: 'J-3310',
-    title: 'Panel upgrade to 200 A',
-    site: '41 Oak St',
-    technician: 'Luis Ortega',
-    due: DEMO_TODAY,
-    flagged: true,
-    note: 'Utility disconnect booked for 2 pm. Meter seal still on site.',
+    id: 'is-1',
+    job: 'J-3310',
+    summary: 'Breaker trips when the dryer runs',
+    urgent: true,
+    status: 'open',
   },
   {
-    id: 'J-3314',
-    title: 'EV charger, 6 bays',
-    site: 'Dunmore Apartments',
-    technician: 'Priya Nair',
-    due: DEMO_TODAY,
-    flagged: false,
-    note: '',
+    id: 'is-2',
+    job: 'J-3314',
+    summary: 'Charger bay 3 shows a ground fault',
+    urgent: true,
+    status: 'progress',
   },
   {
-    id: 'J-3321',
-    title: 'New service drop',
-    site: 'Kiln Yard Studios',
-    technician: 'Luis Ortega',
-    due: '2026-12-04',
-    flagged: false,
-    note: '',
+    id: 'is-3',
+    job: 'J-3292',
+    summary: 'Cover plate left off in the garage',
+    urgent: false,
+    status: 'open',
   },
   {
-    id: 'J-3326',
-    title: 'Generator transfer switch',
-    site: 'Brookside Vet',
-    technician: 'Sam Whitford',
-    due: '2026-12-05',
-    flagged: true,
-    note: 'Owner wants a walkthrough before cutover. Call ahead.',
+    id: 'is-4',
+    job: 'J-3321',
+    summary: 'Meter base needs a new seal',
+    urgent: false,
+    status: 'progress',
   },
   {
-    id: 'J-3329',
-    title: 'Warehouse lighting retrofit',
-    site: 'Ashby Foods',
-    technician: 'Priya Nair',
-    due: '2026-12-08',
-    flagged: false,
-    note: '',
+    id: 'is-5',
+    job: 'J-3288',
+    summary: 'Outdoor outlet cover cracked',
+    urgent: false,
+    status: 'resolved',
   },
 ];
 
-/** The compliance job as FieldOps stores it, plus the synthetic evidence the demo can toggle. */
-export interface ComplianceState {
-  readonly kind: 'commercial' | 'standard';
-  readonly valueDollars: number;
-  readonly checklist: {
-    readonly panels: boolean;
-    readonly wiring: boolean;
-    readonly labels: boolean;
-  };
-  readonly photos: readonly {
-    readonly id: string;
-    readonly label: string;
-    readonly verified: boolean;
-  }[];
-  readonly supervisorApproved: boolean;
-}
-
-export const initialCompliance: ComplianceState = {
-  kind: 'commercial',
-  valueDollars: 7800,
-  checklist: { panels: true, wiring: true, labels: false },
-  photos: [
-    { id: 'p1', label: 'Array, east', verified: true },
-    { id: 'p2', label: 'Array, west', verified: true },
-    { id: 'p3', label: 'Inverter', verified: false },
-    { id: 'p4', label: 'Labels', verified: false },
-  ],
-  supervisorApproved: false,
-};
-
-export const REQUIRED_VERIFIED_PHOTOS = 3;
-export const APPROVAL_THRESHOLD_DOLLARS = 5000;
-
 /**
- * The compliance rule from the scenario, deterministic: commercial jobs need a complete checklist
- * and three verified photos; commercial jobs over $5,000 also need supervisor approval. Returns
- * every unmet requirement, in a fixed order.
+ * The board's granted moves, deterministic: anyone who can open the page starts work on an open
+ * issue; only a supervisor resolves one. A card offers exactly the moves its viewer is granted,
+ * and the host would refuse any other.
  */
-export function complianceProblems(state: ComplianceState): string[] {
-  if (state.kind !== 'commercial') return [];
-  const problems: string[] = [];
-  const { panels, wiring, labels } = state.checklist;
-  if (!(panels && wiring && labels)) {
-    problems.push('Finish the inspection checklist.');
-  }
-  const verified = state.photos.filter((photo) => photo.verified).length;
-  if (verified < REQUIRED_VERIFIED_PHOTOS) {
-    problems.push(
-      `Verify ${REQUIRED_VERIFIED_PHOTOS - verified} more photo${REQUIRED_VERIFIED_PHOTOS - verified === 1 ? '' : 's'} (${verified} of ${REQUIRED_VERIFIED_PHOTOS} verified).`,
-    );
-  }
-  if (state.valueDollars > APPROVAL_THRESHOLD_DOLLARS && !state.supervisorApproved) {
-    problems.push('Get supervisor approval: this commercial job is over $5,000.');
-  }
-  return problems;
+export function allowedMoves(status: IssueStatus, role: IssueRole): IssueStatus[] {
+  if (status === 'open') return ['progress'];
+  if (status === 'progress' && role === 'supervisor') return ['resolved'];
+  return [];
 }
+
+export interface InspectionJob {
+  readonly id: string;
+  readonly title: string;
+  readonly customer: string;
+  /** Verified by FieldOps itself; the feature only reads the count. */
+  readonly verifiedPhotos: number;
+}
+
+export const inspectionJobs: readonly InspectionJob[] = [
+  {
+    id: 'J-2207',
+    title: 'Rooftop array, 48 panels',
+    customer: 'Cedar Point Storage',
+    verifiedPhotos: 2,
+  },
+  { id: 'J-2211', title: 'Carport array, 36 panels', customer: 'Alder Medical', verifiedPhotos: 3 },
+  { id: 'J-2215', title: 'Ground mount, 120 panels', customer: 'Wexford Farms', verifiedPhotos: 4 },
+];
+
+export const INSPECTION_CHECKLIST = [
+  { key: 'panels', label: 'Panels secured' },
+  { key: 'wiring', label: 'Wiring checked' },
+  { key: 'labels', label: 'Labels applied' },
+] as const;
+
+export type ChecklistKey = (typeof INSPECTION_CHECKLIST)[number]['key'];
 
 /** Days from the demo's fixed "today" to an ISO date (negative when overdue). */
 export function daysFromToday(isoDate: string): number {
