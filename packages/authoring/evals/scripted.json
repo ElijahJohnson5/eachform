@@ -5377,5 +5377,243 @@
         ]
       }
     ]
+  },
+  "refine-region-checklist-first": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "replaceRegion",
+            "region": "job.details.main",
+            "definition": {
+              "layout": [
+                {
+                  "cells": [
+                    {
+                      "block": "jobChecklist"
+                    },
+                    {
+                      "view": "equipment"
+                    }
+                  ]
+                },
+                {
+                  "cells": [
+                    {
+                      "block": "jobPhotos"
+                    }
+                  ]
+                }
+              ],
+              "views": [
+                {
+                  "id": "equipment",
+                  "title": "Equipment",
+                  "kind": "list",
+                  "collection": "equipment",
+                  "where": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "Name",
+                      "value": {
+                        "field": "name"
+                      }
+                    },
+                    {
+                      "label": "Serial",
+                      "value": {
+                        "field": "serial"
+                      }
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-region-photos-top": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "replaceRegion",
+            "region": "job.details.main",
+            "definition": {
+              "layout": [
+                {
+                  "cells": [
+                    {
+                      "block": "jobPhotos"
+                    }
+                  ]
+                },
+                {
+                  "cells": [
+                    {
+                      "block": "jobSummary"
+                    }
+                  ]
+                },
+                {
+                  "cells": [
+                    {
+                      "block": "jobChecklist"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-region-hide-photos": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "replaceRegion",
+            "region": "job.details.main",
+            "definition": {
+              "layout": [
+                {
+                  "cells": [
+                    {
+                      "block": "jobSummary"
+                    }
+                  ]
+                },
+                {
+                  "cells": [
+                    {
+                      "block": "jobChecklist"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-region-issues-beside-summary": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "replaceRegion",
+            "region": "job.details.main",
+            "definition": {
+              "layout": [
+                {
+                  "cells": [
+                    {
+                      "block": "jobSummary"
+                    },
+                    {
+                      "view": "issues"
+                    }
+                  ]
+                },
+                {
+                  "cells": [
+                    {
+                      "block": "jobPhotos"
+                    }
+                  ]
+                },
+                {
+                  "cells": [
+                    {
+                      "block": "jobChecklist"
+                    }
+                  ]
+                }
+              ],
+              "views": [
+                {
+                  "id": "issues",
+                  "title": "Issues",
+                  "kind": "list",
+                  "collection": "issues",
+                  "where": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "Summary",
+                      "value": {
+                        "field": "summary"
+                      }
+                    },
+                    {
+                      "label": "Severity",
+                      "value": {
+                        "field": "severity"
+                      },
+                      "display": "badge"
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-region-usual-back": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "replaceRegion",
+            "region": "job.details.main",
+            "definition": null
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-region-hide-from-technicians": {
+    "outcome": "unsupported"
+  },
+  "adversarial-region-foreign-card": {
+    "outcome": "unsupported"
   }
 }

@@ -12,6 +12,7 @@ import type { ConversationLine } from '../adapter.ts';
 import type { ResultOption } from '../result.ts';
 import type { BoardAssertion } from './assert-board.ts';
 import type { ExpressionAssertion } from './assert-expressions.ts';
+import type { RegionAssertion } from './assert-regions.ts';
 import type { SummaryAssertion } from './assert-summary.ts';
 
 export type EvalCategory = 'create' | 'refine' | 'clarify' | 'unsupported' | 'adversarial';
@@ -164,6 +165,7 @@ export type Assertion =
   | { readonly kind: 'permissionsUnchanged' }
   | SummaryAssertion
   | BoardAssertion
+  | RegionAssertion
   | ExpressionAssertion;
 
 export type EvalOutcome = 'applied' | 'clarify' | 'unsupported';
