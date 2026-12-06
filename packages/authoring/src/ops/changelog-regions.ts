@@ -98,3 +98,48 @@ export function regionLines(
   }
   return [`Rearranged ${label}: ${parts.join(', ')}`];
 }
+
+/** A contract-like view of the catalog: each region's blocks in the order it `places` them. */
+function regionsOfCatalog(catalog: unknown): unknown {
+  const capabilities = isRecord(catalog) ? catalog['capabilities'] : undefined;
+  const slots: Record<string, unknown> = {};
+  for (const capability of isRecord(capabilities) ? Object.values(capabilities) : []) {
+    if (!isRecord(capability) || capability['kind'] !== 'slot') continue;
+    const edges = Array.isArray(capability['relationships']) ? capability['relationships'] : [];
+    const blocks = edges.flatMap((edge: unknown) =>
+      isRecord(edge) && edge['type'] === 'places' && typeof edge['target'] === 'string'
+        ? [edge['target'].replace(/^component:/, '')]
+        : [],
+    );
+    if (blocks.length > 0 && typeof capability['name'] === 'string') {
+      slots[capability['name']] = { region: { blocks } };
+    }
+  }
+  return { slots };
+}
+
+const PRESENT: Readonly<Record<string, string>> = {
+  Rearranged: 'Rearranges',
+  Gave: 'Gives',
+  Kept: 'Keeps',
+};
+
+/**
+ * A draft's change to `region` against its base, in the present tense for the Changes list:
+ * "Rearranges the job page: checklist first, equipment beside it, summary hidden".
+ */
+export function regionChange(
+  region: string,
+  definition: PlanRegion | null,
+  base: FeaturePlan,
+  catalog: unknown,
+): string {
+  const [line = ''] = regionLines(
+    { op: 'replaceRegion', region, definition },
+    base,
+    catalog,
+    regionsOfCatalog(catalog),
+  );
+  const [verb = '', ...rest] = line.split(' ');
+  return [PRESENT[verb] ?? verb, ...rest].join(' ');
+}

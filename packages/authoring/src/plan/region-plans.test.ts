@@ -2,6 +2,7 @@ import { regionTreeProblems, validateValue } from '@eachform/protocol';
 import type { FeaturePlan, PlanRegion } from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
+import { changesOf } from '../review.ts';
 import { checkPlan } from './check.ts';
 import { lowerPlan } from './lower.ts';
 import { REGION, regionHost, regionPlan } from './test-regions.ts';
@@ -99,5 +100,25 @@ describe('region plans', () => {
       ];
     });
     expect(codes(plan)).toContain('plan.region.view_kind');
+  });
+
+  it('lists a layout change in the draft’s changes, in the tenant’s words', () => {
+    const plan = regionPlan(host);
+    const base: FeaturePlan = { ...plan, regions: {} };
+    expect(changesOf(base, plan, host.catalog)).toEqual([
+      {
+        kind: 'region_layout',
+        subject: REGION,
+        before: null,
+        after: 'Rearranges the job page: checklist first, equipment beside it, summary hidden',
+      },
+    ]);
+    expect(changesOf(plan, base, host.catalog)).toMatchObject([
+      {
+        kind: 'region_layout',
+        before: 'custom',
+        after: 'Gives the job page its usual layout back',
+      },
+    ]);
   });
 });

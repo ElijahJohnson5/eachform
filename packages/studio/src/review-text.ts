@@ -168,6 +168,11 @@ export function changeText(change: ReviewChange, candidate: Review, words: Revie
       if (added.length === 0) return `On ${page}, no longer: ${removed.join('; ')}.`;
       return `On ${page}: ${added.join('; ')} (was: ${removed.join('; ')}).`;
     }
+    case 'region_layout':
+      // The engine says it in the tenant's words (ADR-0031): "Rearranges the job page: …".
+      return typeof change.after === 'string'
+        ? `${change.after}.`
+        : 'Changes the layout of a page of the app.';
     case 'page_layout':
       return `Rearranges ${quoted(pageTitle(candidate, change.subject))}: the same information, in a different order or layout.`;
     case 'collection_added':

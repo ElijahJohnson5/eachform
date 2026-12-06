@@ -92,8 +92,8 @@ export function conversationView(
         preview: previewOf(evaluation.lowered, fixtures),
         review: reviewOf(plan, permissionText),
         changes: blank
-          ? navigationFirst(after, changesOf(before, after))
-          : changesOf(before, after),
+          ? navigationFirst(after, changesOf(before, after, catalog))
+          : changesOf(before, after, catalog),
         // Notes in the administrator's words; developer-only warnings are left out.
         warnings: tenantNotes(evaluation.draft.warnings, pageTitles(plan.pages), words),
         outline: outlineOf(plan, catalog, start.published),
