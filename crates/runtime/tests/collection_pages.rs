@@ -368,33 +368,53 @@ fn a_read_only_board_needs_only_the_list() {
     assert_eq!(ops, ["list", "create"]);
 }
 
+/// A panel a feature plan places on a host page: this job's records through the access class,
+/// and a link to the feature's own page.
+#[test]
+fn a_slot_tree_lists_records_with_an_access_class_and_links_to_its_pages() {
+    let fixture = items_fixture();
+    fixture.edit_json(SLOT_TREE, |t| {
+        t["data"]["list"] = json!({
+            "query": { "collection": "items", "where": { "jobId": { "bind": "slot.jobId" } } }
+        });
+        let root = t["root"].take();
+        t["root"] = json!({
+            "type": "stack",
+            "children": [root, { "type": "link", "label": "Items", "page": "items" }]
+        });
+    });
+    fixture.refresh_digests();
+    let installations = load(&fixture).unwrap();
+    assert_eq!(installations.installations("tenant-a").len(), 1);
+}
+
 #[test]
 fn page_only_constructs_and_unsafe_pages_are_refused() {
     type Edit = Box<dyn Fn(&Fixture)>;
     let cases: Vec<(&str, Edit, &str)> = vec![
         (
-            "a slot tree with a query",
+            "a slot tree listing a collection without an access class",
             Box::new(|f: &Fixture| {
                 f.edit_json(SLOT_TREE, |t| {
-                    t["data"]["list"] = json!({ "query": { "collection": "items" } });
+                    t["data"]["list"] = json!({ "query": { "collection": "inspections" } });
                 });
                 f.refresh_digests();
             }),
-            "data `list`: a slot tree cannot query records (pages only)",
+            "data `list`: collection `inspections` has no access class; a slot lists records only through one",
         ),
         (
-            "a slot tree with a link",
+            "a slot tree linking to a page the feature does not have",
             Box::new(|f: &Fixture| {
                 f.edit_json(SLOT_TREE, |t| {
                     let root = t["root"].take();
                     t["root"] = json!({
                         "type": "stack",
-                        "children": [root, { "type": "link", "label": "Items", "page": "items" }]
+                        "children": [root, { "type": "link", "label": "Items", "page": "elsewhere" }]
                     });
                 });
                 f.refresh_digests();
             }),
-            "a slot tree cannot have links (pages only)",
+            "link to `elsewhere`: not a page of this feature",
         ),
         (
             "a page tree with a button",

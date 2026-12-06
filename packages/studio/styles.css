@@ -1023,6 +1023,115 @@
   font-size: 0.875rem;
 }
 
+/*
+ * Home opened from a page. The accent edge marks "this page": on its heading, and on the prompt
+ * that adds to it, so what is added here reads as belonging to the page the person came from.
+ * Drafts keep the marker yellow and squared paper; the page keeps the accent.
+ */
+.ef-here {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 16px;
+}
+
+.ef-here::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ef-color-accent);
+}
+
+.ef-here__title {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.ef-here__lead {
+  max-width: 60ch;
+  color: var(--ef-color-muted);
+  font-size: 0.9375rem;
+}
+
+.ef-page-home .ef-prompt__label {
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.ef-prompt__box[data-here] {
+  border-top: 3px solid var(--ef-color-accent);
+}
+
+.ef-home__back {
+  align-self: flex-start;
+  margin: -12px 0 -16px -10px;
+}
+
+.ef-here-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--ef-radius);
+  background: var(--ef-color-surface);
+}
+
+.ef-here-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 60ch;
+}
+
+.ef-here-card__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.ef-here-card__lead {
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
+}
+
+/* Everything that is not about this page: present, but second. */
+.ef-elsewhere {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 20px;
+  border-top: 1px solid var(--ef-color-line);
+}
+
+.ef-elsewhere__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.ef-elsewhere__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@container ef-home (min-width: 640px) {
+  .ef-here-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+}
+
 /* Editor ---------------------------------------------------------------------------------------- */
 
 .ef-editor,

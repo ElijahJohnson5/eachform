@@ -94,6 +94,7 @@ export function toolLoopAuthor(
           },
           published: request.published,
           fixtures: undefined,
+          ...(request.place === undefined ? {} : { place: request.place }),
         }),
         conversation: request.conversation,
         message: request.message,

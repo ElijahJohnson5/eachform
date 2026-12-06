@@ -3046,5 +3046,100 @@
         }
       ]
     }
+  },
+  {
+    "id": "place-create-equipment-here",
+    "category": "create",
+    "base": "blank",
+    "place": "job.details.sidebar",
+    "request": "Add the equipment we brought to this job here: what it is, who has it and when it is due back.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "collectionCount",
+          "delta": 1
+        },
+        {
+          "kind": "collection",
+          "match": {
+            "anchor": "job"
+          }
+        },
+        {
+          "kind": "page",
+          "match": {
+            "surface": "job.details.sidebar",
+            "collection": "new",
+            "viewKind": "list",
+            "navigation": false
+          }
+        },
+        {
+          "kind": "page",
+          "match": {
+            "surface": "custom.page",
+            "collection": "new",
+            "viewKind": "create"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "place-job-glance-here",
+    "category": "create",
+    "base": "blank",
+    "place": "job.details.sidebar",
+    "request": "Show the job's photo and checklist progress right here, at a glance.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "pageCount",
+          "delta": 1
+        },
+        {
+          "kind": "collectionCount",
+          "delta": 0
+        },
+        {
+          "kind": "page",
+          "match": {
+            "surface": "job.details.sidebar",
+            "resource": "jobs.get",
+            "navigation": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "place-refine-equipment-here",
+    "category": "refine",
+    "base": "equipment-management",
+    "place": "job.details.sidebar",
+    "request": "Show the equipment of this job right here on the job page, so people don't have to open another page.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "collectionCount",
+          "delta": 0
+        },
+        {
+          "kind": "pageCount",
+          "delta": 1
+        },
+        {
+          "kind": "page",
+          "match": {
+            "surface": "job.details.sidebar",
+            "collection": "equipment",
+            "viewKind": "list"
+          }
+        }
+      ]
+    }
   }
 ]

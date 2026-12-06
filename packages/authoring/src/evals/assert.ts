@@ -94,6 +94,7 @@ function pageMatches(plan: FeaturePlan, before: FeaturePlan, match: PageMatch): 
   for (const [pageId, page] of Object.entries(plan.pages)) {
     if (page === undefined) continue;
     if (match.audience && !sameRoles(page.audience?.roles, match.audience)) continue;
+    if (match.surface !== undefined && page.surface !== match.surface) continue;
     if (match.navigation !== undefined && (page.navigation !== undefined) !== match.navigation) {
       continue;
     }

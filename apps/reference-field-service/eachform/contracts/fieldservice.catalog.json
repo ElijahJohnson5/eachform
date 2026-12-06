@@ -244,9 +244,10 @@
       "version": "1.0.0"
     },
     "slot:job.details.sidebar": {
-      "authorable": false,
+      "authorable": true,
       "description": "Sidebar of the job details page. The context is a hint; the job is re-resolved.",
       "kind": "slot",
+      "meaning": "A panel in the sidebar of one job page, beside the job details, for everyone who can open that job. The context names the job shown.",
       "name": "job.details.sidebar",
       "permissions": ["jobs.read", "inspections.write"],
       "relationships": [
@@ -257,6 +258,12 @@
         {
           "target": "action:jobs.recordInspection",
           "type": "triggers"
+        },
+        {
+          "entity": "job",
+          "field": "/jobId",
+          "target": "resource:jobs.get",
+          "type": "names"
         }
       ],
       "schemas": {
@@ -780,6 +787,18 @@
           }
         },
         "recordContext": "recordId"
+      },
+      "job.details.sidebar": {
+        "accessClasses": {
+          "job-anchored": {
+            "anchor": {
+              "context": "jobId",
+              "entity": "job"
+            },
+            "description": "Records about this job: visible to whoever can see the job. Panels only read and list them; forms are on feature pages.",
+            "operations": ["list", "read"]
+          }
+        }
       }
     },
     "viewKinds": ["action", "board", "create", "detail", "edit", "list", "summary"]

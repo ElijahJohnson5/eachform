@@ -13,7 +13,7 @@ import type { TurnsState } from './editor-turns.ts';
 import { readAuthoringView } from './read.ts';
 import { CONTEXT_CHANGED, StudioRequestError, problemText, studioRequest } from './request.ts';
 import { useStudioSession } from './session.tsx';
-import { rememberConversation } from './storage.ts';
+import { rememberConversation, rememberPlace } from './storage.ts';
 import type { AuthoringView } from './types.ts';
 
 /** How often a build or a request under way is followed. */
@@ -63,6 +63,7 @@ export function useConversation(
   resume: string | null,
   prompt: string | null,
   called: string | null = null,
+  place: string | null = null,
 ): ConversationState {
   const { client, fail, refresh } = useStudioSession();
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
@@ -88,8 +89,9 @@ export function useConversation(
         next.conversation.id,
         next.conversation.base?.artifactDigest ?? null,
       );
+      if (place !== null) rememberPlace(client.instance, next.conversation.feature, place);
     },
-    [client.instance],
+    [client.instance, place],
   );
 
   const report = useCallback(
@@ -143,6 +145,7 @@ export function useConversation(
     reload: reloadNow,
     fail,
     conversationId: id,
+    place,
   });
   const { send } = turns;
 

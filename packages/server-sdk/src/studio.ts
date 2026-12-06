@@ -90,6 +90,8 @@ export interface StudioBootstrap extends StudioCapabilities {
   readonly authoring: {
     readonly features: readonly string[] | null;
     readonly blank: boolean;
+    /** Host slots "Add something here" can draft a panel in (the engine's `places`). */
+    readonly places: readonly string[];
   } | null;
   /**
    * How Studio previews drafts (E4, ADR-0030): `live-read-only` when the environment's publish
@@ -367,6 +369,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
     ? {
         features: options.authoringFeatures ? [...options.authoringFeatures] : null,
         blank: options.authoringBlank === true,
+        places: [...(options.authoring.places ?? [])],
       }
     : null;
 

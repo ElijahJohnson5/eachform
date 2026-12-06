@@ -11,9 +11,9 @@ import type { ReactNode } from 'react';
 import { useStudioConfig } from './config.tsx';
 import { Editor } from './editor.tsx';
 import { History } from './history.tsx';
-import { Home } from './home.tsx';
 import { liveChanges, liveVersions } from './live-changes.ts';
 import { OfferView } from './offer.tsx';
+import { HomeRoute, Rearrange } from './page-home.tsx';
 import { readBootstrap, readFeatures, reportsAuthoring } from './read.ts';
 import { CONTEXT_CHANGED, StudioRequestError, problemText, studioRequest } from './request.ts';
 import type { StudioClient } from './request.ts';
@@ -57,7 +57,7 @@ const EMPTY_ENTRY: StudioEntry = {};
 function screen(route: Route): ReactNode {
   switch (route.name) {
     case 'home':
-      return <Home />;
+      return <HomeRoute all={route.all === true} startNew={route.start === 'new'} />;
     case 'editor':
       return (
         <Editor
@@ -66,8 +66,11 @@ function screen(route: Route): ReactNode {
           conversation={route.conversation}
           prompt={route.prompt}
           called={route.called ?? null}
+          place={route.place ?? null}
         />
       );
+    case 'rearrange':
+      return <Rearrange region={route.region} />;
     case 'offer':
       return <OfferView key={route.offer} feature={route.feature} offer={route.offer} />;
     default:
@@ -184,6 +187,11 @@ export function StudioApp({
       window.removeEventListener('focus', onFocus);
     };
   }, [ready, following, refresh]);
+
+  // Opened again from another place while on Home: Home is about that place again.
+  useEffect(() => {
+    setRoute((current) => (current.name === 'home' ? { name: 'home' } : current));
+  }, [entry]);
 
   const navigate = useCallback((next: Route) => {
     setRoute(next);

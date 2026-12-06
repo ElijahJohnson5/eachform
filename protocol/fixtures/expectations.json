@@ -1005,7 +1005,7 @@
     },
     "invalid/capability-catalog/storage-unknown-surface.json": {
       "stage": "semantic",
-      "reason": "storage names a surface that is not a page surface capability"
+      "reason": "storage names a surface that is neither a page surface nor a slot capability"
     },
     "invalid/capability-catalog/unknown-relationship-target.json": {
       "stage": "semantic",

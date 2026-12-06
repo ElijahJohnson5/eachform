@@ -13,7 +13,7 @@ import { withTimeout } from './async.ts';
 import { Denied } from './denied.ts';
 import type { JsonObject } from './json-data.ts';
 import { movableBoards } from './panel-boards.ts';
-import { PanelDrop } from './panel-scope.ts';
+import { PanelDrop, accessSurface } from './panel-scope.ts';
 import type { PanelScope } from './panel-scope.ts';
 import { queryOrder } from './query-order.ts';
 import type { RecordOrder } from './query-order.ts';
@@ -69,6 +69,7 @@ export interface CheckedPanel {
  */
 export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPanel {
   const { deps, slot } = scope;
+  const surface = accessSurface(scope);
   // The host decides what a slot may trigger, whatever the runtime asks for.
   for (const [name, resolved] of Object.entries(panel.actions ?? {})) {
     if (!slot.actions.has(name))
@@ -89,8 +90,8 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
       continue;
     }
     if ('query' in request) {
-      // Queries exist on pages only (the runtime refuses them in slot trees).
-      if (!scope.page) throw new PanelDrop('queries_not_allowed_in_slot');
+      // Queries list records through an access class: on pages, and in slots that have some.
+      if (!surface) throw new PanelDrop('queries_not_allowed_in_slot');
       const source = Object.hasOwn(panel.tree.data, key) ? panel.tree.data[key] : undefined;
       const aggregate = source && 'query' in source ? source.query.aggregate : undefined;
       entries.push({
@@ -148,13 +149,16 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
       throw new PanelDrop('collection_not_granted', { collection });
     }
   }
-  // Deny by default: the host must say how records here are authorized.
+  // Deny by default: the host must say how records here are authorized. On a page every
+  // collection goes through an access class; in a slot, a collection that names one of the
+  // slot's access classes does, and any other keeps the slot's record rule.
   const records = scope.page ? undefined : slot.records;
-  if (scope.page) {
-    for (const [collection, operations] of used) {
-      const declared = panel.collections?.[collection]?.access;
+  let legacy = false;
+  for (const [collection, operations] of used) {
+    const declared = panel.collections?.[collection]?.access;
+    if (surface && (scope.page || declared)) {
       if (!declared) throw new PanelDrop('collection_without_access', { collection });
-      const accessClass = scope.page.accessClasses.get(declared.class);
+      const accessClass = surface.accessClasses.get(declared.class);
       if (!accessClass) {
         throw new PanelDrop('access_class_unknown', { collection, detail: declared.class });
       }
@@ -164,15 +168,16 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
         }
       }
       access.set(collection, { accessClass, anchor: declared.anchor });
+      continue;
     }
-  } else {
+    // A list goes through an access class only.
+    if (operations.has('list')) throw new PanelDrop('queries_not_allowed_in_slot');
     if (!records) throw new PanelDrop('records_not_allowed_in_slot');
-    for (const collection of used.keys()) {
-      // The host's own allowlist, whatever the runtime says (WP-P2R finding 6).
-      if (records.collections && !records.collections.has(`${panel.feature}\n${collection}`)) {
-        throw new PanelDrop('collection_not_allowed_in_slot', { collection });
-      }
+    // The host's own allowlist, whatever the runtime says (WP-P2R finding 6).
+    if (records.collections && !records.collections.has(`${panel.feature}\n${collection}`)) {
+      throw new PanelDrop('collection_not_allowed_in_slot', { collection });
     }
+    legacy = true;
   }
   if (!deps.storage) throw new PanelDrop('storage_not_configured');
   let store: FeatureStore;
@@ -187,7 +192,7 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
     if (!(error instanceof StorageError)) throw error;
     throw new PanelDrop('invalid_collection', { detail: error.code });
   }
-  return { entries, access, records, store };
+  return { entries, access, records: legacy ? records : undefined, store };
 }
 
 /**
@@ -208,7 +213,7 @@ export async function authorizeAccess(
   recordId?: string,
 ): Promise<void> {
   const { accessClass } = access;
-  const surface = scope.page?.name;
+  const surface = accessSurface(scope)?.name;
   if (surface === undefined || !accessClass.operations.has(operation)) {
     throw new PanelDrop('record_unauthorized', { collection, detail: operation });
   }

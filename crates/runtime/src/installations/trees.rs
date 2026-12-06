@@ -34,19 +34,38 @@ fn nodes(root: &UiNode) -> Vec<&UiNode> {
     out
 }
 
-/// A slot tree has none of the page-only constructs (rule 12): no `query` source, no `link`
-/// node, no `createRecord` form and no form with `steps` (records reached through access classes
-/// exist on pages only).
-pub(super) fn check_slot_tree(tree: &UiTree) -> Result<(), String> {
-    if let Some(key) = tree.queries.keys().next() {
-        return Err(format!(
-            "data `{key}`: a slot tree cannot query records (pages only)"
-        ));
+/// A slot tree (rule 12, as amended for panels feature plans place on host pages): a `query`
+/// source only over a collection with an access class (the host lists records in a slot only
+/// through one); links, board card links and summary tile links only to a page of the same
+/// feature; no `createRecord` form and no form with `steps` (those stay on pages).
+pub(super) fn check_slot_tree(
+    manifest: &FeatureManifest,
+    tree: &UiTree,
+    storage: Option<&FeatureStorage>,
+) -> Result<(), String> {
+    for (key, query) in &tree.queries {
+        let has_access = storage
+            .and_then(|storage| storage.collections.get(&query.collection))
+            .is_some_and(|collection| collection.access.is_some());
+        if !has_access {
+            return Err(format!(
+                "data `{key}`: collection `{}` has no access class; a slot lists records only through one",
+                query.collection
+            ));
+        }
     }
     for node in nodes(&tree.root) {
         match node {
-            UiNode::Link { .. } => {
-                return Err("a slot tree cannot have links (pages only)".to_owned());
+            UiNode::Link { page: slug, .. } => opens_own_page(manifest, slug)?,
+            UiNode::Board { links, .. } => {
+                for link in links.iter().flatten() {
+                    opens_own_page(manifest, &link.page)?;
+                }
+            }
+            UiNode::Summary { tiles, .. } => {
+                for link in tiles.iter().flatten().filter_map(|tile| tile.link.as_ref()) {
+                    opens_own_page(manifest, &link.page)?;
+                }
             }
             UiNode::Form { id, submit, .. } if submit.create_record.is_some() => {
                 return Err(format!(
@@ -145,6 +164,15 @@ pub(super) fn check_page_tree(
         }
     }
     Ok(())
+}
+
+/// A link from a slot panel may open only a page of the same feature (the host maps its slug).
+fn opens_own_page(manifest: &FeatureManifest, slug: &str) -> Result<(), String> {
+    if manifest.pages.values().any(|page| page.slug == slug) {
+        Ok(())
+    } else {
+        Err(format!("link to `{slug}`: not a page of this feature"))
+    }
 }
 
 /// A link from `page` may open only a page of the same feature on the same surface.

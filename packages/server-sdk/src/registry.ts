@@ -318,6 +318,16 @@ export interface SlotOptions<C extends SchemaSource, THost = undefined> {
    * none: panels that read or save records are dropped. Not part of the contract.
    */
   readonly records?: SlotRecordOptions<THost>;
+  /**
+   * Access classes by name, as on a page surface ({@link PageSurfaceOptions.accessClasses}): how
+   * panels in this slot reach a feature's own records anchored to the slot context (a list of
+   * the equipment on this job). A collection whose `access.class` names one is read and listed
+   * through it (queries included), with the class's roles and `authorize` on every record; any
+   * other collection keeps the {@link records} rule. Creating records stays on pages. Required
+   * for a slot that feature plans may place panels in (`catalog: { authorable: true }`). Not part
+   * of the contract.
+   */
+  readonly accessClasses?: Readonly<Record<string, AccessClassOptions<THost>>>;
   /** Capability Catalog metadata ({@link CatalogOptions}). Not part of the contract. */
   readonly catalog?: CatalogOptions;
 }
@@ -355,7 +365,7 @@ export interface AccessAuthorizeArgs<THost = undefined> {
   readonly context: TrustedContext;
   /** The host's own object `resolveContext` returned as `host` (stays in the process). */
   readonly host: THost;
-  /** The page surface. */
+  /** The page surface, or the slot a panel reads from. */
   readonly surface: string;
   /** Feature and collection, from the runtime's authenticated resolution. */
   readonly feature: string;
@@ -519,6 +529,8 @@ export interface RegisteredSlot {
         readonly collections: ReadonlySet<string> | undefined;
       }
     | undefined;
+  /** Access classes for panels' own records (host-side; catalog metadata only). */
+  readonly accessClasses?: ReadonlyMap<string, RegisteredAccessClass>;
   readonly catalog?: CatalogOptions | undefined;
 }
 

@@ -3,8 +3,11 @@
  * draft, its storage document and the feature's synthetic fixtures, in the shape the host's
  * preview renderer (`@eachform/react/preview`, ADR-0020) takes. It is never an installable
  * artifact: no build, no signature, no grants. Fixture records of collections the draft does not
- * declare are left out.
+ * declare are left out. A panel the draft puts in a host slot (manifest `ui`) is listed with the
+ * pages, with its `slot` set and its plan page's id and slug, so it previews like a page.
  */
+
+import type { FeaturePlan } from '@eachform/protocol';
 
 import type { PreviewFixtures } from './fixtures.ts';
 import type { LoweredBundle } from './plan/lower.ts';
@@ -16,6 +19,8 @@ export interface DraftPreviewPage {
   readonly title: string;
   readonly audience: readonly string[] | null;
   readonly navigation: { readonly label: string; readonly order: number } | null;
+  /** The host slot a panel goes in; `null` for a page. */
+  readonly slot: string | null;
   readonly tree: unknown;
 }
 
@@ -63,10 +68,11 @@ function choicesOf(
   return out;
 }
 
-/** The preview package of a lowered draft. */
+/** The preview package of a lowered draft; `plan` names its panels' pages. */
 export function previewOf(
   bundle: LoweredBundle,
   fixtures: PreviewFixtures | undefined,
+  plan?: FeaturePlan,
 ): DraftPreview {
   const files = new Map(bundle.files.map((file) => [file.path, file.text]));
   const manifestPages = bundle.manifest.pages ?? {};
@@ -80,6 +86,24 @@ export function previewOf(
       title: page.title,
       audience: page.audience?.roles ?? null,
       navigation: page.navigation ?? null,
+      slot: null,
+      tree: text === undefined ? null : JSON.parse(text),
+    });
+  }
+  for (const [slot, file] of Object.entries(bundle.manifest.ui)) {
+    if (file === undefined) continue;
+    const text = files.get(file.path);
+    // The panel's plan page: `ui/<page id>.json` (`lower.ts`).
+    const id = file.path.replace(/^ui\//, '').replace(/\.json$/, '');
+    const planned = plan?.pages[id];
+    if (planned === undefined) continue;
+    pages.push({
+      id,
+      slug: planned.slug,
+      title: planned.title,
+      audience: null,
+      navigation: null,
+      slot,
       tree: text === undefined ? null : JSON.parse(text),
     });
   }

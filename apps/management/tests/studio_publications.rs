@@ -434,3 +434,33 @@ async fn a_runtime_failure_after_approval_shows_as_failed_with_what_to_do(app: A
 
     Ok(())
 }
+
+/// Studio opened on a host page asks which of the tenant's features already show there: the
+/// installed revision's slots are the tenant's own, and another tenant of the same environment,
+/// which has nothing installed, learns nothing about them.
+#[laravel::test]
+async fn the_features_say_where_the_installed_revision_shows_for_that_tenant_only(
+    app: Application,
+) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let fx = fixture().await;
+    let broker = broker(&fx, &["tenant-a", "tenant-b"]).await;
+    offered(&app, &fx).await;
+
+    let mine = app.get(FEATURES).token(&session(&app, &broker, "tenant-a").await).await;
+    mine.assert_ok();
+    let feature = &mine.json()["features"][0];
+    assert_eq!(feature["feature"], FEATURE);
+    assert_eq!(feature["active"]["slots"], json!(["job.details.sidebar"]));
+
+    let theirs = app.get(FEATURES).token(&session(&app, &broker, "tenant-b").await).await;
+    theirs.assert_ok();
+    let body = theirs.json();
+    let feature = &body["features"][0];
+    assert_eq!(feature["feature"], FEATURE);
+    assert_eq!(feature["active"], Value::Null);
+    // What tenant-b may see is the offer it could start using, never tenant-a's installation.
+    assert_eq!(feature["history"], json!([]));
+
+    Ok(())
+}

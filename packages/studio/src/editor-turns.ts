@@ -88,8 +88,14 @@ export function useTurns(input: {
   readonly reload: () => Promise<void>;
   readonly fail: (error: unknown) => void;
   readonly conversationId: string | undefined;
+  /**
+   * The host slot this conversation drafts for ("Add something here"): sent with every request
+   * so the model places what it builds there. A hint; the relay and the checker decide.
+   */
+  readonly place?: string | null;
 }): TurnsState {
   const { client, show, reload, fail, conversationId } = input;
+  const place = input.place ?? null;
   const current = useRef(input.view);
   current.current = input.view;
   const [working, setWorking] = useState<Working | null>(null);
@@ -272,7 +278,12 @@ export function useTurns(input: {
             `authoring/conversations/${conversation}/turns`,
             'POST',
             {
-              body: { message: text, expectedVersion: base.conversation.version, turnId },
+              body: {
+                message: text,
+                expectedVersion: base.conversation.version,
+                turnId,
+                ...(place === null ? {} : { place: { slot: place } }),
+              },
               accept: 'text/event-stream',
             },
           );
@@ -282,7 +293,7 @@ export function useTurns(input: {
         await follow(conversation, turnId, text, response);
       })();
     },
-    [client, follow],
+    [client, follow, place],
   );
 
   const stop = useCallback(() => {

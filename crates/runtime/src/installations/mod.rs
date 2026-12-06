@@ -54,8 +54,9 @@
 //!
 //! M2 slice 4 additions (feature-owned collections on pages, ADR-0016):
 //!
-//! 12. Page-only constructs (`query` sources, `link` nodes, `createRecord` forms) are refused
-//!     in slot trees. A page tree has no button; each of its forms saves or creates a record
+//! 12. In a slot tree, a `query` source lists only a collection with an access class, and a
+//!     `link` (or a board card or summary tile link) opens only a page of the same feature;
+//!     `createRecord` forms and action sequences are refused (pages only). A page tree has no button; each of its forms saves or creates a record
 //!     and triggers no host action; every collection it reads, lists or writes has a page
 //!     access class (`access`); every link opens a page of the same feature on the same surface.
 //!     (This replaces rule 10's "no form".)

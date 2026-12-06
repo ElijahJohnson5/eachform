@@ -119,7 +119,8 @@ fn load_feature_dir(
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         let mut panel = load_panel(panel_id(&file.path), &bytes)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        check_slot_tree(&panel.tree).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        check_slot_tree(&manifest, &panel.tree, storage.as_ref())
+            .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_references(&manifest, storage.as_ref(), contract, &mut panel)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_servable(id, &panel, generation).map_err(|e| {

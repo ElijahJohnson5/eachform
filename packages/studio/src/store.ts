@@ -10,6 +10,15 @@ export interface StudioEntry {
   readonly surface?: string;
   /** The surface's context, e.g. `{ jobId }`. Previews may use it; the relay never trusts it. */
   readonly context?: Readonly<Record<string, string | number | boolean>>;
+  /**
+   * What the host calls the page, as it reads after "this": `job page` ("Add to this job
+   * page"). Without it Studio says "this page".
+   */
+  readonly page?: string;
+  /** A replaceable region on the page (E6), which "Rearrange this page" opens. */
+  readonly region?: string;
+  /** The feature whose page this is, on a feature page (a hint, like the rest). */
+  readonly feature?: string;
 }
 
 export interface DrawerState {

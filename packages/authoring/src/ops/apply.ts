@@ -221,7 +221,10 @@ export function applyOps(
   const changelog: ChangeLine[] = ops.flatMap((op, index) => {
     const before = states[index] ?? start;
     const after = states[index + 1] ?? result;
-    return changeLines(op, before, after, inputs.contract).map((text) => ({ op: index, text }));
+    return changeLines(op, before, after, inputs.contract, result).map((text) => ({
+      op: index,
+      text,
+    }));
   });
   return { ok: true, plan: result, problems, changelog };
 }

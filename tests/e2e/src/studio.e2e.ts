@@ -371,12 +371,13 @@ describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => 
     expect(saved).toMatchObject({ status: 201, body: { revision: 1 } });
     expect(read).toEqual({ status: 200, body: saved.body });
 
-    // Drawer mode: the job page's Customize button opens the same Studio over the page.
+    // Drawer mode: the job page's Customize button opens the same Studio over the page, about
+    // that page first.
     await page.goto(`/jobs/${JOBS.acmeCommercialHigh.id}`);
     const launcher = page.getByRole('button', { name: 'Customize' });
     await launcher.click();
     const drawer = page.getByRole('dialog', { name: 'Customize FieldOps' });
-    await drawer.getByRole('heading', { name: 'Your customizations' }).waitFor();
+    await drawer.getByRole('heading', { name: 'This job page', exact: true }).waitFor();
     await page.keyboard.press('Escape');
     await drawer.waitFor({ state: 'hidden' });
     expect(await page.evaluate("document.activeElement?.getAttribute('data-testid')")).toBe(

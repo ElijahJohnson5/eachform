@@ -24,6 +24,7 @@ import {
 } from './access.ts';
 import { boardAddedLines, boardLines } from './changelog-board.ts';
 import { expressionLines } from './changelog-expressions.ts';
+import { isSlot, slotNeeding, slotWords } from './changelog-panels.ts';
 import { summaryAddedLine, summaryLines } from './changelog-summary.ts';
 import { viewFieldLines } from './changelog-views.ts';
 import {
@@ -63,6 +64,7 @@ export function changeLines(
   before: FeaturePlan,
   after: FeaturePlan,
   contract: unknown,
+  result?: FeaturePlan,
 ): string[] {
   switch (op.op) {
     case 'setFeatureInfo': {
@@ -75,8 +77,19 @@ export function changeLines(
     case 'setPermissions': {
       const added = op.permissions.filter((name) => !before.permissions.includes(name));
       const removed = before.permissions.filter((name) => !op.permissions.includes(name));
+      // A permission only a panel's slot needs says so: the plan itself never uses it.
+      const why = (name: string): string => {
+        const slot = slotNeeding(contract, result ?? after, name);
+        return slot === undefined ? '' : `, needed to show a panel in ${slotWords(contract, slot)}`;
+      };
+      // With a reason after it, the quoted description loses its own full stop.
+      const requested = (name: string): string => {
+        const reason = why(name);
+        const quoted = permissionWords(contract, name);
+        return `Now requests the permission ${reason === '' ? quoted : quoted.replace(/\.”$/, '”')}${reason}`;
+      };
       const lines = [
-        ...added.map((name) => `Now requests the permission ${permissionWords(contract, name)}`),
+        ...added.map(requested),
         ...removed.map(
           (name) => `No longer requests the permission ${permissionWords(contract, name)}`,
         ),
@@ -154,6 +167,11 @@ export function changeLines(
         ? `, in the navigation as ${quote(page.navigation.label)}`
         : '';
       const audience = page?.audience ? `, for ${roleWords(page.audience.roles)}` : '';
+      if (page !== undefined && isSlot(contract, page.surface)) {
+        return [
+          `Added the panel ${quote(pageName(after, op.page))} to ${slotWords(contract, page.surface)}`,
+        ];
+      }
       return [`Added the page ${quote(pageName(after, op.page))}${navigation}${audience}`];
     }
     case 'removePage': {

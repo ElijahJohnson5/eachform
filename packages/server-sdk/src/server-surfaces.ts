@@ -84,6 +84,12 @@ export function registerSlot<C extends SchemaSource, THost>(
   // THost only types the host's own hook; the SDK passes the host object through untouched.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
   const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
+  const accessClasses = registerAccessClasses(
+    label,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as for records
+    options.accessClasses as Readonly<Record<string, AccessClassOptions<unknown>>> | undefined,
+    contextProperties(context.compiled.json),
+  );
   const record: RegisteredSlot = {
     name,
     version: options.version,
@@ -93,6 +99,7 @@ export function registerSlot<C extends SchemaSource, THost>(
     resources,
     actions,
     records,
+    ...(accessClasses.size > 0 ? { accessClasses } : {}),
     catalog: checkCatalogOptions(label, options.catalog),
   };
   commitRegistration(

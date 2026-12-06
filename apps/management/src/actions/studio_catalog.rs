@@ -136,6 +136,9 @@ async fn feature_view(
                 "observedGeneration": installation.observed_generation,
                 "observedArtifactDigest": installation.observed_artifact_digest,
                 "observedAt": installation.observed_at,
+                // Where the running revision shows in the host app, so Studio opened on a page
+                // can say what is already there (names only, never trees or data).
+                "slots": installed_slots(&artifact),
             });
             (active, history_view(installation).await?)
         }
@@ -153,6 +156,14 @@ async fn feature_view(
     }))
 }
 
+/// The host slots a revision puts panels in (its manifest's `ui` keys), in name order.
+fn installed_slots(artifact: &Artifact) -> Vec<String> {
+    artifact.manifest["ui"]
+        .as_object()
+        .map(|ui| ui.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
 /// What a template is and adds: the revision's description and its pages and collections.
 async fn template_view(artifact: &Artifact) -> laravel::Result<Value> {
     let contents = revision_contents::load(artifact).await?;
@@ -162,7 +173,7 @@ async fn template_view(artifact: &Artifact) -> laravel::Result<Value> {
     Ok(json!({
         "description": description,
         "pages": contents.pages.iter().map(|page| page.page.title.clone()).collect::<Vec<_>>(),
-        "slots": artifact.manifest["ui"].as_object().map(|ui| ui.keys().cloned().collect::<Vec<_>>()),
+        "slots": artifact.manifest["ui"].as_object().map(|_| installed_slots(artifact)),
         "collections": contents.collections(),
     }))
 }
