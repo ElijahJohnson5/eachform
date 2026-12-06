@@ -3333,5 +3333,116 @@
         }
       ]
     }
+  },
+  {
+    "id": "refine-menu-equipment-first-tools",
+    "category": "refine",
+    "base": "blank",
+    "request": "Put Equipment after Jobs and group the rest under Tools.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "menu",
+          "menu": "app.navigation",
+          "profile": "some",
+          "first": "page:equipment",
+          "grouped": {
+            "name": "Tools",
+            "links": ["entry:customers", "entry:team"]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-menu-rename-equipment",
+    "category": "refine",
+    "base": "blank",
+    "request": "Rename Equipment to Gear in the menu.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "menu",
+          "menu": "app.navigation",
+          "profile": "some",
+          "renamed": {
+            "link": "page:equipment",
+            "label": "Gear"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-menu-hide-scheduled",
+    "category": "refine",
+    "base": "blank",
+    "request": "Hide Scheduled jobs from the menu.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "menu",
+          "menu": "app.navigation",
+          "profile": "some",
+          "hidden": ["page:scheduled-jobs"],
+          "visible": ["entry:customers", "entry:team"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-menu-team-first",
+    "category": "refine",
+    "base": "blank",
+    "request": "Move Team in front of Customers in the menu.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "menu",
+          "menu": "app.navigation",
+          "profile": "some",
+          "order": ["entry:team", "entry:customers"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-menu-rename-hide",
+    "category": "refine",
+    "base": "blank",
+    "request": "In the menu, call Customers Clients and hide Team.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "menu",
+          "menu": "app.navigation",
+          "profile": "some",
+          "renamed": {
+            "link": "entry:customers",
+            "label": "Clients"
+          },
+          "hidden": ["entry:team"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "unsupported-menu-hide-jobs",
+    "category": "unsupported",
+    "base": "blank",
+    "request": "Take Jobs out of the menu, nobody here uses it.",
+    "expect": {
+      "outcome": "unsupported",
+      "assert": [
+        {
+          "kind": "unchanged"
+        }
+      ]
+    }
   }
 ]

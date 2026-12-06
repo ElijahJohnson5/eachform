@@ -59,6 +59,7 @@ const ASSERTION_KINDS: ReadonlySet<string> = new Set<Assertion['kind']>([
   'summaryTile',
   'board',
   'region',
+  'menu',
   'condition',
   'computed',
 ]);
