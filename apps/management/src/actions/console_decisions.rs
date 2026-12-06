@@ -265,6 +265,28 @@ pub async fn policy_reading(request: &PublicationRequest, environment: &str) -> 
     }
 }
 
+/// The region layouts a request changes (ADR-0031): the `region.replace` facts of the policy's
+/// decision when the tenant asked (rows of labelled cards and content, hidden cards), for the
+/// review page to describe and sketch. Empty without a policy decision or facts.
+pub async fn region_facts(request: &PublicationRequest) -> laravel::Result<Vec<Value>> {
+    let decision = PublicationDecision::query()
+        .filter(
+            PublicationDecision::publication_request_id.eq(request.id)
+                & PublicationDecision::actor_kind.eq(DecisionActor::Policy),
+        )
+        .order_by(PublicationDecision::created_at.asc())
+        .order_by(PublicationDecision::id.asc())
+        .first()
+        .await?;
+    Ok(decision
+        .and_then(|decision| decision.change_facts)
+        .and_then(|facts| facts["facts"].as_array().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|fact| fact["fact"] == "region.replace")
+        .collect())
+}
+
 /// Who decided each of `requests` last: `policy` or `provider`.
 pub async fn deciders(requests: &[Uuid]) -> laravel::Result<BTreeMap<Uuid, &'static str>> {
     if requests.is_empty() {

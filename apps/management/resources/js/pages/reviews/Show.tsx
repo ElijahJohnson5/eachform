@@ -16,6 +16,7 @@ import { NameThisTenant } from '@/components/installations/tenant-name.tsx';
 import { PagePreview, isPreviewFixtures } from '@/components/preview/page-preview.tsx';
 import { ChangeList } from '@/components/review/change-list.tsx';
 import { DecisionPanel } from '@/components/review/decision-panel.tsx';
+import { RegionLayouts, isRegionFact } from '@/components/review/region-layout.tsx';
 import { WhoItAffects } from '@/components/review/who-it-affects.tsx';
 import { StudioStatePill, TechnicalDetails } from '@/components/status.tsx';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -148,6 +149,15 @@ export default function Show({ org, app, environment, detail }: Props) {
               )}
             </Section>
           )}
+
+          {detail.regions.some(isRegionFact) ? (
+            <Section
+              title="How the page changes"
+              description={`${tenant}’s layout, sketched with the app’s own cards. Their people see it with their own data, as the app allows.`}
+            >
+              <RegionLayouts facts={detail.regions.filter(isRegionFact)} />
+            </Section>
+          ) : null}
 
           <WhoItAffects review={review} vocabulary={detail.vocabulary} />
 

@@ -337,6 +337,8 @@ pub struct ReviewDetail {
     pub binding: Value,
     /// The publish policy's decision when the tenant asked: why it waits (or went live).
     pub policy: Option<PolicyReading>,
+    /// The region layouts it adds, changes or removes (`region.replace` facts, ADR-0031).
+    pub regions: Vec<Value>,
     /// For a restore: the earlier revision's own history with this tenant.
     pub restore: Option<RestoreView>,
     /// The host's descriptions of the permissions and capabilities the revision uses.
@@ -404,6 +406,7 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
         None => None,
     };
     let policy = console_decisions::policy_reading(&request, &environment.name).await?;
+    let regions = console_decisions::region_facts(&request).await?;
     let restore = if request.kind == PublicationKind::Rollback {
         Some(RestoreView {
             version: artifact.version.clone(),
@@ -452,6 +455,7 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
         freshness,
         decided_by,
         policy,
+        regions,
         restore,
         vocabulary: console_vocabulary::of(&environment).await?,
     })
