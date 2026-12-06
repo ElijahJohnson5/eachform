@@ -13,6 +13,8 @@ import { DRAFT_PREVIEW_PARAM } from './draft-param.ts';
 import { draftPageUrl, placedPages, placedPath } from './draft-places.tsx';
 import { EditPanel } from './edit-mode.tsx';
 import type { Batch } from './edit-ops.ts';
+import { EditRefusal, useEditRefusal } from './edit-refusal.tsx';
+import type { EditRefusalText } from './edit-refusal.tsx';
 import type { Working } from './editor-turns.ts';
 import { PreviewCanvas } from './preview-canvas.tsx';
 import type { LivePreview } from './preview-canvas.tsx';
@@ -25,8 +27,13 @@ export interface EditControls {
   readonly on: boolean;
   readonly toggle: () => void;
   readonly busy: boolean;
-  readonly onEdit: (batch: Batch) => void;
-  readonly onUndo: () => void;
+  /** Saves a direct edit (resolves `false` when it was not saved). */
+  readonly onEdit: (batch: Batch) => Promise<boolean> | void;
+  readonly onUndo: () => Promise<boolean> | void;
+  /** The conversation's last refused edit (shown here when it was an edit made here). */
+  readonly refusal?: EditRefusalText | null;
+  /** Loads the latest draft (offered when the draft changed in another window). */
+  readonly onReload?: () => void;
 }
 
 function PreviewActions({
@@ -47,7 +54,7 @@ function PreviewActions({
           data-testid="authoring-undo"
           aria-label={`Undo: ${undo.changes[0] ?? 'the last change'}`}
           disabled={edit.busy}
-          onClick={edit.onUndo}
+          onClick={() => void edit.onUndo()}
         >
           <Icon name="undo" />
           Undo
@@ -83,6 +90,13 @@ export function PreviewPane({
 }): ReactNode {
   const { draft, installed, conversation } = view;
   const session = useStudioSession();
+  // An edit or undo made here that Studio refused says why here, by the edit controls.
+  const own = useEditRefusal(edit.refusal ?? null, draft?.version ?? null);
+  const mine: EditControls = {
+    ...edit,
+    onEdit: (batch) => own.run(() => edit.onEdit(batch)),
+    onUndo: () => own.run(() => edit.onUndo()),
+  };
   const { draftPagePath } = useStudioConfig();
   const drawer = useDrawerState();
   const shownInPlace = useDraftShown();
@@ -173,8 +187,13 @@ export function PreviewPane({
                 }`
               : 'What your team has now, with sample data.'}
         </p>
-        {provisional ? null : <PreviewActions view={view} edit={edit} />}
+        {provisional ? null : <PreviewActions view={view} edit={mine} />}
       </div>
+      <EditRefusal
+        refusal={provisional ? null : own.refusal}
+        testId="edit-refused"
+        onReload={edit.onReload}
+      />
       {session.placement === 'drawer' && shownInPlace ? (
         <div className="ef-inplace" data-testid="draft-in-place">
           <p className="ef-inplace__text">
@@ -201,7 +220,7 @@ export function PreviewPane({
         </p>
       ) : null}
       {edit.on && outline && !provisional ? (
-        <EditPanel outline={outline} busy={edit.busy} onEdit={edit.onEdit} />
+        <EditPanel outline={outline} busy={edit.busy} onEdit={(batch) => void mine.onEdit(batch)} />
       ) : null}
       {preview.fixtures || live ? (
         <PreviewCanvas

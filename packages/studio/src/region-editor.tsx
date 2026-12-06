@@ -11,6 +11,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent, ReactNode } from 'react';
 
 import type { Batch } from './edit-ops.ts';
+import { EditRefusal, useEditRefusal } from './edit-refusal.tsx';
+import type { EditRefusalText } from './edit-refusal.tsx';
 import {
   MAX_CELLS,
   arrangementOf,
@@ -46,6 +48,10 @@ export interface RegionEditorProps {
   readonly busy: boolean;
   /** Saves a batch as the draft (resolves `true` once saved). */
   readonly onSave: (batch: Batch) => Promise<boolean> | void;
+  /** The conversation's last refused edit: shown beside the layout when it was this save. */
+  readonly refusal?: EditRefusalText | null;
+  /** Loads the latest draft (offered when the draft changed in another window). */
+  readonly onReload?: () => void;
 }
 
 /** What is being dragged: a card on the map, a hidden card, or a list to place. */
@@ -54,8 +60,17 @@ type Dragged = { readonly key: string; readonly cell: Cell } | null;
 const lowerFirst = (text: string): string =>
   /^[A-Z][a-z]/.test(text) ? `${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
 
-export function RegionEditor({ region, view, busy, onSave }: RegionEditorProps): ReactNode {
+export function RegionEditor({
+  region,
+  view,
+  busy,
+  onSave,
+  refusal = null,
+  onReload,
+}: RegionEditorProps): ReactNode {
   const session = useStudioSession();
+  // A refused save shows beside the layout, which keeps the admin's arrangement to fix.
+  const own = useEditRefusal(refusal, view.draft?.version ?? null);
   const drawer = useDrawerState();
   const shownInPlace = useDraftShown();
   const uid = useId();
@@ -217,8 +232,9 @@ export function RegionEditor({ region, view, busy, onSave }: RegionEditorProps):
   const lastCard = arrangement.rows.flat().length <= 1;
 
   const save = async () => {
-    const result = await onSave(saveBatch(region, arrangement, region.layout !== null));
-    if (result !== false) setMessage(`Saved. ${region.label} has this layout in the draft.`);
+    const batch = saveBatch(region, arrangement, region.layout !== null);
+    if (await own.run(() => onSave(batch)))
+      setMessage(`Saved. ${region.label} has this layout in the draft.`);
   };
 
   return (
@@ -375,6 +391,12 @@ export function RegionEditor({ region, view, busy, onSave }: RegionEditorProps):
           </button>
         </div>
       ) : null}
+
+      <EditRefusal
+        refusal={dirty ? own.refusal : null}
+        testId="region-refused"
+        onReload={onReload}
+      />
 
       <RegionTray
         title="Hidden"
