@@ -1689,6 +1689,14 @@
   color: #5a6478;
 }
 
+/* A page that shows nothing here, with what to do instead. */
+.ef-sheet div.ef-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
 .ef-preview__writes {
   display: flex;
   flex-direction: column;
@@ -2793,6 +2801,34 @@
 
 .ef-preview__data--live::before {
   background: currentcolor;
+}
+
+/* Which sample record a page about one record shows, and a compact way to pick another. */
+.ef-preview__record {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ef-preview__record-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+.ef-preview__record-name {
+  color: var(--ef-color-ink);
+  font-weight: 600;
+}
+
+.ef-preview__record-select {
+  min-height: 30px;
+  max-width: min(18rem, 100%);
+  font-size: 0.8125rem;
 }
 
 /* The host's link, drawn as itself; its click moves the preview instead. */
