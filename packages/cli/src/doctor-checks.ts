@@ -7,7 +7,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import type { Code } from './codes.ts';
 import { fixFor } from './codes.ts';
 import type { AppShape } from './detect.ts';
 import { DEV_CONFIG } from './dev-config.ts';
@@ -23,6 +22,8 @@ import {
   routeFiles,
   unmappedComponents,
 } from './doctor-files.ts';
+import { ok, problem, skip } from './doctor-finding.ts';
+import type { Finding } from './doctor-finding.ts';
 import {
   catalogConditions,
   catalogKinds,
@@ -35,52 +36,7 @@ import type { ProbeResult } from './probe.ts';
 import { projectPaths } from './project.ts';
 import type { Project } from './project.ts';
 
-export type Status = 'ok' | 'warn' | 'fail' | 'skip';
-
-/** One check's outcome. */
-export interface Finding {
-  readonly id: string;
-  readonly status: Status;
-  readonly detail: string;
-  /** The integration level the check belongs to (0: every app). */
-  readonly level: 0 | 1 | 2 | 3 | 4;
-  /** Needs the control plane (skipped with `--offline`). */
-  readonly controlPlane?: boolean;
-  readonly code?: Code;
-  readonly fix?: string;
-}
-
 type Loaded = Extract<ProbeResult, { ok: true }>;
-
-export const ok = (id: string, level: Finding['level'], detail: string): Finding => ({
-  id,
-  status: 'ok',
-  level,
-  detail,
-});
-export const skip = (
-  id: string,
-  level: Finding['level'],
-  detail: string,
-  controlPlane = false,
-): Finding => ({
-  id,
-  status: 'skip',
-  level,
-  detail,
-  ...(controlPlane ? { controlPlane } : {}),
-});
-export function problem(
-  status: 'warn' | 'fail',
-  id: string,
-  level: Finding['level'],
-  code: Code,
-  detail: string,
-  fix: string = fixFor(code),
-  controlPlane = false,
-): Finding {
-  return { id, status, level, detail, code, fix, ...(controlPlane ? { controlPlane } : {}) };
-}
 
 /** The levels the server's registrations turn on (Level 1 always). */
 export function enabledLevels(loaded: Loaded | undefined): ReadonlySet<number> {

@@ -18,16 +18,9 @@ import { listTenants } from './control-plane.ts';
 import type { TenantRef } from './control-plane.ts';
 import { detectApp } from './detect.ts';
 import type { AppShape } from './detect.ts';
-import {
-  enabledLevels,
-  fileChecks,
-  ok,
-  problem,
-  serverChecks,
-  skip,
-  userChecks,
-} from './doctor-checks.ts';
-import type { Finding } from './doctor-checks.ts';
+import { enabledLevels, fileChecks, serverChecks, userChecks } from './doctor-checks.ts';
+import { ok, problem, skip } from './doctor-finding.ts';
+import type { Finding } from './doctor-finding.ts';
 import { ApiError, CliError, UsageError } from './errors.ts';
 import { listFlag, stringFlag } from './flags.ts';
 import { probeServer } from './probe-project.ts';
