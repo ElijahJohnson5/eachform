@@ -153,8 +153,8 @@ value.
 3. Operation cases: a scripted runtime per the table above (port
    `tests/host-conformance/src/scripted-runtime.ts`), the runner settings above, and a matcher for
    placeholders (`placeholders.ts`). Verify every recorded request signature with the suite key.
-4. Values cases: call the SDK's own value functions (the Rust SDK can use `crates/protocol`
-   where it has them).
+4. Values cases: call the SDK's own value functions. A Rust SDK uses `eachform_protocol::values`,
+   which passes every values case (`crates/protocol/tests/host_sdk_values.rs`).
 5. Run every file; list the cases you skip, with the reason, in your SDK's README.
 
 Regenerate expectations only from the TS SDK: `pnpm --filter @eachform/host-conformance
@@ -202,29 +202,29 @@ Things the cases pin that are easy to get wrong:
 
 ## Checklist
 
-| Case kind                                                             | Status                                  |
-| --------------------------------------------------------------------- | --------------------------------------- |
-| Contract bundle and catalog, bytes and digests                        | done (2 cases), Rust digest cross-check |
-| Refused registrations                                                 | done (3 cases)                          |
-| Signed slot request per trusted context                               | done                                    |
-| Signed guard request (fixed and fresh trace id, `$ref`, big numbers)  | done                                    |
-| Guard input refused before the runtime                                | done                                    |
-| Health probe                                                          | done                                    |
-| Fail closed: missing, wrong-key, wrong-key-id MAC                     | done (slot and guard)                   |
-| Fail closed: timeout, dropped connection                              | done (slot and guard)                   |
-| Fail closed: 4xx, 5xx, authenticated and not                          | done (slot and guard)                   |
-| Fail closed: malformed, BOM, duplicate members, schema, trace id      | done (slot and guard)                   |
-| Runtime `unavailable` outcomes                                        | done                                    |
-| Installation index: stored, every rejection, not found, failed        | done                                    |
-| Outage bypass and its limits                                          | done                                    |
-| Slot route protections (CSRF, origin, type, size, parse, method)      | done                                    |
-| Per-panel host authorization and allowlists                           | done                                    |
-| Values: evaluate/test, field values, stored values, order, day, dates | done                                    |
-| Page, page-submit and submit routes                                   | TODO (DF-5/DF-6)                        |
-| Feature storage                                                       | TODO (DF-5/DF-6)                        |
-| Regions and navigation resolution                                     | TODO (DF-5/DF-6)                        |
-| Actions, audit events                                                 | TODO (DF-5/DF-6)                        |
-| Guard fleet, response size limits, log events                         | TODO (DF-5/DF-6)                        |
+| Case kind                                                             | Status                                   |
+| --------------------------------------------------------------------- | ---------------------------------------- |
+| Contract bundle and catalog, bytes and digests                        | done (2 cases), Rust digest cross-check  |
+| Refused registrations                                                 | done (3 cases)                           |
+| Signed slot request per trusted context                               | done                                     |
+| Signed guard request (fixed and fresh trace id, `$ref`, big numbers)  | done                                     |
+| Guard input refused before the runtime                                | done                                     |
+| Health probe                                                          | done                                     |
+| Fail closed: missing, wrong-key, wrong-key-id MAC                     | done (slot and guard)                    |
+| Fail closed: timeout, dropped connection                              | done (slot and guard)                    |
+| Fail closed: 4xx, 5xx, authenticated and not                          | done (slot and guard)                    |
+| Fail closed: malformed, BOM, duplicate members, schema, trace id      | done (slot and guard)                    |
+| Runtime `unavailable` outcomes                                        | done                                     |
+| Installation index: stored, every rejection, not found, failed        | done                                     |
+| Outage bypass and its limits                                          | done                                     |
+| Slot route protections (CSRF, origin, type, size, parse, method)      | done                                     |
+| Per-panel host authorization and allowlists                           | done                                     |
+| Values: evaluate/test, field values, stored values, order, day, dates | done; Rust: all 158 in `crates/protocol` |
+| Page, page-submit and submit routes                                   | TODO (DF-5/DF-6)                         |
+| Feature storage                                                       | TODO (DF-5/DF-6)                         |
+| Regions and navigation resolution                                     | TODO (DF-5/DF-6)                         |
+| Actions, audit events                                                 | TODO (DF-5/DF-6)                         |
+| Guard fleet, response size limits, log events                         | TODO (DF-5/DF-6)                         |
 
 ## TODO for DF-5 / DF-6
 
