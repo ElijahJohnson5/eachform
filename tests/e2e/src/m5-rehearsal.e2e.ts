@@ -218,9 +218,13 @@ describe('M5′ rehearsal', () => {
 
   it('a page opened from another has a way back, and a refused save says why', async () => {
     const { page } = await signIn(browser, USERS.acmeSupervisor.email, m5.file.appUrl);
-    // Job quality is opened only from Quality reviews' list: it starts with the way back.
+    // Job quality is opened only from Quality reviews' list: it lives under it (ADR-0039), its
+    // old flat URL moves there and its breadcrumbs are the way back.
     await page.goto(`/custom/job-quality?jobId=${JOBS.acmeCompleted.id}`);
-    const back = page.getByRole('link', { name: 'Back to Quality reviews', exact: true });
+    await page.waitForURL(`**/custom/quality-reviews/job-quality?jobId=${JOBS.acmeCompleted.id}`);
+    const back = page
+      .getByRole('navigation', { name: 'Breadcrumb' })
+      .getByRole('link', { name: 'Quality reviews', exact: true });
     await back.waitFor();
     expect(await back.count()).toBe(1);
     // A completed job's records are read-only (the host's rule): FieldOps says so by the form.
