@@ -10,6 +10,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { USERS } from './harness.ts';
+import { navLink } from './main-nav.ts';
 import { signIn } from './pages.ts';
 import { ASK, relayAs, setPreset, startBlankStack } from './studio-blank/stack.ts';
 import {
@@ -140,11 +141,7 @@ describe('E3-b: direct edits with undo, then publish', () => {
     await nextGeneration(before);
 
     const { page: supervisor } = await signIn(browser, USERS.acmeSupervisor.email, stack().appUrl);
-    await supervisor
-      .getByRole('navigation')
-      .first()
-      .getByRole('link', { name: 'Loaner tools' })
-      .click();
+    await (await navLink(supervisor, { name: 'Loaner tools' })).click();
     await supervisor.getByRole('link', { name: 'Tools on loan' }).first().click();
     const loans = supervisor.getByRole('main');
     await loans.getByText('Borrower').first().waitFor();

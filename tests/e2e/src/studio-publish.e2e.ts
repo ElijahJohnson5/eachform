@@ -16,6 +16,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { actionAudit, call, JOBS, sessionCookie, storedRecords, USERS } from './harness.ts';
+import { navLink } from './main-nav.ts';
 import { signIn } from './pages.ts';
 import { approveWaiting } from './reviews.ts';
 import {
@@ -288,11 +289,7 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
     await page.context().close();
 
     const { page: supervisor } = await signIn(browser, USERS.acmeSupervisor.email, stack().appUrl);
-    await supervisor
-      .getByRole('navigation')
-      .first()
-      .getByRole('link', { name: 'Equipment to service' })
-      .waitFor();
+    await navLink(supervisor, { name: 'Equipment to service' });
     await supervisor.goto(`/custom/job-equipment?jobId=${JOB.id}`);
     // The page can show the serial more than once (the list and the record): one is enough.
     await supervisor.getByText('TW-1042', { exact: true }).first().waitFor();

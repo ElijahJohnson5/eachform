@@ -19,6 +19,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { call, sessionCookie, storedRecords, USERS } from './harness.ts';
+import { navLink } from './main-nav.ts';
 import { signIn } from './pages.ts';
 import { approveWaiting } from './reviews.ts';
 import {
@@ -157,11 +158,7 @@ async function approveAndRecord(revision: Revision, conversation: string): Promi
 /** The supervisor's shop page: its menu entry and heading. */
 async function supervisorSees(heading: string): Promise<void> {
   const { page: supervisor } = await signIn(browser, USERS.acmeSupervisor.email, stack().appUrl);
-  await supervisor
-    .getByRole('navigation')
-    .first()
-    .getByRole('link', { name: 'Shop: out of service' })
-    .click();
+  await (await navLink(supervisor, { name: 'Shop: out of service' })).click();
   await supervisor.getByRole('heading', { name: heading, exact: true }).waitFor(LONG);
   await supervisor.getByText('TW-1042', { exact: true }).waitFor();
   await supervisor.context().close();

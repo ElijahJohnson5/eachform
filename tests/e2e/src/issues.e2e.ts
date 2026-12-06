@@ -12,11 +12,12 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getPool } from '../../../apps/reference-field-service/src/server/db/client.ts';
 import { call, e2e, JOBS, sessionCookie, storedRecords, USERS, useFreshData } from './harness.ts';
+import { navLink, navCount } from './main-nav.ts';
 import { signIn as signInAs, waitForSaved } from './pages.ts';
 
 useFreshData();
@@ -216,10 +217,6 @@ async function onlyItem(items: Promise<Item[]>): Promise<Item> {
   return item;
 }
 
-function mainNav(page: Page) {
-  return page.getByRole('navigation').first();
-}
-
 /** Every request went to the app's origin; none to the runtime. */
 function expectAppOnly(requests: readonly string[]): void {
   const origins = new Set(requests.map((url) => new URL(url).origin));
@@ -241,11 +238,11 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     const { page, requests } = await signIn(USERS.acmeSupervisor.email);
     for (const name of NAV_ENTRIES) {
       // oxlint-disable-next-line no-await-in-loop -- one entry at a time
-      await mainNav(page).getByRole('link', { name, exact: true }).waitFor();
+      await navLink(page, { name, exact: true });
     }
 
     // From "Issues by job" to the job's issues, and log one there.
-    await mainNav(page).getByRole('link', { name: 'Issues by job', exact: true }).click();
+    await (await navLink(page, { name: 'Issues by job', exact: true })).click();
     await page.waitForURL('**/custom/issues');
     await page.getByRole('heading', { name: 'Issues by job' }).waitFor();
     await page.locator(`a[href="/custom/job-issues?jobId=${JOB.id}"]`).click();
@@ -268,7 +265,7 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     });
 
     // The queue lists it as open; its status page moves it to in progress.
-    await mainNav(page).getByRole('link', { name: 'Issue queue', exact: true }).click();
+    await (await navLink(page, { name: 'Issue queue', exact: true })).click();
     await page.waitForURL('**/custom/issue-queue');
     await page.getByText('Scratched skylight frame', { exact: true }).waitFor();
     await page.getByRole('link', { name: 'Change status' }).click();
@@ -363,7 +360,7 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     ]);
 
     const { page, requests } = await signIn(USERS.acmeAdmin.email);
-    await mainNav(page).getByRole('link', { name: 'Issue queue', exact: true }).click();
+    await (await navLink(page, { name: 'Issue queue', exact: true })).click();
     await page.waitForURL('**/custom/issue-queue');
     await page.getByText('Invoice total wrong', { exact: true }).waitFor();
     await page.getByText('Crew arrived late', { exact: true }).waitFor();
@@ -384,9 +381,9 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     const { page, requests } = await signIn(USERS.acmeAdmin.email);
     for (const name of NAV_ENTRIES) {
       // oxlint-disable-next-line no-await-in-loop -- one entry at a time
-      expect(await mainNav(page).getByRole('link', { name, exact: true }).count()).toBe(1);
+      expect(await navCount(page, { name, exact: true })).toBe(1);
     }
-    await mainNav(page).getByRole('link', { name: 'Equipment needing attention' }).click();
+    await (await navLink(page, { name: 'Equipment needing attention' })).click();
     await page.waitForURL('**/custom/equipment-attention');
     await page.getByText('Ladder', { exact: true }).waitFor();
     expect(await page.getByText('Ladder marks on wall', { exact: true }).count()).toBe(0);
@@ -397,7 +394,7 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     await page.goto(`/custom/job-issues?jobId=${JOB.id}`);
     await page.getByText('Ladder marks on wall', { exact: true }).waitFor();
     expect(await page.getByText('Ladder', { exact: true }).count()).toBe(0);
-    await mainNav(page).getByRole('link', { name: 'Scheduled jobs', exact: true }).click();
+    await (await navLink(page, { name: 'Scheduled jobs', exact: true })).click();
     await page.waitForURL('**/custom/scheduled-jobs');
     await page.getByText(JOBS.acmeCommercialLow.title, { exact: true }).waitFor();
     expectAppOnly(requests);
@@ -659,7 +656,7 @@ describe('everyone else gets the uniform 404', () => {
     const { page, requests } = await signIn(email);
     for (const name of NAV_ENTRIES) {
       // oxlint-disable-next-line no-await-in-loop -- one entry at a time
-      expect(await mainNav(page).getByRole('link', { name, exact: true }).count()).toBe(0);
+      expect(await navCount(page, { name, exact: true })).toBe(0);
     }
     for (const url of [
       '/custom/issue-queue',

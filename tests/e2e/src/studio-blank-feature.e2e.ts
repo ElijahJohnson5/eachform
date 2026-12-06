@@ -11,6 +11,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { USERS } from './harness.ts';
+import { navLink, navCount } from './main-nav.ts';
 import { signIn } from './pages.ts';
 import { approveWaiting, waitingReview } from './reviews.ts';
 import {
@@ -136,11 +137,7 @@ describe('E3-c: new features from blank, and templates', () => {
 
     // The organization's people use it in the app like any page.
     const { page: supervisor } = await signIn(browser, USERS.acmeSupervisor.email, stack().appUrl);
-    await supervisor
-      .getByRole('navigation')
-      .first()
-      .getByRole('link', { name: 'Loaner tools' })
-      .click();
+    await (await navLink(supervisor, { name: 'Loaner tools' })).click();
     await supervisor.waitForURL('**/custom/tool-loans');
     await supervisor.getByRole('heading', { name: 'Loaner tools' }).waitFor();
     await supervisor.getByText('Rooftop array installation, 48 panels').waitFor();
@@ -223,13 +220,7 @@ describe('E3-c: new features from blank, and templates', () => {
     expect(await own(loaners.feature)).toMatchObject({ name: 'Tool loans' });
 
     const { page } = await signIn(browser, USERS.birchSupervisor.email, stack().appUrl);
-    expect(
-      await page
-        .getByRole('navigation')
-        .first()
-        .getByRole('link', { name: 'Loaner tools' })
-        .count(),
-    ).toBe(0);
+    expect(await navCount(page, { name: 'Loaner tools' })).toBe(0);
     expect((await page.goto('/custom/tool-loans'))?.status()).toBe(404);
     await page.context().close();
   });
