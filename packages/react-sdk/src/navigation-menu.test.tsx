@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { draftOverride } from './draft-override.ts';
 import type { DraftOverride } from './draft-override.ts';
+import { useMenuBasis } from './navigation-basis.ts';
 import { useNavigationMenu } from './navigation-menu.ts';
 import type { ResolvedNavigationMenu } from './navigation-menu.ts';
 
@@ -90,5 +91,19 @@ describe('useNavigationMenu', () => {
     const other = renderHook(() => useNavigationMenu(RESOLVED));
     act(() => draftOverride.set(override({ 'other.menu': { profile: { items: [] } } })));
     expect(other.result.current.draft).toBeNull();
+  });
+
+  it('tells Studio in this tab what the admin’s menu shows, while it is on screen', () => {
+    const studio = renderHook(() => useMenuBasis('app.navigation'));
+    expect(studio.result.current).toBeNull();
+    const menu = renderHook(() => useNavigationMenu(RESOLVED));
+    expect(studio.result.current?.pages).toEqual(RESOLVED.preview?.pages);
+    expect(studio.result.current?.profile).toBeNull();
+    menu.unmount();
+    expect(studio.result.current).toBeNull();
+    // People who do not use Studio get no basis, so there is nothing to tell.
+    const { preview: _basis, ...bare } = RESOLVED;
+    renderHook(() => useNavigationMenu(bare));
+    expect(studio.result.current).toBeNull();
   });
 });

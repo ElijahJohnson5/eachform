@@ -9,9 +9,10 @@
 import type { MenuProfile } from '@eachform/protocol';
 import { arrangeMenu } from '@eachform/protocol/menu';
 import type { ArrangedItem, MenuCandidate } from '@eachform/protocol/menu';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { useDraftMenu } from './draft-override.ts';
+import { menuBases } from './navigation-basis.ts';
 
 /** What `EachformServer.resolveNavigation` returns (plain JSON, passed to a client component). */
 export interface ResolvedNavigationMenu {
@@ -41,6 +42,12 @@ export function useNavigationMenu(resolved: ResolvedNavigationMenu): NavigationM
   const preview = resolved.preview;
   const profile = draft?.menu.profile;
   const label = draft?.override.label ?? null;
+  // Studio in this tab reads what the admin's menu shows (`useMenuBasis`).
+  useEffect(
+    () =>
+      preview === undefined ? undefined : menuBases.publish({ menu: resolved.menu, ...preview }),
+    [preview, resolved.menu],
+  );
   return useMemo(() => {
     if (preview === undefined || profile === undefined) {
       return { items: resolved.items, draft: null };
