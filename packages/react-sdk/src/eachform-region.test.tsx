@@ -98,6 +98,7 @@ describe('EachformRegion', () => {
     vi.stubGlobal('fetch', fetch);
     const { view } = show(DEFAULT);
     expect(texts(view.container)).toEqual(['Host summary', 'Host checklist', 'Host photos']);
+    expect(view.container.querySelectorAll('[data-region-cell]')).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -111,6 +112,11 @@ describe('EachformRegion', () => {
     expect(view.container.textContent).not.toContain('Host summary');
     // Feature content sits in the host's panel card; the host's own cards are as supplied.
     expect(screen.getAllByTestId('card').map((card) => card.textContent)).toEqual(['SN-42']);
+    expect(
+      [...view.container.querySelectorAll('[data-region-cell]')].map((cell) =>
+        cell.getAttribute('data-region-cell'),
+      ),
+    ).toEqual(['block:jobChecklist', 'content', 'block:jobPhotos']);
   });
 
   it('falls back to the default for a block the host did not supply, and reports it', () => {

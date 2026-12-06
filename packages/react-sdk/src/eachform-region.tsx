@@ -100,7 +100,9 @@ function Layout({
         replacePanel={() => undefined}
         reload={() => undefined}
         blocks={blocks}
-        regionCell={regionCell}
+        // The host's default has no feature content and no cell markers: a page without a
+        // layout renders as the host wrote it.
+        {...(panel.feature === '' ? {} : { regionCell })}
       />
     </div>
   );

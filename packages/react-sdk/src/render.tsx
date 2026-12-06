@@ -58,12 +58,23 @@ export interface RenderOptions {
   readonly regionCell?: (content: ReactNode) => ReactNode;
 }
 
-/** A region row or cell: a host block as it is, feature content through `regionCell`. */
+/** Leaves the host's layout alone: the cell marker has no box of its own. */
+const CELL_STYLE = { display: 'contents' } as const;
+
+/**
+ * A region row or cell: a host block as it is, feature content through `regionCell`. Each cell
+ * is marked `data-region-cell` (`block:<name>`, or `content` for the feature's own), for host
+ * styles and tests; the marker takes no space.
+ */
 function regionPart(node: UiNode, scope: Scope, options: RenderOptions): ReactNode {
   const rendered = renderNode(node, scope, options);
-  return node.type === 'hostBlock' || node.type === 'columns' || !options.regionCell
-    ? rendered
-    : options.regionCell(rendered);
+  if (node.type === 'columns') return rendered;
+  const block = node.type === 'hostBlock';
+  return (
+    <div data-region-cell={block ? `block:${node.block}` : 'content'} style={CELL_STYLE}>
+      {block || !options.regionCell ? rendered : options.regionCell(rendered)}
+    </div>
+  );
 }
 
 /** Calls the formatter and guarantees a string even if a host formatter misbehaves. */
