@@ -1,4 +1,4 @@
-// Props of the `Board` host component (ADR-0037). The SDK owns what a board shows and what a move
+// Props of the `Board` host component (ADR-0038). The SDK owns what a board shows and what a move
 // does (the optimistic placement, the submit, the rollback and its message); the component owns
 // how cards look and how a person moves one: by pointer, by keyboard or from a menu. Every string
 // is untrusted plain text.

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The default `Board` component (ADR-0037), in the `eachform-board` styles
+ * The default `Board` component (ADR-0038), in the `eachform-board` styles
  * (`default-styles-board.ts`). Lanes side by side (scrolling sideways, one lane at a time on a
  * phone), cards with a grip and a "Move to…" menu. Three ways to move a card, all ending in the
  * same `onMove`:

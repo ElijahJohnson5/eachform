@@ -1,1 +1,48 @@
 @import 'tailwindcss';
+
+/*
+ * Fields that appear when an earlier answer calls for them (Eachform's Reveal, ADR-0037): they
+ * open downwards from the answer they depend on, hung from a thin rule, and close the same way;
+ * at once under reduced motion. The negative margin folds in the form's spacing while it moves.
+ */
+.eachform-reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.2, 0, 0, 1),
+    margin-top 200ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 160ms ease-out;
+}
+
+.eachform-reveal[data-state='closed'] {
+  grid-template-rows: 0fr;
+  margin-top: -0.75rem;
+  opacity: 0;
+}
+
+@starting-style {
+  .eachform-reveal[data-entering] {
+    grid-template-rows: 0fr;
+    margin-top: -0.75rem;
+    opacity: 0;
+  }
+}
+
+.eachform-reveal__clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.eachform-reveal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 3px 3px 3px 0.875rem;
+  border-left: 2px solid #bfdbfe; /* blue-200 */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eachform-reveal {
+    transition: none;
+  }
+}

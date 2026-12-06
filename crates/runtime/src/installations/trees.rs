@@ -129,7 +129,7 @@ pub(super) fn check_page_tree(
                 }
             }
             UiNode::Link { page: slug, .. } => opens_feature_page(manifest, page, slug)?,
-            // A board's card links (ADR-0037) follow the same rule as link nodes.
+            // A board's card links (ADR-0038) follow the same rule as link nodes.
             UiNode::Board { links, .. } => {
                 for link in links.iter().flatten() {
                     opens_feature_page(manifest, page, &link.page)?;

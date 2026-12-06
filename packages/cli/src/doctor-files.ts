@@ -224,7 +224,7 @@ export function mapsWithoutSummary(root: string): string[] {
 }
 
 /**
- * Client modules with a host components map but no `Board` (ADR-0037): a page's board there
+ * Client modules with a host components map but no `Board` (ADR-0038): a page's board there
  * renders with the eachform default, which needs `@eachform/react/styles` to match the app.
  */
 export function mapsWithoutBoard(root: string): string[] {

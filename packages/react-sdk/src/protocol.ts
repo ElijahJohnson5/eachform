@@ -128,8 +128,10 @@ export interface ValidPanel {
   readonly diagnosticId: string;
   readonly tree: UiTree;
   readonly data: Readonly<Record<string, JsonObject | null>>;
-  /** Per board with moves: whether the actor may move cards at all (ADR-0037). */
+  /** Per board with moves: whether the actor may move cards at all (ADR-0038). */
   readonly boards?: Readonly<Record<string, { readonly canMove: boolean }>>;
+  /** The request's day (ADR-0037), present when the tree binds `now.today`. */
+  readonly now?: { readonly today: string; readonly timeZone: string };
 }
 
 /** What one measure of an aggregate query binds to (ADR-0036). */
@@ -394,8 +396,20 @@ export const CURRENCY_CODE_PATTERN: RegExp = /^[A-Z]{3}$/;
 /** `itemBinding.bind` in `ui-tree.schema.json`: `item` or `item.<field>…`, only in list items. */
 export const ITEM_BIND_PATH_PATTERN: RegExp = /^item(\.[A-Za-z][A-Za-z0-9]*){0,6}$/;
 
-/** `formBinding.bind` in `ui-tree.schema.json`: only in a form's `thenAction.input`. */
+/**
+ * `formBinding.bind` in `ui-tree.schema.json`: in a form's `thenAction.input`, and (ADR-0037) in
+ * its `when` tests, `requiredWhen`s and displays.
+ */
 export const FORM_BIND_PATH_PATTERN: RegExp = /^form\.[a-z][a-zA-Z0-9]{0,31}$/;
+
+/** `nowBinding.bind` in `ui-tree.schema.json`: the request's day (ADR-0037). */
+export const NOW_BIND_PATH = 'now.today';
+
+/** Computations (ADR-0037): nesting (semantic) and operands of `add` (schema). */
+export const COMPUTATION_LIMITS: Readonly<{ maxDepth: number; maxAddOperands: number }> = {
+  maxDepth: 6,
+  maxAddOperands: 8,
+};
 
 /** `idempotencyKey` in `common.schema.json`: 128 random bits as 32 lower-case hex characters. */
 export const IDEMPOTENCY_KEY_PATTERN: RegExp = /^[0-9a-f]{32}$/;

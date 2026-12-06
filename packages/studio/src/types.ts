@@ -200,19 +200,64 @@ export interface AuthoringTurn {
   readonly turnId?: string | null;
 }
 
+/** A condition as the plan has it (ADR-0037), sent back whole, and how it reads. */
+export interface OutlineRule {
+  readonly condition: RuleCondition;
+  /** "Shows only when Status is Rejected", "Required when Quantity is more than 0". */
+  readonly text: string;
+}
+
+/** A plan condition (`PlanRecordCondition`): `{field, equals | …}` or `all`/`any` of them. */
+export type RuleCondition = Readonly<Record<string, unknown>>;
+
+/** A plan computation (`PlanComputation`): `{multiply | add | subtract | daysBetween: […]}`. */
+export type RuleComputation = Readonly<Record<string, unknown>>;
+
+/** How a condition may compare a field (ADR-0037). */
+export type Comparator =
+  | 'equals'
+  | 'notEquals'
+  | 'oneOf'
+  | 'isSet'
+  | 'greaterThan'
+  | 'lessThan'
+  | 'before'
+  | 'after';
+
+/** A field a condition or computed value of a view may read. */
+export interface ConditionField {
+  readonly field: string;
+  readonly label: string;
+  readonly type: 'choice' | 'text' | 'number' | 'money' | 'date' | 'dateTime' | 'boolean' | 'other';
+  readonly comparators: readonly Comparator[];
+  /** Whether a computed value may use it (numbers and amounts; dates in days between). */
+  readonly computable: boolean;
+  readonly currency?: string;
+  readonly choices?: readonly { readonly value: string; readonly label: string }[];
+}
+
 /** One field a view shows, or could show again (edit mode, E3-b). */
 export interface OutlineField {
   /** Stable within its view. */
   readonly key: string;
   readonly label: string;
-  /** `display` (a shown value), `control` (a form input) or `input` (an action input). */
-  readonly kind: 'display' | 'control' | 'input';
+  /**
+   * `display` (a shown value), `control` (a form input), `input` (an action input) or `computed`
+   * (a value worked out from the record's fields, ADR-0037).
+   */
+  readonly kind: 'display' | 'control' | 'input' | 'computed';
   /** The record field, for a collection view's entry. */
   readonly field: string | null;
   /** The entry as the plan has it (sent back whole when the view's fields change). */
   readonly entry: Readonly<Record<string, unknown>>;
   /** A choice field's choices, in declared order (absent: not a choice field). */
   readonly choices?: readonly { readonly value: string; readonly label: string }[];
+  /** When it shows (ADR-0037). */
+  readonly visibleWhen?: OutlineRule;
+  /** When a form field must be filled in (ADR-0037). */
+  readonly requiredWhen?: OutlineRule;
+  /** A computed value: what it computes and how that reads ("Quantity × Unit price"). */
+  readonly computed?: { readonly compute: RuleComputation; readonly text: string };
 }
 
 export interface OutlineView {
@@ -224,6 +269,12 @@ export interface OutlineView {
   readonly hidden: readonly OutlineField[];
   readonly canAddField: boolean;
   readonly requiredAllowed: boolean;
+  /**
+   * The fields a condition or computed value may read (ADR-0037): in a form its controls in
+   * order (a "show only when" reads only those above), else the record's fields. Absent from an
+   * older relay.
+   */
+  readonly conditionFields?: readonly ConditionField[];
   /** A list of records: its filter, its order and what it may be sorted by (ADR-0035). */
   readonly order?: {
     readonly where: Readonly<Record<string, unknown>> | null;
@@ -240,11 +291,11 @@ export interface OutlineView {
     readonly tiles: readonly OutlineSummaryItem[];
     readonly groups: readonly OutlineSummaryItem[];
   };
-  /** A board's grouping, columns, labels, moves and column limit (ADR-0037). */
+  /** A board's grouping, columns, labels, moves and column limit (ADR-0038). */
   readonly board?: OutlineBoard;
 }
 
-/** A board view as edit mode changes it (ADR-0037): `setBoard` sends members back whole. */
+/** A board view as edit mode changes it (ADR-0038): `setBoard` sends members back whole. */
 export interface OutlineBoard {
   readonly groupBy: string;
   readonly groupable: readonly { readonly field: string; readonly label: string }[];
@@ -281,6 +332,8 @@ export interface DraftOutline {
   readonly fieldTypes?: readonly string[];
   /** Entities a reference field may name ("Person", "Job"). */
   readonly references?: readonly { readonly entity: string; readonly label: string }[];
+  /** What the host works out in pages (ADR-0037); absent from an older relay: neither. */
+  readonly expressions?: readonly ('conditions' | 'computed')[];
 }
 
 export interface AuthoringPreview {

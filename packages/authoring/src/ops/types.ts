@@ -21,8 +21,10 @@ import type {
   NavigationEntry,
   PlanBinding,
   PlanCollection,
+  PlanComputation,
   PlanLink,
   PlanPage,
+  PlanRecordCondition,
   PlanSort,
   PlanSummaryGroup,
   PlanSummaryTile,
@@ -279,7 +281,7 @@ export interface SetSummaryGroupsOp {
 }
 
 /**
- * Boards (ADR-0037): what a board view groups by and how its cards move. Each member given is
+ * Boards (ADR-0038): what a board view groups by and how its cards move. Each member given is
  * set; the others stay. `groupBy`: the choice field its columns are; `options`: how columns read
  * (`null`: as the plan's forms and lists label the field); `moves`: the moves a card may make, each
  * from one of `from` to `to` (`null` or empty: read only); `columnLimit`: cards per column before
@@ -294,6 +296,43 @@ export interface SetBoardOp {
   readonly options?: Readonly<Record<string, string | undefined>> | null;
   readonly moves?: readonly BoardMove[] | null;
   readonly columnLimit?: number | null;
+}
+
+/**
+ * Conditional UI (ADR-0037): when a view entry shows (`visibleWhen`) or a form field is required
+ * (`requiredWhen`), depending on other fields of the record; `null` removes the condition. The
+ * entry is the one showing or asking for record field `field`, or (for a computed or fixed value)
+ * the one labelled `label`: exactly one of the two.
+ */
+export interface SetFieldConditionOp {
+  readonly op: 'setFieldCondition';
+  readonly page: string;
+  readonly view: string;
+  readonly field?: string;
+  readonly label?: string;
+  readonly rule: 'visibleWhen' | 'requiredWhen';
+  readonly condition: PlanRecordCondition | null;
+}
+
+/**
+ * Computed values (ADR-0037): a value computed from the record's fields, shown with `label`
+ * before the entry for record field (or labelled) `before`, or last.
+ */
+export interface AddComputedFieldOp {
+  readonly op: 'addComputedField';
+  readonly page: string;
+  readonly view: string;
+  readonly label: string;
+  readonly compute: PlanComputation;
+  readonly before?: string;
+}
+
+/** Removes the computed value labelled `label`. */
+export interface RemoveComputedFieldOp {
+  readonly op: 'removeComputedField';
+  readonly page: string;
+  readonly view: string;
+  readonly label: string;
 }
 
 /** Escape hatch: the whole plan (the single-shot fallback adapter, repairs). */
@@ -331,6 +370,9 @@ export type PlanOp =
   | SetSummaryTilesOp
   | SetSummaryGroupsOp
   | SetBoardOp
+  | SetFieldConditionOp
+  | AddComputedFieldOp
+  | RemoveComputedFieldOp
   | ReplacePlanOp;
 
 export type PlanOpKind = PlanOp['op'];
@@ -365,6 +407,9 @@ export const PLAN_OP_KINDS: readonly PlanOpKind[] = [
   'setSummaryTiles',
   'setSummaryGroups',
   'setBoard',
+  'setFieldCondition',
+  'addComputedField',
+  'removeComputedField',
   'replacePlan',
 ];
 

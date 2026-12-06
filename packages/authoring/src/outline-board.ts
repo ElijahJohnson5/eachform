@@ -1,5 +1,5 @@
 /**
- * A board's part of the edit-mode outline (ADR-0037): what Studio's board panel needs to build a
+ * A board's part of the edit-mode outline (ADR-0038): what Studio's board panel needs to build a
  * `setBoard` batch. The field it groups by and the choice fields it could group by instead, its
  * columns in order as they read, its labels and moves as they are in the plan (sent back whole)
  * and its column limit.

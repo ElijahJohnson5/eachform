@@ -1,5 +1,5 @@
 /**
- * Applying board operations (ADR-0037): `setBoard` sets what a board groups by, how its columns
+ * Applying board operations (ADR-0038): `setBoard` sets what a board groups by, how its columns
  * read, the moves its cards may make and how many cards a column shows. Moves and labels are
  * replaced whole, so Studio's direct edits and a model's edits produce the same batch and the same
  * undo. Whether the field is a choice, the moves are between its values and the access class

@@ -479,7 +479,7 @@ fn inputs_that_are_not_verified_documents_are_refused() {
     );
 }
 
-/// A board (ADR-0037) grouping the attention list by status: `moves` turn the cards into writes.
+/// A board (ADR-0038) grouping the attention list by status: `moves` turn the cards into writes.
 fn attention_board(built: &mut Built, moves: Option<Value>, label: &str) {
     let page = built.pages.get_mut("equipment-attention").unwrap();
     page["data"]["view"]["query"]

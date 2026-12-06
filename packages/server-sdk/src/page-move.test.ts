@@ -1,5 +1,5 @@
 /**
- * Board moves (ADR-0037): a card moves only when the board shows it to the user now, the board
+ * Board moves (ADR-0038): a card moves only when the board shows it to the user now, the board
  * declares a move from its stored value, the record is at the version the browser saw and the
  * access class allows `transition` on its stored anchor. Only the board's field changes; a retry
  * of the same attempt finds its own write; every refusal writes nothing and carries the page as

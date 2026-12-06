@@ -1,5 +1,5 @@
 /**
- * Eval assertions on boards (ADR-0037): that some board view groups the records the request asked
+ * Eval assertions on boards (ADR-0038): that some board view groups the records the request asked
  * for by the field it named, with the moves it asked for (or none), and what its cards show.
  * Structure only, never wording.
  */
@@ -45,7 +45,9 @@ function matches(view: BoardView, match: BoardMatch, before: FeaturePlan): boole
     );
     if (!found) return false;
   }
-  const shown = view.fields.map((field) => field.value.field);
+  const shown = view.fields.map((field) =>
+    'field' in field.value ? field.value.field : undefined,
+  );
   if (match.titleField !== undefined && shown[0] !== match.titleField) return false;
   return match.showsField === undefined || shown.includes(match.showsField);
 }

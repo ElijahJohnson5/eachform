@@ -1,4 +1,4 @@
-//! A board's field against its collection (ADR-0037), part of [`crate::check_tree_storage`].
+//! A board's field against its collection (ADR-0038), part of [`crate::check_tree_storage`].
 //! Mirrors `packages/protocol/src/compat-board.ts`.
 
 use crate::compat::{Issue, IssueCode};

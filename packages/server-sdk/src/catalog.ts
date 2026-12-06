@@ -72,6 +72,8 @@ export const STORAGE_SUPPORT = {
     'money',
     'reference',
   ],
+  // ADR-0037: this SDK evaluates conditions and computed values (renderer and submit checks).
+  expressions: ['conditions', 'computed'],
   limits: {
     collections: 16,
     fieldsPerCollection: 64,
@@ -445,6 +447,7 @@ function storageSupport(sources: ContractSources): StorageSupport {
   return {
     viewKinds: [...STORAGE_SUPPORT.viewKinds],
     fieldTypes: [...STORAGE_SUPPORT.fieldTypes],
+    expressions: [...STORAGE_SUPPORT.expressions],
     limits: { ...STORAGE_SUPPORT.limits },
     surfaces,
   };

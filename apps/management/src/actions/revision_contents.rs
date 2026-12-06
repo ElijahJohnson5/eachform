@@ -98,7 +98,7 @@ impl RevisionContents {
                     }
                 }
             }
-            // A board's moves (ADR-0037) transition records of its query's collection.
+            // A board's moves (ADR-0038) transition records of its query's collection.
             for collection in tree.board_transitions() {
                 add(collection, RecordOperation::Transition);
             }

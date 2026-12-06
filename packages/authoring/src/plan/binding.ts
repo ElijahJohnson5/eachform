@@ -3,6 +3,7 @@ import type {
   CollectionView,
   FeaturePlan,
   PlanBinding,
+  PlanComputedValue,
   PlanView,
   RecordOperation,
   ResourceView,
@@ -24,6 +25,13 @@ export function bindingKind(binding: PlanBinding): BindingKind {
   return { kind: 'field', path: binding.field ?? '' };
 }
 
+/** Whether a shown value is computed (ADR-0037) rather than bound. */
+export function isComputedValue(
+  value: PlanBinding | PlanComputedValue,
+): value is PlanComputedValue {
+  return Object.hasOwn(value, 'compute');
+}
+
 /** Whether a view reads a host resource (`source`) rather than one of the plan's collections. */
 export function isResourceView(view: PlanView): view is ResourceView {
   return Object.hasOwn(view, 'source');
@@ -34,7 +42,7 @@ export function isCollectionView(view: PlanView): view is CollectionView {
   return Object.hasOwn(view, 'collection') && view.kind !== 'summary' && view.kind !== 'board';
 }
 
-/** Whether a view shows records in columns by a choice field (ADR-0037). */
+/** Whether a view shows records in columns by a choice field (ADR-0038). */
 export function isBoardView(view: PlanView): view is BoardView {
   return view.kind === 'board';
 }

@@ -9,6 +9,7 @@ import type { CapabilityCatalog } from '@eachform/protocol';
 
 import { HOST_DECIDES_NOTE } from './brief.ts';
 import type { Capability } from './brief.ts';
+import { expressionDocs, expressionSearchWords } from './expression-docs.ts';
 import { fieldKindDocs, referableEntities } from './field-kind-docs.ts';
 
 /** Most results a search returns. */
@@ -76,10 +77,11 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
   }
   const storage = catalog.storage;
   if (storage) {
+    const expressions = storage.expressions ?? [];
     found.set('storage', {
       id: 'storage',
       line: `storage (record storage): field types ${storage.fieldTypes.join(', ')}, view kinds ${storage.viewKinds.join(', ')}, limits`,
-      text: `storage records collection field types view kinds limits ${storage.fieldTypes.join(' ')} ${storage.viewKinds.join(' ')}${storage.viewKinds.includes('summary') ? ' summary at a glance count total sum breakdown tiles dashboard' : ''}${storage.viewKinds.includes('board') ? ' board kanban columns cards drag move status pipeline lanes' : ''}`,
+      text: `storage records collection field types view kinds limits ${storage.fieldTypes.join(' ')} ${storage.viewKinds.join(' ')}${storage.viewKinds.includes('summary') ? ' summary at a glance count total sum breakdown tiles dashboard' : ''}${storage.viewKinds.includes('board') ? ' board kanban columns cards drag move status pipeline lanes' : ''}${expressionSearchWords(expressions)}`,
       detail: () => ({
         id: 'storage',
         fieldTypes: storage.fieldTypes,
@@ -95,6 +97,8 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
             }
           : {}),
         viewKinds: storage.viewKinds,
+        // Computed values and conditions the host evaluates (ADR-0037).
+        ...(expressions.length === 0 ? {} : { expressions: expressionDocs(expressions) }),
         limits: storage.limits,
         surfaces: Object.keys(storage.surfaces),
       }),

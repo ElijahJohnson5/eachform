@@ -45,7 +45,7 @@ describe('edit-mode outline: field kinds (ADR-0035)', () => {
     const items = plan.pages['job-equipment']?.views?.find((v) => v.id === 'items');
     if (items === undefined || !('fields' in items)) throw new Error('no items view');
     const at = items.fields.findIndex(
-      (entry) => 'value' in entry && entry.value.field === 'status',
+      (entry) => 'value' in entry && 'field' in entry.value && entry.value.field === 'status',
     );
     items.fields.splice(at, 1);
     const outline = outlineOf(plan, host, plan);

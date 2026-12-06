@@ -216,7 +216,10 @@ async function submit(submission: PageSubmission): Promise<SlotPanel | undefined
   // send, and none of their values reaches a validator.
   const rendered = await refresh(submission);
   if (!rendered) throw new RouteError('not_found', 'the page does not render for this user');
-  const { values, cleared } = checkSubmission(form, body.values, rendered.data);
+  const { values, cleared } = checkSubmission(form, body.values, rendered.data, {
+    slot: scope.slotContext,
+    now: rendered.now,
+  });
   const resolved = panel.forms?.[form.id];
   const store = checked.store;
   if (!store) throw new RouteError('unavailable', 'storage is not configured', 'error');
@@ -348,7 +351,7 @@ async function handle(
     }
     throw new RouteError('not_found', 'the page fails the host checks');
   }
-  // A board move (ADR-0037): the board by id, never a form.
+  // A board move (ADR-0038): the board by id, never a form.
   const { move } = body;
   if (move !== undefined) {
     const board = findBoard(panel.tree, body.formId);

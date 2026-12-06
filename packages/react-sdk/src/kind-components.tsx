@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 
 import type { FieldProps } from './component-props.ts';
+import { FieldLabel } from './field-label.tsx';
 import type {
   DateInputProps,
   DateTimeInputProps,
@@ -27,14 +28,6 @@ function described(
   };
 }
 
-function Label({ id, label }: { readonly id: string; readonly label: string }): ReactNode {
-  return (
-    <label htmlFor={id} dir="auto">
-      {label}
-    </label>
-  );
-}
-
 function KindError({ error, errorId }: FieldProps): ReactNode {
   return error === undefined ? null : (
     <p id={errorId} className="eachform-field__error" dir="auto">
@@ -48,7 +41,7 @@ export function DefaultDateInput(props: DateInputProps): ReactNode {
   const { id, name, label, disabled, required, value, onChange } = props;
   return (
     <div className="eachform-field eachform-field--date">
-      <Label id={id} label={label} />
+      <FieldLabel id={id} label={label} required={required} />
       <input
         id={id}
         name={name}
@@ -69,7 +62,7 @@ export function DefaultDateTimeInput(props: DateTimeInputProps): ReactNode {
   const { id, name, label, disabled, required, value, onChange, timeZoneHint, hintId } = props;
   return (
     <div className="eachform-field eachform-field--date-time">
-      <Label id={id} label={label} />
+      <FieldLabel id={id} label={label} required={required} />
       <input
         id={id}
         name={name}
@@ -98,7 +91,7 @@ export function DefaultMoneyInput(props: MoneyInputProps): ReactNode {
   const { currency, symbol, currencyHint, hintId } = props;
   return (
     <div className="eachform-field eachform-field--money">
-      <Label id={id} label={label} />
+      <FieldLabel id={id} label={label} required={required} />
       <div className="eachform-money">
         {symbol === currency ? null : (
           <span className="eachform-money__symbol" aria-hidden="true">
@@ -139,7 +132,7 @@ export function DefaultTextArea(props: TextAreaProps): ReactNode {
   const showCount = used >= maxLength * 0.8;
   return (
     <div className="eachform-field eachform-field--text-area">
-      <Label id={id} label={label} />
+      <FieldLabel id={id} label={label} required={required} />
       <textarea
         id={id}
         name={name}
@@ -167,7 +160,7 @@ export function DefaultReferenceSelect(props: ReferenceSelectProps): ReactNode {
   const { id, name, label, disabled, required, value, options, placeholder, onChange } = props;
   return (
     <div className={`eachform-field eachform-field--reference`}>
-      <Label id={id} label={label} />
+      <FieldLabel id={id} label={label} required={required} />
       <select
         id={id}
         name={name}

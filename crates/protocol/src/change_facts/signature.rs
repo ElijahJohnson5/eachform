@@ -24,7 +24,7 @@ pub(super) struct Signature {
     pub operations: BTreeMap<String, BTreeSet<RecordOperation>>,
     /// Record fields shown or edited, as (collection, field).
     pub fields: BTreeSet<(String, String)>,
-    /// Every single move a transition step or a board allows, per collection (ADR-0037):
+    /// Every single move a transition step or a board allows, per collection (ADR-0038):
     /// `<field>\n<from>\n<to>`.
     pub edges: BTreeMap<String, BTreeSet<String>>,
     /// The moves boards allow, per collection, in the same form.
@@ -123,7 +123,7 @@ pub(super) fn signature(tree: &UiTree, raw: &Value) -> Result<Signature, ChangeF
             }
         }
     }
-    // A board's moves (ADR-0037) are the `transition` operation on its query's collection.
+    // A board's moves (ADR-0038) are the `transition` operation on its query's collection.
     for board in tree.boards() {
         let Some(query) = tree.queries.get(board.source) else {
             continue;

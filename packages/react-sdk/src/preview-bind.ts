@@ -25,7 +25,7 @@ export interface PreviewWrite {
   readonly collection: string;
   readonly id: string;
   readonly values: JsonObject;
-  /** For a board move (ADR-0037): the card's title and the column it went to. */
+  /** For a board move (ADR-0038): the card's title and the column it went to. */
   readonly title?: string;
   readonly column?: string;
 }

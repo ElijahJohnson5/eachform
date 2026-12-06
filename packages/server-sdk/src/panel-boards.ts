@@ -1,4 +1,4 @@
-// Boards of a page panel (ADR-0037): the collections their moves transition, and what a served
+// Boards of a page panel (ADR-0038): the collections their moves transition, and what a served
 // panel tells the browser about each board with moves.
 
 import { collectBoards } from '@eachform/protocol';

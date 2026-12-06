@@ -174,9 +174,14 @@ export type UiNode =
   | SummaryNode
   | BoardNode;
 /**
- * A literal or a binding (`data.*`, `slot.*`, or `item.*` inside a list item). Nothing is evaluated as code.
+ * A literal, a binding (`data.*`, `slot.*`, `item.*` inside a list item, `form.<field>` inside a form, `now.today`) or a computation over them (ADR-0037). Nothing is evaluated as code.
  */
-export type Expression = Literal | Binding | ItemBinding;
+export type Expression = Literal | Binding | ItemBinding | FormBinding | NowBinding | Computation;
+/**
+ * Pure arithmetic over expressions (ADR-0037), computed exactly in decimals: `add` (2-8 operands), `sub` (first minus second), `mul` (product), `round` (to the nearest integer, halves away from zero, so money stays in whole minor units), `days` (whole calendar days from the first date to the second; a `dateTime` counts as its day in the panel's `now.timeZone`). Any operand that is not a number (for `days`, not a date or instant), or a result beyond 2^53 - 1, gives null. Nested at most 6 deep (stage `semantic`).
+ */
+export type Computation =
+  AddComputation | SubComputation | MulComputation | RoundComputation | DaysComputation;
 /**
  * How a key-value row presents its value (ADR-0035), in the viewer's locale: `date` a calendar date `YYYY-MM-DD` as a day (no time-zone shift); `dateTime` a UTC instant in the viewer's time zone; `money` integer minor units of `currency`; `longText` text keeping its line breaks; `reference` the `label` of the element of `options.items` whose `value` equals the id (the entity `entity`). `choice` the label `labels` gives the value of a choice field (a value it does not name is shown as it is). A value that does not fit its format is shown as nothing.
  */
@@ -518,6 +523,94 @@ export type FieldPath = string;
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
 export type Message6 = string;
+/**
+ * `add` (2-4 operands: numbers, or money in one currency), `subtract` (first minus second), `multiply` (numbers, or money by a number), `daysBetween` (whole days from the first date or instant to the second). Operands nest at most 3 deep.
+ */
+export type PlanComputation =
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 4
+       */
+      add: [PlanComputeOperand, PlanComputeOperand, ...PlanComputeOperand[]];
+    }
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      subtract: [PlanComputeOperand, PlanComputeOperand];
+    }
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      multiply: [PlanComputeOperand, PlanComputeOperand];
+    }
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      daysBetween: [PlanComputeOperand, PlanComputeOperand];
+    };
+/**
+ * `field`: a top-level record field (in a form, the control's current value). `record`: a system field (`createdAt`, `updatedAt`). `const`: a number. `today`: the request's day. Or a nested computation.
+ */
+export type PlanComputeOperand =
+  | {
+      field: FieldName;
+    }
+  | {
+      record: 'createdAt' | 'updatedAt';
+    }
+  | {
+      const: number;
+    }
+  | {
+      today: true;
+    }
+  | PlanComputation;
+/**
+ * A condition over a record's top-level fields (ADR-0037). `all`/`any`: 1 to 4 conditions, nested at most 2 deep. `field` with exactly one of `equals`/`notEquals` (a value the field can hold), `oneOf` (1-16 such values), `isSet` (`true`: the field has a value; `false`: it is empty), `greaterThan`/`lessThan` (numbers; money in minor units), `before`/`after` (dates and instants: `today` or a calendar date). An empty field never satisfies a comparison.
+ */
+export type PlanRecordCondition =
+  | {
+      /**
+       * @minItems 1
+       * @maxItems 4
+       */
+      all: [PlanRecordCondition, ...PlanRecordCondition[]];
+    }
+  | {
+      /**
+       * @minItems 1
+       * @maxItems 4
+       */
+      any: [PlanRecordCondition, ...PlanRecordCondition[]];
+    }
+  | {
+      field: FieldName;
+      equals?: Message1 | number | boolean;
+      notEquals?: Message1 | number | boolean;
+      /**
+       * @minItems 1
+       * @maxItems 16
+       */
+      oneOf?: [Message1 | number | boolean, ...(Message1 | number | boolean)[]];
+      isSet?: boolean;
+      greaterThan?: number;
+      lessThan?: number;
+      /**
+       * `today` (the request's day) or a calendar date `YYYY-MM-DD`.
+       */
+      before?: string;
+      /**
+       * `today` (the request's day) or a calendar date `YYYY-MM-DD`.
+       */
+      after?: string;
+    };
 /**
  * @maxItems 4
  */
@@ -1052,7 +1145,7 @@ export interface SupervisorApproval {
   approverId: OpaqueId;
 }
 /**
- * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.
+ * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.
  */
 export interface UiTree {
   protocol: ProtocolMajor;
@@ -1164,6 +1257,49 @@ export interface ItemBinding {
   bind: string;
 }
 /**
+ * The value of a field of the enclosing form: in a form's `thenAction.input` and its action steps' `input`, the submitted value; and (ADR-0037) in a `when` test inside the form (a field before the `when`), a field's `requiredWhen` and a displayed value or key-value `when` inside the form, the field's current value (stage `semantic`).
+ */
+export interface FormBinding {
+  bind: string;
+}
+/**
+ * `now.today`: the calendar day (`YYYY-MM-DD`) of the request in the time zone the host's trusted context names (UTC when it names none), as the panel's `now` carries it (ADR-0037). The host SDK computes it on the server; the browser never supplies it. `null` when the panel has no `now`.
+ */
+export interface NowBinding {
+  bind: 'now.today';
+}
+export interface AddComputation {
+  /**
+   * @minItems 2
+   * @maxItems 8
+   */
+  add: [Expression, Expression, ...Expression[]];
+}
+export interface SubComputation {
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  sub: [Expression, Expression];
+}
+export interface MulComputation {
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  mul: [Expression, Expression];
+}
+export interface RoundComputation {
+  round: Expression;
+}
+export interface DaysComputation {
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  days: [Expression, Expression];
+}
+/**
  * Short status label.
  */
 export interface BadgeNode {
@@ -1190,10 +1326,14 @@ export interface KeyValueNode {
    */
   items: KeyValueItem[];
 }
+/**
+ * One labelled value. `when` (ADR-0037) shows the row only when its condition holds; otherwise the row is left out.
+ */
 export interface KeyValueItem {
   label: Message1;
   value: Expression;
   format?: ValueFormat;
+  when?: Condition;
 }
 /**
  * Where the entities come from: `items`, a `data.*` binding to an array (a resource the page reads), and the members of each element holding its id (`value`) and its name for people (`label`).
@@ -1208,15 +1348,6 @@ export interface ReferenceOptions {
  */
 export interface DataBinding {
   bind: string;
-}
-/**
- * Renders `then` if `test` holds, otherwise `else` (or nothing).
- */
-export interface WhenNode {
-  type: 'when';
-  test: Condition;
-  then: UiNode;
-  else?: UiNode;
 }
 export interface EqCondition {
   /**
@@ -1267,6 +1398,15 @@ export interface AnyCondition {
   any: [Condition, ...Condition[]];
 }
 /**
+ * Renders `then` if `test` holds, otherwise `else` (or nothing). Inside a form the test may read `form.<field>` of fields before it (ADR-0037): fields in a branch that is not shown are hidden, not sent, and ignored by the host SDK if sent.
+ */
+export interface WhenNode {
+  type: 'when';
+  test: Condition;
+  then: UiNode;
+  else?: UiNode;
+}
+/**
  * A form: its children, which hold its fields, and a submit control labelled `submitLabel` (the renderer's default label otherwise). Submitting saves the fields to a record and/or calls a host action. At most 4 per tree, not nested and not inside a list item (stage `semantic`).
  */
 export interface FormNode {
@@ -1312,12 +1452,6 @@ export interface ThenAction {
     [k: string]: ThenActionValue | undefined;
   };
 }
-/**
- * The submitted value of a field of the enclosing form. Only in a form's `thenAction.input` and its action steps' `input`.
- */
-export interface FormBinding {
-  bind: string;
-}
 export interface TransitionStep {
   id: StepId;
   transition: RecordTransition;
@@ -1349,16 +1483,17 @@ export interface StepAction {
   };
 }
 /**
- * Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`.
+ * Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface CheckboxNode {
   type: 'checkbox';
   name: FieldName;
   label: Message1;
   value?: boolean | Binding;
+  requiredWhen?: Condition;
 }
 /**
- * Single-line text form field, at most `maxLength` code points (500 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty.
+ * Single-line text form field, at most `maxLength` code points (500 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface TextInputNode {
   type: 'input';
@@ -1367,9 +1502,10 @@ export interface TextInputNode {
   inputType: 'text';
   maxLength?: number;
   value?: Message1 | Binding;
+  requiredWhen?: Condition;
 }
 /**
- * Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty.
+ * Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface NumberInputNode {
   type: 'input';
@@ -1379,9 +1515,10 @@ export interface NumberInputNode {
   min?: number;
   max?: number;
   value?: number | Binding;
+  requiredWhen?: Condition;
 }
 /**
- * Choice of one option. Starts with `value` if it is (or binds to) one of the option values, else nothing selected. Submits the selected option's value, or nothing. Option values are unique (stage `semantic`).
+ * Choice of one option. Starts with `value` if it is (or binds to) one of the option values, else nothing selected. Submits the selected option's value, or nothing. Option values are unique (stage `semantic`). `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface SelectNode {
   type: 'select';
@@ -1393,31 +1530,34 @@ export interface SelectNode {
    */
   options: [SelectOption, ...SelectOption[]];
   value?: OptionValue | Binding;
+  requiredWhen?: Condition;
 }
 export interface SelectOption {
   value: OptionValue;
   label: Message1;
 }
 /**
- * Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard.
+ * Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface DateInputNode {
   type: 'dateInput';
   name: FieldName;
   label: Message1;
   value?: Message1 | Binding;
+  requiredWhen?: Condition;
 }
 /**
- * Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty.
+ * Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface DateTimeInputNode {
   type: 'dateTimeInput';
   name: FieldName;
   label: Message1;
   value?: Message1 | Binding;
+  requiredWhen?: Condition;
 }
 /**
- * Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer.
+ * Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface MoneyInputNode {
   type: 'moneyInput';
@@ -1427,9 +1567,10 @@ export interface MoneyInputNode {
   min?: MinorUnits;
   max?: MinorUnits;
   value?: MinorUnits | Binding;
+  requiredWhen?: Condition;
 }
 /**
- * Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept.
+ * Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface TextAreaNode {
   type: 'textArea';
@@ -1437,9 +1578,10 @@ export interface TextAreaNode {
   label: Message1;
   maxLength?: number;
   value?: Message1 | Binding;
+  requiredWhen?: Condition;
 }
 /**
- * Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw.
+ * Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise ("This field is required.").
  */
 export interface ReferenceSelectNode {
   type: 'referenceSelect';
@@ -1448,6 +1590,7 @@ export interface ReferenceSelectNode {
   entity: EntityName;
   options: ReferenceOptions;
   value?: Message1 | Binding;
+  requiredWhen?: Condition;
 }
 /**
  * Renders `item` once per element of the array `items` binds to, for at most the first 100 elements; anything but an array renders nothing. Inside `item`, `item.*` reads the element. Lists do not nest (stage `semantic`).
@@ -1523,7 +1666,7 @@ export interface SummaryGroup {
   };
 }
 /**
- * A board (page trees only, ADR-0037): the records of record query `source` (a data key of a list query, not an aggregate) in one column per value of string field `field`, in the order of `columns`, each card showing `title` and `fields` of its record (`item.*` bindings read the record, like a list item) and its `links`. `moves` are the transitions a card may make: from a column whose value is in a move's `from` to its `to`, each through the collection's access class's `transition` operation (ADR-0018), changing only `field`, with compare-and-set against the version the browser saw. A move is submitted to the page submit route by the board's `id` with the card's record id (`page-submit-request` `move`); the host SDK accepts it only for a record the board shows the user at that moment and a move the tree declares for its stored value. Without `moves` the board is read only. At most `columnLimit` (1-20, default 6) cards show per column before the rest fold behind a "show more" control. After schema validation (stage `semantic`): `id` unique among the tree's forms, buttons and boards, at most 2 boards, not inside a form or list item, `source` names a list query, column values unique, every move's `to` and `from` values are column values, `to` not among its `from`, and no two moves share a `to`. The field is a string property of the collection's record schema that accepts every column value and is not its anchor (`check_tree_storage`).
+ * A board (page trees only, ADR-0038): the records of record query `source` (a data key of a list query, not an aggregate) in one column per value of string field `field`, in the order of `columns`, each card showing `title` and `fields` of its record (`item.*` bindings read the record, like a list item) and its `links`. `moves` are the transitions a card may make: from a column whose value is in a move's `from` to its `to`, each through the collection's access class's `transition` operation (ADR-0018), changing only `field`, with compare-and-set against the version the browser saw. A move is submitted to the page submit route by the board's `id` with the card's record id (`page-submit-request` `move`); the host SDK accepts it only for a record the board shows the user at that moment and a move the tree declares for its stored value. Without `moves` the board is read only. At most `columnLimit` (1-20, default 6) cards show per column before the rest fold behind a "show more" control. After schema validation (stage `semantic`): `id` unique among the tree's forms, buttons and boards, at most 2 boards, not inside a form or list item, `source` names a list query, column values unique, every move's `to` and `from` values are column values, `to` not among its `from`, and no two moves share a `to`. The field is a string property of the collection's record schema that accepts every column value and is not its anchor (`check_tree_storage`).
  */
 export interface BoardNode {
   type: 'board';
@@ -1837,7 +1980,7 @@ export interface ResolvedAction {
   version: Semver1;
 }
 /**
- * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). `boards` names only boards of the tree that declare moves. Pre-parse limits: 1 MiB, depth 64.
+ * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. A panel whose tree binds `now.today` carries `now` (ADR-0037). After schema validation (stage `semantic`): (feature, panelId) pairs are unique, `now.today`, when present, is a real calendar day, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). `boards` names only boards of the tree that declare moves. Pre-parse limits: 1 MiB, depth 64.
  */
 export interface SlotResponse {
   /**
@@ -1857,7 +2000,7 @@ export interface SlotPanel {
     [k: string]: PanelDataValue | undefined;
   };
   /**
-   * Per board of the tree that declares `moves` (ADR-0037): whether the actor holds a role the collection's access class requires for `transition` (`canMove`). The host still decides each move on the record's stored anchor; `false` lets the UI offer no moves and say why. Omitted when the tree has no such board.
+   * Per board of the tree that declares `moves` (ADR-0038): whether the actor holds a role the collection's access class requires for `transition` (`canMove`). The host still decides each move on the record's stored anchor; `false` lets the UI offer no moves and say why. Omitted when the tree has no such board.
    */
   boards?: {
     [k: string]:
@@ -1866,12 +2009,20 @@ export interface SlotPanel {
         }
       | undefined;
   };
+  now?: PanelNow;
 }
 /**
  * One resource's output, already validated by the server SDK against the resource's output schema.
  */
 export interface ResourceOutput {
   [k: string]: unknown | undefined;
+}
+/**
+ * The request's day for `now.today` (ADR-0037): `today` is the calendar day (`YYYY-MM-DD`, a real day) at the time the host SDK built the panel, in `timeZone` (an IANA time-zone name from the host's trusted context, `UTC` when it names none). The SDK adds it to a panel whose tree binds `now.today`; it computes it from its own clock, never from the browser, and computes it again the same way when it checks a submit.
+ */
+export interface PanelNow {
+  today: string;
+  timeZone: string;
 }
 /**
  * Local installation file (`eachform.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
@@ -2165,7 +2316,7 @@ export interface SubmitAuditEvent {
   at: Timestamp;
 }
 /**
- * The form, button or board (a card move, ADR-0037) of the panel the user submitted.
+ * The form, button or board (a card move, ADR-0038) of the panel the user submitted.
  */
 export interface SubmitTrigger {
   kind: 'form' | 'button' | 'board';
@@ -2779,7 +2930,7 @@ export interface PageView {
   panel: SlotPanel;
 }
 /**
- * Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser (a board move names the card's record, checked against that tree, ADR-0037). `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.
+ * Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser (a board move names the card's record, checked against that tree, ADR-0038). `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.
  */
 export interface PageSubmitRequest {
   surface: PrimitiveName;
@@ -2801,7 +2952,7 @@ export interface PageSubmitRequest {
   move?: BoardMoveRequest;
 }
 /**
- * A board move (ADR-0037): `formId` names a board of the page, `values` is empty and `expectedVersion` is the card's record version. `record` is the id of the card's record: a hint the SDK accepts only when the board shows that record to the actor in the page it re-resolves now; it then moves the record's field to `to` only through a move the board declares for the stored value.
+ * A board move (ADR-0038): `formId` names a board of the page, `values` is empty and `expectedVersion` is the card's record version. `record` is the id of the card's record: a hint the SDK accepts only when the board shows that record to the actor in the page it re-resolves now; it then moves the record's field to `to` only through a move the board declares for the stored value.
  */
 export interface BoardMoveRequest {
   record: RecordId;
@@ -2914,6 +3065,12 @@ export interface StorageSupport {
    * @maxItems 16
    */
   fieldTypes: string[];
+  /**
+   * Expression features the host SDK evaluates in forms, lists and details (ADR-0037): `conditions` (controls and values shown or required only when a condition over the record's fields holds) and `computed` (values computed from record fields, never stored). Absent: neither (an older SDK); the plan checker refuses plans that use them.
+   *
+   * @maxItems 8
+   */
+  expressions?: ('conditions' | 'computed')[];
   limits: {
     [k: string]: number | undefined;
   };
@@ -2969,7 +3126,7 @@ export interface CatalogDiagnostic {
   fix?: Description;
 }
 /**
- * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0037), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.
+ * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0038), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Shown values may be computed from record fields, and shown values and form controls may be shown or required only when a condition over the record's fields holds (ADR-0037). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeaturePlan {
   planVersion: 1;
@@ -3047,13 +3204,20 @@ export interface PlanBinding {
   record?: 'id' | 'createdAt' | 'updatedAt';
 }
 /**
- * A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value.
+ * A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value. `value` may be computed from the record's fields (`compute`, ADR-0037): it is shown, never stored. `visibleWhen` shows it only when a condition over the record's fields holds (in a form, over the form's fields as they are being filled in).
  */
 export interface DisplayField {
   label: Message6;
-  value: PlanBinding;
+  value: PlanBinding | PlanComputedValue;
   display?: 'text' | 'badge';
   options?: Options;
+  visibleWhen?: PlanRecordCondition;
+}
+/**
+ * A value computed from the shown record's fields (ADR-0037), shown and never stored. The checker infers its type: numbers stay numbers, money stays money in its currency (a product is rounded to whole minor units, halves away from zero), `daysBetween` is a whole number of days.
+ */
+export interface PlanComputedValue {
+  compute: PlanComputation;
 }
 export interface Options {
   [k: string]: Message5 | undefined;
@@ -3118,12 +3282,14 @@ export interface PlanConstant {
   const: Message1 | number | boolean | null;
 }
 /**
- * A form control for record field `field`, derived from its type in the record schema (text input, number input with the schema's bounds, checkbox, or select for an `enum`; `options` labels enum values).
+ * A form control for record field `field`, derived from its type in the record schema (text input, number input with the schema's bounds, checkbox, or select for an `enum`; `options` labels enum values). `visibleWhen` (ADR-0037) shows it only when a condition over fields above it in the form holds: while hidden it is not sent, and the host ignores a value sent for it (a stored value stays as it was). `requiredWhen` requires it while it is shown and a condition over the form's fields holds (only for fields the record schema leaves optional).
  */
 export interface EditField {
   field: FieldName;
   label: Message5;
   options?: Options;
+  visibleWhen?: PlanRecordCondition;
+  requiredWhen?: PlanRecordCondition;
 }
 /**
  * `action` views: a form control that is not a record field but an input of the view's steps (`{ "input": <name> }` in a step's `input`), typed like the action input property it feeds (text, number, checkbox, or select for an `enum` with `options` labelling its values).
@@ -3195,7 +3361,7 @@ export interface PlanSummaryGroup {
   };
 }
 /**
- * A board over one of the plan's collections (ADR-0037): the records a `list` view with the same `where` and `sort` would show (the access class's `list` operation, then `read` per record), one column per value of choice field `groupBy` (a string field with `enum`, not the anchor) in the order the field declares them, labelled by `options` (else as the plan's forms and lists label them, else in words). Each card shows `fields` (1-5; the first is the card's title) and `links`. `moves` are the transitions a card may make on `groupBy` (each from one of `from` to `to`, through the access class's `transition` operation; nothing else changes); without `moves` the board is read only. `columnLimit` (1-20, default 6) cards show per column before the rest fold behind "show more". Checked by the plan checker.
+ * A board over one of the plan's collections (ADR-0038): the records a `list` view with the same `where` and `sort` would show (the access class's `list` operation, then `read` per record), one column per value of choice field `groupBy` (a string field with `enum`, not the anchor) in the order the field declares them, labelled by `options` (else as the plan's forms and lists label them, else in words). Each card shows `fields` (1-5; the first is the card's title) and `links`. `moves` are the transitions a card may make on `groupBy` (each from one of `from` to `to`, through the access class's `transition` operation; nothing else changes); without `moves` the board is read only. `columnLimit` (1-20, default 6) cards show per column before the rest fold behind "show more". Checked by the plan checker.
  */
 export interface BoardView {
   id?: ViewId;

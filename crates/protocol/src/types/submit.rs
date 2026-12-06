@@ -70,12 +70,12 @@ pub struct PageSubmitRequest {
     pub expected_version: Option<Option<u64>>,
     /// Per-attempt idempotency key.
     pub idempotency_key: String,
-    /// A board move (ADR-0037): the card's record and the column it goes to.
+    /// A board move (ADR-0038): the card's record and the column it goes to.
     #[serde(default, rename = "move", skip_serializing_if = "Option::is_none")]
     pub board_move: Option<BoardMoveRequest>,
 }
 
-/// A board move of a page submit (ADR-0037).
+/// A board move of a page submit (ADR-0038).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BoardMoveRequest {
@@ -287,7 +287,7 @@ pub enum TriggerKind {
     Form,
     /// A button press.
     Button,
-    /// A board card move (ADR-0037; submit audit events only).
+    /// A board card move (ADR-0038; submit audit events only).
     Board,
 }
 

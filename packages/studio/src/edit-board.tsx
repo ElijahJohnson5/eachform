@@ -1,6 +1,6 @@
 'use client';
 
-// A board in edit mode (ADR-0037): the choice field its columns come from, each column renamed in
+// A board in edit mode (ADR-0038): the choice field its columns come from, each column renamed in
 // place, how many cards a column shows at first, and the moves it allows, in words. The card's
 // fields are the view's fields below it (the first is the card's title), reordered, hidden and
 // shown like any view's. Each gesture is one operation batch; which moves are allowed is asked of

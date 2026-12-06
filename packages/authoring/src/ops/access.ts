@@ -71,7 +71,7 @@ export function isCollectionView(view: PlanView): view is CollectionView {
   return Object.hasOwn(view, 'collection') && view.kind !== 'summary' && view.kind !== 'board';
 }
 
-/** A view of records in columns by a choice field (ADR-0037). */
+/** A view of records in columns by a choice field (ADR-0038). */
 export function isBoardView(view: PlanView): view is BoardView {
   return view.kind === 'board';
 }
@@ -103,7 +103,7 @@ export function isInputField(field: ViewField): field is InputField {
 /** The record field a collection view entry shows or edits, if it is one. */
 export function recordFieldOf(entry: ViewField): string | undefined {
   if (isEditField(entry)) return entry.field;
-  if (isDisplayField(entry)) return entry.value.field;
+  if (isDisplayField(entry) && !('compute' in entry.value)) return entry.value.field;
   return undefined;
 }
 
@@ -115,6 +115,8 @@ export function entryKey(entry: ViewField): string {
   if (isEditField(entry)) return `field:${entry.field}`;
   if (isInputField(entry)) return `input:${entry.input}`;
   const value = entry.value;
+  // A computed value (ADR-0037) is identified by its label.
+  if ('compute' in value) return `computed:${entry.label}`;
   if (value.field !== undefined) return `field:${value.field}`;
   if (value.record !== undefined) return `record:${value.record}`;
   if (value.context !== undefined) return `context:${value.context}`;

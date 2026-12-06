@@ -1,6 +1,6 @@
 'use client';
 
-// Pointer dragging for the default board (ADR-0037): press a card's grip and move past a few
+// Pointer dragging for the default board (ADR-0038): press a card's grip and move past a few
 // pixels to pick it up; the lane under the pointer is the drop target; release over a lane the
 // card may go to and it moves, anywhere else and nothing happens. Escape cancels. The board
 // scrolls sideways when the pointer nears its edge (narrow screens show a lane or two at once).

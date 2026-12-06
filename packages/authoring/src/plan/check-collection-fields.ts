@@ -7,7 +7,8 @@
 
 import type { CollectionView, PlanBinding, PlanCollection } from '@eachform/protocol';
 
-import { bindingKind } from './binding.ts';
+import { bindingKind, isComputedValue } from './binding.ts';
+import { checkViewExpressions } from './check-expressions.ts';
 import { checkReferenceField } from './check-kinds.ts';
 import { checkLinks } from './check-links.ts';
 import type { CheckContext, PageScope, ValueTypes } from './check-support.ts';
@@ -48,7 +49,9 @@ export function checkCollectionFields(scope: CollectionViewScope): void {
   for (const [index, field] of view.fields.entries()) {
     const at = `${vat}/fields/${index}`;
     const isEdit = Object.hasOwn(field, 'field');
-    if ('input' in field || isEdit !== editing) {
+    // A form shows computed values (ADR-0037) among its controls, but no other values.
+    const computed = 'value' in field && isComputedValue(field.value);
+    if ('input' in field || (isEdit !== editing && !(editing && computed))) {
       report(
         'plan.field.kind',
         at,
@@ -63,6 +66,10 @@ export function checkCollectionFields(scope: CollectionViewScope): void {
     }
     if ('input' in field) continue;
     if (!('field' in field)) {
+      if (isComputedValue(field.value)) {
+        if (field.options !== undefined) checkOptions(scope, field.options, undefined, '', at);
+        continue;
+      }
       displayed(field.value, `${at}/value`);
       const shown = bindingKind(field.value);
       if (shown.kind === 'field') checkReferenceField(scope, shown.path, `${at}/value`);
@@ -120,6 +127,7 @@ export function checkCollectionFields(scope: CollectionViewScope): void {
     }
   }
   if (view.kind === 'create') checkCreateSet(scope, edited);
+  checkViewExpressions(scope);
   checkLinks(ctx, view.links, vat, (binding, at) => displayed(binding, at));
 }
 

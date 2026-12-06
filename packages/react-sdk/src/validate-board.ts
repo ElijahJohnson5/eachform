@@ -1,4 +1,4 @@
-// `board` nodes (ADR-0037), mirroring the protocol's schema and `semantic-board.ts`: the browser
+// `board` nodes (ADR-0038), mirroring the protocol's schema and `semantic-board.ts`: the browser
 // renders only a board the protocol allows, over a list query of its tree, with moves between
 // its own columns.
 

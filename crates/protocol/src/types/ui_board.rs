@@ -1,4 +1,4 @@
-//! The parts of a `board` node (ADR-0037), and the boards of a tree.
+//! The parts of a `board` node (ADR-0038), and the boards of a tree.
 
 use std::collections::BTreeMap;
 

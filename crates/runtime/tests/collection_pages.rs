@@ -311,7 +311,7 @@ fn a_summary_tile_may_link_to_a_page_of_the_feature() {
     load(&fixture).unwrap();
 }
 
-/// Adds a board of the job's items by state (ADR-0037) to the items page, its cards linking to
+/// Adds a board of the job's items by state (ADR-0038) to the items page, its cards linking to
 /// `slug`, with a move from `ok` to `broken` when `moves`.
 fn add_board(fixture: &Fixture, slug: &str, moves: bool) {
     fixture.edit_json(ITEMS_PAGE, |t| {

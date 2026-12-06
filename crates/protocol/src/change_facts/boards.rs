@@ -1,4 +1,4 @@
-//! Board moves (ADR-0037). A board makes every card it shows one gesture away from a write, so a
+//! Board moves (ADR-0038). A board makes every card it shows one gesture away from a write, so a
 //! move the installed feature does not already allow (through a transition step or another
 //! board, on the same collection and field, from the same value to the same value) is reported
 //! as `unclassified` (`page.transition`), which every policy reviews, whether or not the

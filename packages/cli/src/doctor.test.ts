@@ -230,12 +230,12 @@ describe('doctor', () => {
     expect(codes(catalogUsesIt.checks)).not.toContain('EF0152');
   });
 
-  it('warns about a components map without Board (EF0156) until it maps one', async () => {
+  it('warns about a components map without Board (EF0157) until it maps one', async () => {
     const map = join(dir, 'src', 'ui', 'components.tsx');
     mkdirSync(dirname(map), { recursive: true });
     writeFileSync(map, components('List: MyList, ListItem: MyRow, Summary: MySummary'));
     const without = await doctor(async () => loaded());
-    expect(codes(without.checks)).toContain('EF0156');
+    expect(codes(without.checks)).toContain('EF0157');
     expect(without.checks.find((check) => check.id === 'board')?.detail).toContain(
       'src/ui/components.tsx',
     );
@@ -244,7 +244,7 @@ describe('doctor', () => {
       components('List: MyList, ListItem: MyRow, Summary: MySummary, Board: MyBoard'),
     );
     const mapped = await doctor(async () => loaded());
-    expect(codes(mapped.checks)).not.toContain('EF0156');
+    expect(codes(mapped.checks)).not.toContain('EF0157');
     // Board is built in: it is never an unmapped catalog component (EF0152).
     const catalogUsesIt = await doctor(async () => loaded({}, { components: ['Board'] }));
     expect(codes(catalogUsesIt.checks)).not.toContain('EF0152');

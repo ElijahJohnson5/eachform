@@ -1,4 +1,4 @@
-// What a board (ADR-0037) shows, without React: its cards by column (with moves in flight shown
+// What a board (ADR-0038) shows, without React: its cards by column (with moves in flight shown
 // where they are going), the columns folded at their limit, and which moves each card may make
 // and why not. The host server decides every move again; this only keeps the UI honest about
 // what it will accept.

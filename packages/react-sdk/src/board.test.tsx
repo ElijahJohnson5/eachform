@@ -1,4 +1,4 @@
-// Boards on a page (ADR-0037): columns in declared order with counts and empty lanes, cards
+// Boards on a page (ADR-0038): columns in declared order with counts and empty lanes, cards
 // folded at the column limit, moves offered only where the board allows them (the others with
 // the reason), an optimistic move that the host confirms, and a refused move that goes back
 // with a plain message. Moves by menu and by keyboard; read-only boards.

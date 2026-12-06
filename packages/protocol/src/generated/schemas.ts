@@ -1450,6 +1450,19 @@ export const SCHEMAS: readonly SchemaDocument[] = [
               "pattern": "^[a-z][A-Za-z]*$"
             }
           },
+          "expressions": {
+            "description": "Expression features the host SDK evaluates in forms, lists and details (ADR-0037): `conditions` (controls and values shown or required only when a condition over the record's fields holds) and `computed` (values computed from record fields, never stored). Absent: neither (an older SDK); the plan checker refuses plans that use them.",
+            "type": "array",
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "conditions",
+                "computed"
+              ]
+            }
+          },
           "limits": {
             "type": "object",
             "maxProperties": 32,
@@ -3553,7 +3566,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
     "title": "FeaturePlan",
-    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0037), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
+    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0038), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Shown values may be computed from record fields, and shown values and form controls may be shown or required only when a condition over the record's fields holds (ADR-0037). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3770,7 +3783,14 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "maxLength": 64
           },
           "value": {
-            "$ref": "#/$defs/binding"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/binding"
+              },
+              {
+                "$ref": "#/$defs/computedValue"
+              }
+            ]
           },
           "display": {
             "type": "string",
@@ -3781,9 +3801,296 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "options": {
             "$ref": "#/$defs/editField/properties/options"
+          },
+          "visibleWhen": {
+            "$ref": "#/$defs/recordCondition"
           }
         },
-        "description": "A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value."
+        "description": "A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value. `value` may be computed from the record's fields (`compute`, ADR-0037): it is shown, never stored. `visibleWhen` shows it only when a condition over the record's fields holds (in a form, over the form's fields as they are being filled in)."
+      },
+      "computedValue": {
+        "title": "PlanComputedValue",
+        "description": "A value computed from the shown record's fields (ADR-0037), shown and never stored. The checker infers its type: numbers stay numbers, money stays money in its currency (a product is rounded to whole minor units, halves away from zero), `daysBetween` is a whole number of days.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "compute"
+        ],
+        "properties": {
+          "compute": {
+            "$ref": "#/$defs/computation"
+          }
+        }
+      },
+      "computation": {
+        "title": "PlanComputation",
+        "description": "`add` (2-4 operands: numbers, or money in one currency), `subtract` (first minus second), `multiply` (numbers, or money by a number), `daysBetween` (whole days from the first date or instant to the second). Operands nest at most 3 deep.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "add"
+            ],
+            "properties": {
+              "add": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4,
+                "items": {
+                  "$ref": "#/$defs/computeOperand"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "subtract"
+            ],
+            "properties": {
+              "subtract": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "$ref": "#/$defs/computeOperand"
+                  },
+                  {
+                    "$ref": "#/$defs/computeOperand"
+                  }
+                ],
+                "minItems": 2,
+                "items": false
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "multiply"
+            ],
+            "properties": {
+              "multiply": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "$ref": "#/$defs/computeOperand"
+                  },
+                  {
+                    "$ref": "#/$defs/computeOperand"
+                  }
+                ],
+                "minItems": 2,
+                "items": false
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "daysBetween"
+            ],
+            "properties": {
+              "daysBetween": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "$ref": "#/$defs/computeOperand"
+                  },
+                  {
+                    "$ref": "#/$defs/computeOperand"
+                  }
+                ],
+                "minItems": 2,
+                "items": false
+              }
+            }
+          }
+        ]
+      },
+      "computeOperand": {
+        "title": "PlanComputeOperand",
+        "description": "`field`: a top-level record field (in a form, the control's current value). `record`: a system field (`createdAt`, `updatedAt`). `const`: a number. `today`: the request's day. Or a nested computation.",
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "common.schema.json#/$defs/fieldName"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "record"
+            ],
+            "properties": {
+              "record": {
+                "type": "string",
+                "enum": [
+                  "createdAt",
+                  "updatedAt"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "const"
+            ],
+            "properties": {
+              "const": {
+                "type": "number"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "today"
+            ],
+            "properties": {
+              "today": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/computation"
+          }
+        ]
+      },
+      "recordCondition": {
+        "title": "PlanRecordCondition",
+        "description": "A condition over a record's top-level fields (ADR-0037). `all`/`any`: 1 to 4 conditions, nested at most 2 deep. `field` with exactly one of `equals`/`notEquals` (a value the field can hold), `oneOf` (1-16 such values), `isSet` (`true`: the field has a value; `false`: it is empty), `greaterThan`/`lessThan` (numbers; money in minor units), `before`/`after` (dates and instants: `today` or a calendar date). An empty field never satisfies a comparison.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "all"
+            ],
+            "properties": {
+              "all": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "$ref": "#/$defs/recordCondition"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "any"
+            ],
+            "properties": {
+              "any": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "$ref": "#/$defs/recordCondition"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field"
+            ],
+            "minProperties": 2,
+            "maxProperties": 2,
+            "properties": {
+              "field": {
+                "$ref": "common.schema.json#/$defs/fieldName"
+              },
+              "equals": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/message"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "notEquals": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/message"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "oneOf": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "common.schema.json#/$defs/message"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              },
+              "isSet": {
+                "type": "boolean"
+              },
+              "greaterThan": {
+                "type": "number"
+              },
+              "lessThan": {
+                "type": "number"
+              },
+              "before": {
+                "description": "`today` (the request's day) or a calendar date `YYYY-MM-DD`.",
+                "type": "string",
+                "maxLength": 10,
+                "pattern": "^(today|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+              },
+              "after": {
+                "description": "`today` (the request's day) or a calendar date `YYYY-MM-DD`.",
+                "type": "string",
+                "maxLength": 10,
+                "pattern": "^(today|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+              }
+            }
+          }
+        ]
       },
       "binding": {
         "title": "PlanBinding",
@@ -4201,7 +4508,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "editField": {
         "title": "EditField",
-        "description": "A form control for record field `field`, derived from its type in the record schema (text input, number input with the schema's bounds, checkbox, or select for an `enum`; `options` labels enum values).",
+        "description": "A form control for record field `field`, derived from its type in the record schema (text input, number input with the schema's bounds, checkbox, or select for an `enum`; `options` labels enum values). `visibleWhen` (ADR-0037) shows it only when a condition over fields above it in the form holds: while hidden it is not sent, and the host ignores a value sent for it (a stored value stays as it was). `requiredWhen` requires it while it is shown and a condition over the form's fields holds (only for fields the record schema leaves optional).",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -4226,6 +4533,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "additionalProperties": {
               "$ref": "#/$defs/label"
             }
+          },
+          "visibleWhen": {
+            "$ref": "#/$defs/recordCondition"
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/recordCondition"
           }
         }
       },
@@ -4689,7 +5002,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "boardView": {
         "title": "BoardView",
-        "description": "A board over one of the plan's collections (ADR-0037): the records a `list` view with the same `where` and `sort` would show (the access class's `list` operation, then `read` per record), one column per value of choice field `groupBy` (a string field with `enum`, not the anchor) in the order the field declares them, labelled by `options` (else as the plan's forms and lists label them, else in words). Each card shows `fields` (1-5; the first is the card's title) and `links`. `moves` are the transitions a card may make on `groupBy` (each from one of `from` to `to`, through the access class's `transition` operation; nothing else changes); without `moves` the board is read only. `columnLimit` (1-20, default 6) cards show per column before the rest fold behind \"show more\". Checked by the plan checker.",
+        "description": "A board over one of the plan's collections (ADR-0038): the records a `list` view with the same `where` and `sort` would show (the access class's `list` operation, then `read` per record), one column per value of choice field `groupBy` (a string field with `enum`, not the anchor) in the order the field declares them, labelled by `options` (else as the plan's forms and lists label them, else in words). Each card shows `fields` (1-5; the first is the card's title) and `links`. `moves` are the transitions a card may make on `groupBy` (each from one of `from` to `to`, through the access class's `transition` operation; nothing else changes); without `moves` the board is read only. `columnLimit` (1-20, default 6) cards show per column before the rest fold behind \"show more\". Checked by the plan checker.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -6194,7 +6507,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/page-submit-request.schema.json",
     "title": "PageSubmitRequest",
-    "description": "Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser (a board move names the card's record, checked against that tree, ADR-0037). `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.",
+    "description": "Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser (a board move names the card's record, checked against that tree, ADR-0038). `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -6255,7 +6568,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "move": {
         "title": "BoardMoveRequest",
-        "description": "A board move (ADR-0037): `formId` names a board of the page, `values` is empty and `expectedVersion` is the card's record version. `record` is the id of the card's record: a hint the SDK accepts only when the board shows that record to the actor in the page it re-resolves now; it then moves the record's field to `to` only through a move the board declares for the stored value.",
+        "description": "A board move (ADR-0038): `formId` names a board of the page, `values` is empty and `expectedVersion` is the card's record version. `record` is the id of the card's record: a hint the SDK accepts only when the board shows that record to the actor in the page it re-resolves now; it then moves the record's field to `to` only through a move the board declares for the stored value.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -7424,7 +7737,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/slot-response.schema.json",
     "title": "SlotResponse",
-    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). `boards` names only boards of the tree that declare moves. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. A panel whose tree binds `now.today` carries `now` (ADR-0037). After schema validation (stage `semantic`): (feature, panelId) pairs are unique, `now.today`, when present, is a real calendar day, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). `boards` names only boards of the tree that declare moves. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -7476,7 +7789,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             }
           },
           "boards": {
-            "description": "Per board of the tree that declares `moves` (ADR-0037): whether the actor holds a role the collection's access class requires for `transition` (`canMove`). The host still decides each move on the record's stored anchor; `false` lets the UI offer no moves and say why. Omitted when the tree has no such board.",
+            "description": "Per board of the tree that declares `moves` (ADR-0038): whether the actor holds a role the collection's access class requires for `transition` (`canMove`). The host still decides each move on the record's stored anchor; `false` lets the UI offer no moves and say why. Omitted when the tree has no such board.",
             "type": "object",
             "minProperties": 1,
             "maxProperties": 2,
@@ -7495,6 +7808,31 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 }
               }
             }
+          },
+          "now": {
+            "$ref": "#/$defs/panelNow"
+          }
+        }
+      },
+      "panelNow": {
+        "title": "PanelNow",
+        "description": "The request's day for `now.today` (ADR-0037): `today` is the calendar day (`YYYY-MM-DD`, a real day) at the time the host SDK built the panel, in `timeZone` (an IANA time-zone name from the host's trusted context, `UTC` when it names none). The SDK adds it to a panel whose tree binds `now.today`; it computes it from its own clock, never from the browser, and computes it again the same way when it checks a submit.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "today",
+          "timeZone"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z][A-Za-z0-9_+/-]*$"
           }
         }
       },
@@ -7643,7 +7981,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$defs": {
       "trigger": {
         "title": "SubmitTrigger",
-        "description": "The form, button or board (a card move, ADR-0037) of the panel the user submitted.",
+        "description": "The form, button or board (a card move, ADR-0038) of the panel the user submitted.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -8101,7 +8439,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
     "title": "UiTree",
-    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.",
+    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -8440,7 +8778,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "formBinding": {
         "title": "FormBinding",
-        "description": "The submitted value of a field of the enclosing form. Only in a form's `thenAction.input` and its action steps' `input`.",
+        "description": "The value of a field of the enclosing form: in a form's `thenAction.input` and its action steps' `input`, the submitted value; and (ADR-0037) in a `when` test inside the form (a field before the `when`), a field's `requiredWhen` and a displayed value or key-value `when` inside the form, the field's current value (stage `semantic`).",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -8450,6 +8788,21 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "bind": {
             "type": "string",
             "pattern": "^form\\.[a-z][a-zA-Z0-9]{0,31}$"
+          }
+        }
+      },
+      "nowBinding": {
+        "title": "NowBinding",
+        "description": "`now.today`: the calendar day (`YYYY-MM-DD`) of the request in the time zone the host's trusted context names (UTC when it names none), as the panel's `now` carries it (ADR-0037). The host SDK computes it on the server; the browser never supplies it. `null` when the panel has no `now`.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bind"
+        ],
+        "properties": {
+          "bind": {
+            "type": "string",
+            "const": "now.today"
           }
         }
       },
@@ -8473,7 +8826,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "expression": {
         "title": "Expression",
-        "description": "A literal or a binding (`data.*`, `slot.*`, or `item.*` inside a list item). Nothing is evaluated as code.",
+        "description": "A literal, a binding (`data.*`, `slot.*`, `item.*` inside a list item, `form.<field>` inside a form, `now.today`) or a computation over them (ADR-0037). Nothing is evaluated as code.",
         "anyOf": [
           {
             "$ref": "#/$defs/literal"
@@ -8483,8 +8836,138 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/itemBinding"
+          },
+          {
+            "$ref": "#/$defs/formBinding"
+          },
+          {
+            "$ref": "#/$defs/nowBinding"
+          },
+          {
+            "$ref": "#/$defs/computation"
           }
         ]
+      },
+      "computation": {
+        "title": "Computation",
+        "description": "Pure arithmetic over expressions (ADR-0037), computed exactly in decimals: `add` (2-8 operands), `sub` (first minus second), `mul` (product), `round` (to the nearest integer, halves away from zero, so money stays in whole minor units), `days` (whole calendar days from the first date to the second; a `dateTime` counts as its day in the panel's `now.timeZone`). Any operand that is not a number (for `days`, not a date or instant), or a result beyond 2^53 - 1, gives null. Nested at most 6 deep (stage `semantic`).",
+        "oneOf": [
+          {
+            "$ref": "#/$defs/addComputation"
+          },
+          {
+            "$ref": "#/$defs/subComputation"
+          },
+          {
+            "$ref": "#/$defs/mulComputation"
+          },
+          {
+            "$ref": "#/$defs/roundComputation"
+          },
+          {
+            "$ref": "#/$defs/daysComputation"
+          }
+        ]
+      },
+      "addComputation": {
+        "title": "AddComputation",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "add"
+        ],
+        "properties": {
+          "add": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/$defs/expression"
+            }
+          }
+        }
+      },
+      "subComputation": {
+        "title": "SubComputation",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sub"
+        ],
+        "properties": {
+          "sub": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/expression"
+              },
+              {
+                "$ref": "#/$defs/expression"
+              }
+            ],
+            "minItems": 2,
+            "items": false
+          }
+        }
+      },
+      "mulComputation": {
+        "title": "MulComputation",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mul"
+        ],
+        "properties": {
+          "mul": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/expression"
+              },
+              {
+                "$ref": "#/$defs/expression"
+              }
+            ],
+            "minItems": 2,
+            "items": false
+          }
+        }
+      },
+      "roundComputation": {
+        "title": "RoundComputation",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "round"
+        ],
+        "properties": {
+          "round": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      },
+      "daysComputation": {
+        "title": "DaysComputation",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/expression"
+              },
+              {
+                "$ref": "#/$defs/expression"
+              }
+            ],
+            "minItems": 2,
+            "items": false
+          }
+        }
       },
       "condition": {
         "title": "Condition",
@@ -8897,8 +9380,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "format": {
             "$ref": "#/$defs/valueFormat"
+          },
+          "when": {
+            "$ref": "#/$defs/condition"
           }
-        }
+        },
+        "description": "One labelled value. `when` (ADR-0037) shows the row only when its condition holds; otherwise the row is left out."
       },
       "valueFormat": {
         "title": "ValueFormat",
@@ -8991,7 +9478,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "whenNode": {
         "title": "WhenNode",
-        "description": "Renders `then` if `test` holds, otherwise `else` (or nothing).",
+        "description": "Renders `then` if `test` holds, otherwise `else` (or nothing). Inside a form the test may read `form.<field>` of fields before it (ADR-0037): fields in a branch that is not shown are hidden, not sent, and ignored by the host SDK if sent.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9267,7 +9754,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "checkboxNode": {
         "title": "CheckboxNode",
-        "description": "Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`.",
+        "description": "Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9295,12 +9782,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
       "textInputNode": {
         "title": "TextInputNode",
-        "description": "Single-line text form field, at most `maxLength` code points (500 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty.",
+        "description": "Single-line text form field, at most `maxLength` code points (500 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9338,12 +9828,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
       "numberInputNode": {
         "title": "NumberInputNode",
-        "description": "Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty.",
+        "description": "Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9382,6 +9875,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
@@ -9412,7 +9908,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "selectNode": {
         "title": "SelectNode",
-        "description": "Choice of one option. Starts with `value` if it is (or binds to) one of the option values, else nothing selected. Submits the selected option's value, or nothing. Option values are unique (stage `semantic`).",
+        "description": "Choice of one option. Starts with `value` if it is (or binds to) one of the option values, else nothing selected. Submits the selected option's value, or nothing. Option values are unique (stage `semantic`). `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9449,12 +9945,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
       "dateInputNode": {
         "title": "DateInputNode",
-        "description": "Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard.",
+        "description": "Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9482,12 +9981,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
       "dateTimeInputNode": {
         "title": "DateTimeInputNode",
-        "description": "Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty.",
+        "description": "Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9515,12 +10017,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
       "moneyInputNode": {
         "title": "MoneyInputNode",
-        "description": "Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer.",
+        "description": "Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9558,12 +10063,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
       "textAreaNode": {
         "title": "TextAreaNode",
-        "description": "Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept.",
+        "description": "Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9596,12 +10104,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
       "referenceSelectNode": {
         "title": "ReferenceSelectNode",
-        "description": "Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw.",
+        "description": "Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -9637,6 +10148,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/binding"
               }
             ]
+          },
+          "requiredWhen": {
+            "$ref": "#/$defs/condition"
           }
         }
       },
@@ -9938,7 +10452,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "boardNode": {
         "title": "BoardNode",
-        "description": "A board (page trees only, ADR-0037): the records of record query `source` (a data key of a list query, not an aggregate) in one column per value of string field `field`, in the order of `columns`, each card showing `title` and `fields` of its record (`item.*` bindings read the record, like a list item) and its `links`. `moves` are the transitions a card may make: from a column whose value is in a move's `from` to its `to`, each through the collection's access class's `transition` operation (ADR-0018), changing only `field`, with compare-and-set against the version the browser saw. A move is submitted to the page submit route by the board's `id` with the card's record id (`page-submit-request` `move`); the host SDK accepts it only for a record the board shows the user at that moment and a move the tree declares for its stored value. Without `moves` the board is read only. At most `columnLimit` (1-20, default 6) cards show per column before the rest fold behind a \"show more\" control. After schema validation (stage `semantic`): `id` unique among the tree's forms, buttons and boards, at most 2 boards, not inside a form or list item, `source` names a list query, column values unique, every move's `to` and `from` values are column values, `to` not among its `from`, and no two moves share a `to`. The field is a string property of the collection's record schema that accepts every column value and is not its anchor (`check_tree_storage`).",
+        "description": "A board (page trees only, ADR-0038): the records of record query `source` (a data key of a list query, not an aggregate) in one column per value of string field `field`, in the order of `columns`, each card showing `title` and `fields` of its record (`item.*` bindings read the record, like a list item) and its `links`. `moves` are the transitions a card may make: from a column whose value is in a move's `from` to its `to`, each through the collection's access class's `transition` operation (ADR-0018), changing only `field`, with compare-and-set against the version the browser saw. A move is submitted to the page submit route by the board's `id` with the card's record id (`page-submit-request` `move`); the host SDK accepts it only for a record the board shows the user at that moment and a move the tree declares for its stored value. Without `moves` the board is read only. At most `columnLimit` (1-20, default 6) cards show per column before the rest fold behind a \"show more\" control. After schema validation (stage `semantic`): `id` unique among the tree's forms, buttons and boards, at most 2 boards, not inside a form or list item, `source` names a list query, column values unique, every move's `to` and `from` values are column values, `to` not among its `from`, and no two moves share a `to`. The field is a string property of the collection's record schema that accepts every column value and is not its anchor (`check_tree_storage`).",
         "type": "object",
         "additionalProperties": false,
         "required": [

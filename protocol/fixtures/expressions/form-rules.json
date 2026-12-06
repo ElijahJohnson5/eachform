@@ -1,0 +1,210 @@
+{
+  "description": "Which fields of a form are shown and required (ADR-0037). Each case walks `children` (a form's children) with `scope` ({data, slot, now?}) and the fields' current `values` (a name missing from `values` is empty, `null`), expecting `shown` (in document order), `hidden` (sorted) and `required` (sorted). The renderer, the live preview and the host SDK must give exactly these answers.",
+  "cases": [
+    {
+      "name": "a reason shown and required when the status is rejected",
+      "scope": { "data": {}, "slot": {} },
+      "children": [
+        {
+          "type": "select",
+          "name": "status",
+          "label": "Status",
+          "options": [
+            { "value": "open", "label": "Open" },
+            { "value": "rejected", "label": "Rejected" }
+          ]
+        },
+        {
+          "type": "when",
+          "test": { "eq": [{ "bind": "form.status" }, "rejected"] },
+          "then": {
+            "type": "input",
+            "inputType": "text",
+            "name": "reason",
+            "label": "Reason",
+            "requiredWhen": { "eq": [{ "bind": "form.status" }, "rejected"] }
+          }
+        }
+      ],
+      "values": { "status": "rejected", "reason": "" },
+      "shown": ["status", "reason"],
+      "hidden": [],
+      "required": ["reason"]
+    },
+    {
+      "name": "the reason is hidden, and so not required, for another status",
+      "scope": { "data": {}, "slot": {} },
+      "children": [
+        {
+          "type": "select",
+          "name": "status",
+          "label": "Status",
+          "options": [
+            { "value": "open", "label": "Open" },
+            { "value": "rejected", "label": "Rejected" }
+          ]
+        },
+        {
+          "type": "when",
+          "test": { "eq": [{ "bind": "form.status" }, "rejected"] },
+          "then": {
+            "type": "input",
+            "inputType": "text",
+            "name": "reason",
+            "label": "Reason",
+            "requiredWhen": { "eq": [{ "bind": "form.status" }, "rejected"] }
+          }
+        }
+      ],
+      "values": { "status": "open", "reason": "Sent anyway" },
+      "shown": ["status"],
+      "hidden": ["reason"],
+      "required": []
+    },
+    {
+      "name": "a hidden field counts as empty for the fields after it",
+      "scope": { "data": {}, "slot": {} },
+      "children": [
+        { "type": "checkbox", "name": "damaged", "label": "Damaged" },
+        {
+          "type": "when",
+          "test": { "eq": [{ "bind": "form.damaged" }, true] },
+          "then": {
+            "type": "select",
+            "name": "cause",
+            "label": "Cause",
+            "options": [
+              { "value": "transit", "label": "Transit" },
+              { "value": "other", "label": "Other" }
+            ]
+          }
+        },
+        {
+          "type": "when",
+          "test": { "eq": [{ "bind": "form.cause" }, "other"] },
+          "then": { "type": "input", "inputType": "text", "name": "detail", "label": "Detail" }
+        }
+      ],
+      "values": { "damaged": false, "cause": "other", "detail": "x" },
+      "shown": ["damaged"],
+      "hidden": ["cause", "detail"],
+      "required": []
+    },
+    {
+      "name": "a chain of conditions all shown",
+      "scope": { "data": {}, "slot": {} },
+      "children": [
+        { "type": "checkbox", "name": "damaged", "label": "Damaged" },
+        {
+          "type": "when",
+          "test": { "eq": [{ "bind": "form.damaged" }, true] },
+          "then": {
+            "type": "select",
+            "name": "cause",
+            "label": "Cause",
+            "options": [
+              { "value": "transit", "label": "Transit" },
+              { "value": "other", "label": "Other" }
+            ]
+          }
+        },
+        {
+          "type": "when",
+          "test": { "eq": [{ "bind": "form.cause" }, "other"] },
+          "then": {
+            "type": "input",
+            "inputType": "text",
+            "name": "detail",
+            "label": "Detail",
+            "requiredWhen": { "truthy": true }
+          }
+        }
+      ],
+      "values": { "damaged": true, "cause": "other", "detail": "Crushed" },
+      "shown": ["damaged", "cause", "detail"],
+      "hidden": [],
+      "required": ["detail"]
+    },
+    {
+      "name": "required when the kind is commercial, on a field that is always shown",
+      "scope": { "data": {}, "slot": {} },
+      "children": [
+        {
+          "type": "stack",
+          "children": [
+            {
+              "type": "select",
+              "name": "kind",
+              "label": "Kind",
+              "options": [
+                { "value": "residential", "label": "Residential" },
+                { "value": "commercial", "label": "Commercial" }
+              ]
+            },
+            {
+              "type": "input",
+              "inputType": "text",
+              "name": "permit",
+              "label": "Permit number",
+              "requiredWhen": { "eq": [{ "bind": "form.kind" }, "commercial"] }
+            }
+          ]
+        }
+      ],
+      "values": { "kind": "commercial" },
+      "shown": ["kind", "permit"],
+      "hidden": [],
+      "required": ["permit"]
+    },
+    {
+      "name": "requiredWhen may read a field after it",
+      "scope": { "data": {}, "slot": {} },
+      "children": [
+        {
+          "type": "moneyInput",
+          "name": "deposit",
+          "label": "Deposit",
+          "currency": "USD",
+          "requiredWhen": { "gt": [{ "bind": "form.total" }, 100000] }
+        },
+        { "type": "moneyInput", "name": "total", "label": "Total", "currency": "USD" }
+      ],
+      "values": { "deposit": null, "total": 250000 },
+      "shown": ["deposit", "total"],
+      "hidden": [],
+      "required": ["deposit"]
+    },
+    {
+      "name": "the else branch of a test is shown when it fails",
+      "scope": { "data": { "view": { "body": { "kind": "residential" } } }, "slot": {} },
+      "children": [
+        {
+          "type": "when",
+          "test": { "eq": [{ "bind": "data.view.body.kind" }, "commercial"] },
+          "then": { "type": "input", "inputType": "text", "name": "permit", "label": "Permit" },
+          "else": { "type": "checkbox", "name": "owner", "label": "Owner occupied" }
+        }
+      ],
+      "values": { "owner": true },
+      "shown": ["owner"],
+      "hidden": ["permit"],
+      "required": []
+    },
+    {
+      "name": "overdue dates use the request's day",
+      "scope": { "data": {}, "slot": {}, "now": { "today": "2026-12-05", "timeZone": "UTC" } },
+      "children": [
+        { "type": "dateInput", "name": "due", "label": "Due" },
+        {
+          "type": "when",
+          "test": { "gt": [{ "days": [{ "bind": "form.due" }, { "bind": "now.today" }] }, 0] },
+          "then": { "type": "textArea", "name": "lateNote", "label": "Why is it late?" }
+        }
+      ],
+      "values": { "due": "2026-12-01" },
+      "shown": ["due", "lateNote"],
+      "hidden": [],
+      "required": []
+    }
+  ]
+}

@@ -132,7 +132,7 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
       use(form.createRecord.collection, 'create');
     }
   }
-  // A board's moves (ADR-0037) transition records of its query's collection, when the query
+  // A board's moves (ADR-0038) transition records of its query's collection, when the query
   // reads stored records (a Studio preview leaves a draft-only collection's list empty).
   for (const { board, collection } of movableBoards(panel.tree)) {
     if (Object.hasOwn(panel.data, board.source)) use(collection, 'transition');

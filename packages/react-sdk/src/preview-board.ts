@@ -1,4 +1,4 @@
-// A board move in a page preview (ADR-0037, E4): the card's field changes in the preview's copy
+// A board move in a page preview (ADR-0038, E4): the card's field changes in the preview's copy
 // only, and the move is reported as a dry run ("Would move “Leaking tap” to Done."). Like the
 // host, it moves only a card the board shows, along a move the board declares for its value.
 

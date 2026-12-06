@@ -10,6 +10,7 @@
 
 import { boardStyles } from './default-styles-board.ts';
 import { summaryStyles } from './default-styles-summary.ts';
+import { formRuleStyles } from './form-rule-styles.ts';
 import { kindStyles } from './kind-styles.ts';
 
 /**
@@ -459,6 +460,7 @@ a.eachform-link:hover {
   }
 }
 ${kindStyles}
+${formRuleStyles}
 
 ${summaryStyles}
 

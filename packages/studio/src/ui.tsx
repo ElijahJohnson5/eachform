@@ -24,7 +24,9 @@ type IconName =
   | 'eyeOff'
   | 'undo'
   | 'stop'
-  | 'people';
+  | 'people'
+  | 'branch'
+  | 'equals';
 
 const PATHS: Readonly<Record<IconName, string>> = {
   close: 'M6 6l12 12M18 6L6 18',
@@ -42,6 +44,10 @@ const PATHS: Readonly<Record<IconName, string>> = {
     'M3 3l18 18M10.6 6A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.7 3.4M6.6 6.9C4 8.6 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.3-1.1M9.9 10a2.5 2.5 0 0 0 3.5 3.6',
   undo: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
   stop: 'M7 7h10v10H7z',
+  // A rule: a field hanging from the answer above it.
+  branch: 'M6 4v6a4 4 0 0 0 4 4h8M15 11l3 3-3 3',
+  // A computed value.
+  equals: 'M5 9h14M5 15h14',
   people:
     'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.2A6.5 6.5 0 0 1 21.5 20',
   spark:

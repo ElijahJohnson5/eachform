@@ -1,4 +1,4 @@
-// Styles of the default `Board` (ADR-0037), part of `defaultStyles`. Lanes are quiet tinted
+// Styles of the default `Board` (ADR-0038), part of `defaultStyles`. Lanes are quiet tinted
 // wells, cards plain surfaces with a hairline; the one loud moment is a move in progress, when
 // the lanes a card may go to are outlined in the accent and the others step back with the reason.
 // Only the host's custom properties set colour, so a dark theme that sets them needs nothing else.

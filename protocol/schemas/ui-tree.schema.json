@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
   "title": "UiTree",
-  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.",
+  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), computations nested at most 6 deep (ADR-0037), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds only inside a form (in `thenAction`, its steps, `when` tests, `requiredWhen` and displayed values) naming a field of that form, and in a `when` test a field before the `when` (ADR-0037), a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "data", "root"],
@@ -306,7 +306,7 @@
     },
     "formBinding": {
       "title": "FormBinding",
-      "description": "The submitted value of a field of the enclosing form. Only in a form's `thenAction.input` and its action steps' `input`.",
+      "description": "The value of a field of the enclosing form: in a form's `thenAction.input` and its action steps' `input`, the submitted value; and (ADR-0037) in a `when` test inside the form (a field before the `when`), a field's `requiredWhen` and a displayed value or key-value `when` inside the form, the field's current value (stage `semantic`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["bind"],
@@ -314,6 +314,19 @@
         "bind": {
           "type": "string",
           "pattern": "^form\\.[a-z][a-zA-Z0-9]{0,31}$"
+        }
+      }
+    },
+    "nowBinding": {
+      "title": "NowBinding",
+      "description": "`now.today`: the calendar day (`YYYY-MM-DD`) of the request in the time zone the host's trusted context names (UTC when it names none), as the panel's `now` carries it (ADR-0037). The host SDK computes it on the server; the browser never supplies it. `null` when the panel has no `now`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bind"],
+      "properties": {
+        "bind": {
+          "type": "string",
+          "const": "now.today"
         }
       }
     },
@@ -337,7 +350,7 @@
     },
     "expression": {
       "title": "Expression",
-      "description": "A literal or a binding (`data.*`, `slot.*`, or `item.*` inside a list item). Nothing is evaluated as code.",
+      "description": "A literal, a binding (`data.*`, `slot.*`, `item.*` inside a list item, `form.<field>` inside a form, `now.today`) or a computation over them (ADR-0037). Nothing is evaluated as code.",
       "anyOf": [
         {
           "$ref": "#/$defs/literal"
@@ -347,8 +360,128 @@
         },
         {
           "$ref": "#/$defs/itemBinding"
+        },
+        {
+          "$ref": "#/$defs/formBinding"
+        },
+        {
+          "$ref": "#/$defs/nowBinding"
+        },
+        {
+          "$ref": "#/$defs/computation"
         }
       ]
+    },
+    "computation": {
+      "title": "Computation",
+      "description": "Pure arithmetic over expressions (ADR-0037), computed exactly in decimals: `add` (2-8 operands), `sub` (first minus second), `mul` (product), `round` (to the nearest integer, halves away from zero, so money stays in whole minor units), `days` (whole calendar days from the first date to the second; a `dateTime` counts as its day in the panel's `now.timeZone`). Any operand that is not a number (for `days`, not a date or instant), or a result beyond 2^53 - 1, gives null. Nested at most 6 deep (stage `semantic`).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/addComputation"
+        },
+        {
+          "$ref": "#/$defs/subComputation"
+        },
+        {
+          "$ref": "#/$defs/mulComputation"
+        },
+        {
+          "$ref": "#/$defs/roundComputation"
+        },
+        {
+          "$ref": "#/$defs/daysComputation"
+        }
+      ]
+    },
+    "addComputation": {
+      "title": "AddComputation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["add"],
+      "properties": {
+        "add": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      }
+    },
+    "subComputation": {
+      "title": "SubComputation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sub"],
+      "properties": {
+        "sub": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/expression"
+            },
+            {
+              "$ref": "#/$defs/expression"
+            }
+          ],
+          "minItems": 2,
+          "items": false
+        }
+      }
+    },
+    "mulComputation": {
+      "title": "MulComputation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mul"],
+      "properties": {
+        "mul": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/expression"
+            },
+            {
+              "$ref": "#/$defs/expression"
+            }
+          ],
+          "minItems": 2,
+          "items": false
+        }
+      }
+    },
+    "roundComputation": {
+      "title": "RoundComputation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["round"],
+      "properties": {
+        "round": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "daysComputation": {
+      "title": "DaysComputation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["days"],
+      "properties": {
+        "days": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/expression"
+            },
+            {
+              "$ref": "#/$defs/expression"
+            }
+          ],
+          "minItems": 2,
+          "items": false
+        }
+      }
     },
     "condition": {
       "title": "Condition",
@@ -708,8 +841,12 @@
         },
         "format": {
           "$ref": "#/$defs/valueFormat"
+        },
+        "when": {
+          "$ref": "#/$defs/condition"
         }
-      }
+      },
+      "description": "One labelled value. `when` (ADR-0037) shows the row only when its condition holds; otherwise the row is left out."
     },
     "valueFormat": {
       "title": "ValueFormat",
@@ -786,7 +923,7 @@
     },
     "whenNode": {
       "title": "WhenNode",
-      "description": "Renders `then` if `test` holds, otherwise `else` (or nothing).",
+      "description": "Renders `then` if `test` holds, otherwise `else` (or nothing). Inside a form the test may read `form.<field>` of fields before it (ADR-0037): fields in a branch that is not shown are hidden, not sent, and ignored by the host SDK if sent.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "test", "then"],
@@ -1034,7 +1171,7 @@
     },
     "checkboxNode": {
       "title": "CheckboxNode",
-      "description": "Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`.",
+      "description": "Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label"],
@@ -1058,12 +1195,15 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
     "textInputNode": {
       "title": "TextInputNode",
-      "description": "Single-line text form field, at most `maxLength` code points (500 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty.",
+      "description": "Single-line text form field, at most `maxLength` code points (500 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label", "inputType"],
@@ -1096,12 +1236,15 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
     "numberInputNode": {
       "title": "NumberInputNode",
-      "description": "Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty.",
+      "description": "Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label", "inputType"],
@@ -1135,6 +1278,9 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
@@ -1162,7 +1308,7 @@
     },
     "selectNode": {
       "title": "SelectNode",
-      "description": "Choice of one option. Starts with `value` if it is (or binds to) one of the option values, else nothing selected. Submits the selected option's value, or nothing. Option values are unique (stage `semantic`).",
+      "description": "Choice of one option. Starts with `value` if it is (or binds to) one of the option values, else nothing selected. Submits the selected option's value, or nothing. Option values are unique (stage `semantic`). `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label", "options"],
@@ -1194,12 +1340,15 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
     "dateInputNode": {
       "title": "DateInputNode",
-      "description": "Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard.",
+      "description": "Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label"],
@@ -1223,12 +1372,15 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
     "dateTimeInputNode": {
       "title": "DateTimeInputNode",
-      "description": "Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty.",
+      "description": "Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label"],
@@ -1252,12 +1404,15 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
     "moneyInputNode": {
       "title": "MoneyInputNode",
-      "description": "Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer.",
+      "description": "Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label", "currency"],
@@ -1290,12 +1445,15 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
     "textAreaNode": {
       "title": "TextAreaNode",
-      "description": "Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept.",
+      "description": "Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label"],
@@ -1324,12 +1482,15 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
     "referenceSelectNode": {
       "title": "ReferenceSelectNode",
-      "description": "Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw.",
+      "description": "Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw. `requiredWhen` (ADR-0037): the field must have a value while it is shown and the condition holds (not missing, `null`, empty text or an unchecked checkbox); the renderer marks it required and the host SDK refuses the submit otherwise (\"This field is required.\").",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "name", "label", "entity", "options"],
@@ -1359,6 +1520,9 @@
               "$ref": "#/$defs/binding"
             }
           ]
+        },
+        "requiredWhen": {
+          "$ref": "#/$defs/condition"
         }
       }
     },
@@ -1625,7 +1789,7 @@
     },
     "boardNode": {
       "title": "BoardNode",
-      "description": "A board (page trees only, ADR-0037): the records of record query `source` (a data key of a list query, not an aggregate) in one column per value of string field `field`, in the order of `columns`, each card showing `title` and `fields` of its record (`item.*` bindings read the record, like a list item) and its `links`. `moves` are the transitions a card may make: from a column whose value is in a move's `from` to its `to`, each through the collection's access class's `transition` operation (ADR-0018), changing only `field`, with compare-and-set against the version the browser saw. A move is submitted to the page submit route by the board's `id` with the card's record id (`page-submit-request` `move`); the host SDK accepts it only for a record the board shows the user at that moment and a move the tree declares for its stored value. Without `moves` the board is read only. At most `columnLimit` (1-20, default 6) cards show per column before the rest fold behind a \"show more\" control. After schema validation (stage `semantic`): `id` unique among the tree's forms, buttons and boards, at most 2 boards, not inside a form or list item, `source` names a list query, column values unique, every move's `to` and `from` values are column values, `to` not among its `from`, and no two moves share a `to`. The field is a string property of the collection's record schema that accepts every column value and is not its anchor (`check_tree_storage`).",
+      "description": "A board (page trees only, ADR-0038): the records of record query `source` (a data key of a list query, not an aggregate) in one column per value of string field `field`, in the order of `columns`, each card showing `title` and `fields` of its record (`item.*` bindings read the record, like a list item) and its `links`. `moves` are the transitions a card may make: from a column whose value is in a move's `from` to its `to`, each through the collection's access class's `transition` operation (ADR-0018), changing only `field`, with compare-and-set against the version the browser saw. A move is submitted to the page submit route by the board's `id` with the card's record id (`page-submit-request` `move`); the host SDK accepts it only for a record the board shows the user at that moment and a move the tree declares for its stored value. Without `moves` the board is read only. At most `columnLimit` (1-20, default 6) cards show per column before the rest fold behind a \"show more\" control. After schema validation (stage `semantic`): `id` unique among the tree's forms, buttons and boards, at most 2 boards, not inside a form or list item, `source` names a list query, column values unique, every move's `to` and `from` values are column values, `to` not among its `from`, and no two moves share a `to`. The field is a string property of the collection's record schema that accepts every column value and is not its anchor (`check_tree_storage`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "id", "source", "field", "columns", "title"],

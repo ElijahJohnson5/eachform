@@ -230,7 +230,7 @@ export function reorderSummary(
 }
 
 /**
- * A board's columns from another choice field (ADR-0037). Its labels and moves name the old
+ * A board's columns from another choice field (ADR-0038). Its labels and moves name the old
  * field's choices, so they go too: the board is read only until moves are asked for again.
  */
 export function boardGroup(page: OutlinePage, view: OutlineView, field: string): Batch {

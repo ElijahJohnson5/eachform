@@ -1,5 +1,5 @@
 /**
- * A board move (ADR-0037): one card of a page's board moved to another column, through the
+ * A board move (ADR-0038): one card of a page's board moved to another column, through the
  * page submit route (`page-submit-request` with `move`). Everything the page submit route
  * established first stays: same-origin protections, identity from the session, the page
  * re-resolved through the runtime and admitted again, the host-side panel checks. Then:

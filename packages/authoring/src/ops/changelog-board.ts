@@ -1,5 +1,5 @@
 /**
- * Changelog lines of boards (ADR-0037): "Added a board to Issues, grouped by status", one line per
+ * Changelog lines of boards (ADR-0038): "Added a board to Issues, grouped by status", one line per
  * move a card may make ("Cards on “Issue board” can move from “Open” to “In progress”"), and for
  * `setBoard` what changed: the grouping, the column labels, each move added or taken away, and how
  * many cards a column shows. Moves are compared edge by edge (a from-to pair), so regrouping the

@@ -11,7 +11,7 @@ import {
 } from './protocol.ts';
 import type { KindFieldNode, QueryOrder, ReferenceOptions, ValueFormat } from './protocol.ts';
 import { fieldName, fieldValue, finiteNumber } from './validate-actions.ts';
-import { bindPath } from './validate-expressions.ts';
+import { bindPath, requiredWhen } from './validate-expressions.ts';
 import type { NodeContext, TreeScope } from './validate-expressions.ts';
 import {
   Invalid,
@@ -142,20 +142,22 @@ export function kindNode(
 ): KindFieldNode {
   const textValue = (at: string): ReturnType<typeof fieldValue<string>> =>
     fieldValue(raw, at, scope, messageString);
+  // The field's name is registered first, so a requiredWhen may read the field itself.
+  const rule = (at: string): ReturnType<typeof requiredWhen> => requiredWhen(raw, at, scope, ctx);
   switch (type) {
     case 'dateInput':
     case 'dateTimeInput': {
-      keys(raw, path, ['type', 'name', 'label'], ['value']);
+      keys(raw, path, ['type', 'name', 'label'], ['value', 'requiredWhen']);
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
-      return { type, name, label, ...textValue(path) };
+      return { type, name, label, ...textValue(path), ...rule(path) };
     }
     case 'textArea': {
-      keys(raw, path, ['type', 'name', 'label'], ['maxLength', 'value']);
+      keys(raw, path, ['type', 'name', 'label'], ['maxLength', 'value', 'requiredWhen']);
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
       const maxLength = raw['maxLength'];
-      if (maxLength === undefined) return { type, name, label, ...textValue(path) };
+      if (maxLength === undefined) return { type, name, label, ...textValue(path), ...rule(path) };
       if (
         typeof maxLength !== 'number' ||
         !Number.isInteger(maxLength) ||
@@ -168,10 +170,15 @@ export function kindNode(
           `maxLength is an integer from 1 to ${KIND_LIMITS.maxTextAreaLength}`,
         );
       }
-      return { type, name, label, maxLength, ...textValue(path) };
+      return { type, name, label, maxLength, ...textValue(path), ...rule(path) };
     }
     case 'moneyInput': {
-      keys(raw, path, ['type', 'name', 'label', 'currency'], ['min', 'max', 'value']);
+      keys(
+        raw,
+        path,
+        ['type', 'name', 'label', 'currency'],
+        ['min', 'max', 'value', 'requiredWhen'],
+      );
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
       const currency = patterned(raw['currency'], `${path}/currency`, CURRENCY_CODE_PATTERN, 3);
@@ -188,15 +195,16 @@ export function kindNode(
         ...(min === undefined ? {} : { min }),
         ...(max === undefined ? {} : { max }),
         ...fieldValue(raw, path, scope, minorUnits),
+        ...rule(path),
       };
     }
     default: {
-      keys(raw, path, ['type', 'name', 'label', 'entity', 'options'], ['value']);
+      keys(raw, path, ['type', 'name', 'label', 'entity', 'options'], ['value', 'requiredWhen']);
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
       const entity = entityName(raw['entity'], `${path}/entity`);
       const options = referenceOptions(raw['options'], `${path}/options`, scope);
-      return { type, name, label, entity, options, ...textValue(path) };
+      return { type, name, label, entity, options, ...textValue(path), ...rule(path) };
     }
   }
 }

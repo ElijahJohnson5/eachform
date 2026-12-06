@@ -1,4 +1,4 @@
-// E5-2 (ADR-0037): what the scripted adapter answers in the board suite. A tenant's own Site
+// E5-2 (ADR-0038): what the scripted adapter answers in the board suite. A tenant's own Site
 // issues feature (issues on each job, with a status, and two action forms that move an issue on:
 // Start work and Mark done), then a board of its issues by status on the Site issues page whose
 // moves are exactly those two, so the board adds no new way to change a record.

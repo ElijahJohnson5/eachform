@@ -1,4 +1,4 @@
-// A board's field against its collection (ADR-0037), part of `checkTreeStorage`. Mirrors
+// A board's field against its collection (ADR-0038), part of `checkTreeStorage`. Mirrors
 // `check_boards` in crates/protocol/src/compat.rs.
 
 import type { Issue } from './compat.ts';

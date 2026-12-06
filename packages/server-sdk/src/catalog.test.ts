@@ -327,6 +327,8 @@ describe('exportCatalog', () => {
     expect(catalog.storage?.fieldTypes).toEqual(
       expect.arrayContaining(['date', 'dateTime', 'longText', 'money', 'reference']),
     );
+    // ADR-0037: Studio may author conditions and computed values for this SDK.
+    expect(catalog.storage?.expressions).toEqual(['conditions', 'computed']);
   });
 
   it('never contains resolvers, secrets or the runtime', () => {

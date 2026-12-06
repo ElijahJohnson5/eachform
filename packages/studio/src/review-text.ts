@@ -151,6 +151,15 @@ export function changeText(change: ReviewChange, candidate: Review, words: Revie
       ];
       return `${quoted(pageTitle(candidate, change.subject))} ${list(parts)}.`;
     }
+    case 'page_rules': {
+      // When fields show or are required, and what is computed (ADR-0037), in sentences.
+      const added = strings(change.after);
+      const removed = strings(change.before);
+      const page = quoted(pageTitle(candidate, change.subject));
+      if (removed.length === 0) return `On ${page}: ${added.join('; ')}.`;
+      if (added.length === 0) return `On ${page}, no longer: ${removed.join('; ')}.`;
+      return `On ${page}: ${added.join('; ')} (was: ${removed.join('; ')}).`;
+    }
     case 'page_layout':
       return `Rearranges ${quoted(pageTitle(candidate, change.subject))}: the same information, in a different order or layout.`;
     case 'collection_added':

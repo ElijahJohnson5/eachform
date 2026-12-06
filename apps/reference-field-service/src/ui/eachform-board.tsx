@@ -1,6 +1,6 @@
 'use client';
 
-// FieldOps style for a feature page's board (ADR-0037). The SDK's default board already does what
+// FieldOps style for a feature page's board (ADR-0038). The SDK's default board already does what
 // a board must (pointer drag with a grip, the keyboard pick-up-and-drop, the "Move to…" menu with
 // reasons, announcements and the optimistic move that rolls back), so FieldOps keeps it and gives
 // it the app's look: its slate ink and hairlines, white cards, blue accent and the app's radius.

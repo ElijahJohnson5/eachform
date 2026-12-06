@@ -1,0 +1,75 @@
+{
+  "panels": [
+    {
+      "feature": "quote-tracking",
+      "panelId": "quote-detail",
+      "diagnosticId": "9f86d081884c7d659a2feaa0c55ad015",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "quote": {
+            "record": {
+              "collection": "quotes",
+              "id": "q-1"
+            }
+          }
+        },
+        "root": {
+          "type": "keyValue",
+          "items": [
+            {
+              "label": "Days open",
+              "value": {
+                "days": [
+                  {
+                    "bind": "data.quote.createdAt"
+                  },
+                  {
+                    "bind": "now.today"
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Total",
+              "value": {
+                "round": {
+                  "mul": [
+                    {
+                      "bind": "data.quote.body.quantity"
+                    },
+                    {
+                      "bind": "data.quote.body.unitPrice"
+                    }
+                  ]
+                }
+              },
+              "format": {
+                "kind": "money",
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      "data": {
+        "quote": {
+          "id": "q-1",
+          "version": 2,
+          "createdAt": "2026-11-28T09:15:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z",
+          "updatedBy": "u-1",
+          "body": {
+            "jobId": "job-1",
+            "quantity": 3,
+            "unitPrice": 1999
+          }
+        }
+      },
+      "now": {
+        "today": "2026-02-30",
+        "timeZone": "America/New_York"
+      }
+    }
+  ]
+}

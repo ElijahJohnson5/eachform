@@ -1,4 +1,4 @@
-// Board moves in both page previews (ADR-0037): a move changes the preview's copy only, is
+// Board moves in both page previews (ADR-0038): a move changes the preview's copy only, is
 // reported as a dry run ("Would move “Leaking tap” to Resolved."), and never leaves the browser;
 // a move the board does not declare is refused like the host would.
 import { cleanup, render, screen, within } from '@testing-library/react';

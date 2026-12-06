@@ -55,6 +55,9 @@ const KIND_SCHEMAS: Readonly<Record<MemberKind, Json>> = {
   boardOptions: ref('boardView/properties/options'),
   boardMoves: { anyOf: [ref('boardView/properties/moves'), { type: 'array', maxItems: 0 }] },
   columnLimit: ref('boardView/properties/columnLimit'),
+  conditionRule: { enum: ['visibleWhen', 'requiredWhen'] },
+  condition: ref('recordCondition'),
+  computation: ref('computation'),
 };
 
 function memberSchema(spec: MemberSpec): Json {

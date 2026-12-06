@@ -44,6 +44,7 @@ export type Code =
   | 'EF0154'
   | 'EF0155'
   | 'EF0156'
+  | 'EF0157'
   | 'EF0160'
   | 'EF0161'
   | 'EF0162'
@@ -173,6 +174,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
     fix: 'Map DateInput, DateTimeInput, MoneyInput, TextArea and ReferenceSelect next to Input in your components, so date, amount, long text and reference fields match your forms.',
   },
   EF0156: {
+    title: 'conditional fields use the default reveal',
+    fix: 'Map Reveal next to Input in your components (props: RevealProps from @eachform/react; DefaultReveal is a starting point), or load @eachform/react/styles: without either, fields that depend on an answer appear and disappear without motion.',
+  },
+  EF0157: {
     title: 'boards without your components',
     fix: 'Add a Board to the components map (props: BoardProps from @eachform/react; DefaultBoard is a starting point, keep its Move to… menu and keyboard moves), or load @eachform/react/styles so the default matches.',
   },

@@ -6,6 +6,7 @@ import {
   DOCUMENTS,
   MAX_BOARDS,
   MAX_BUTTONS,
+  MAX_COMPUTATION_DEPTH,
   MAX_CONDITION_DEPTH,
   MAX_FORM_FIELDS,
   MAX_FORMS,
@@ -24,6 +25,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BIND_PATH_PATTERN,
   COLLECTION_NAME_PATTERN,
+  COMPUTATION_LIMITS,
   CURRENCY_CODE_PATTERN,
   DATA_BIND_PATH_PATTERN,
   DATA_KEY_PATTERN,
@@ -39,6 +41,7 @@ import {
   LIMITS,
   MEASURE_KEY_PATTERN,
   MESSAGE_PATTERN,
+  NOW_BIND_PATH,
   OPAQUE_ID_PATTERN,
   OPTION_MEMBER_PATTERN,
   PAGE_SLUG_PATTERN,
@@ -78,6 +81,11 @@ describe('copied protocol constants', () => {
     expect(LIMITS.maxNodes).toBe(MAX_UI_TREE_NODES);
     expect(LIMITS.maxDepth).toBe(MAX_UI_TREE_DEPTH);
     expect(LIMITS.maxConditionDepth).toBe(MAX_CONDITION_DEPTH);
+    expect(COMPUTATION_LIMITS.maxDepth).toBe(MAX_COMPUTATION_DEPTH);
+    expect(COMPUTATION_LIMITS.maxAddOperands).toBe(
+      ui('$defs/addComputation/properties/add/maxItems'),
+    );
+    expect(NOW_BIND_PATH).toBe(ui('$defs/nowBinding/properties/bind/const'));
     expect(LIMITS.maxTreeBytes).toBe(MAX_UI_TREE_BYTES);
     expect(LIMITS.maxRecordSources).toBe(MAX_RECORD_SOURCES);
     expect(LIMITS.maxForms).toBe(MAX_FORMS);
@@ -164,7 +172,7 @@ describe('copied protocol constants', () => {
     expect(CURRENCY_CODE_PATTERN.source).toBe(common('currencyCode/pattern'));
   });
 
-  it('match the board (ADR-0037) schema bounds', () => {
+  it('match the board (ADR-0038) schema bounds', () => {
     const board = '$defs/boardNode/properties';
     expect(LIMITS.maxBoards).toBe(MAX_BOARDS);
     expect(LIMITS.defaultColumnLimit).toBe(DEFAULT_COLUMN_LIMIT);

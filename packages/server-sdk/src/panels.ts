@@ -50,6 +50,7 @@ import type { CheckedPanel } from './panel-checks.ts';
 import { readRecord, runQuery } from './panel-records.ts';
 import { PanelDrop } from './panel-scope.ts';
 import type { PanelScope } from './panel-scope.ts';
+import { panelNow } from './request-day.ts';
 
 export { PanelDrop } from './panel-scope.ts';
 export type { DropReason, PanelScope } from './panel-scope.ts';
@@ -273,6 +274,7 @@ export async function runPanel(
       tree: panel.tree,
       data: Object.fromEntries(values),
       ...(boards === undefined ? {} : { boards }),
+      ...panelNow(panel.tree, scope.context),
     };
   } catch (error) {
     return logDrop(scope, fields, error);

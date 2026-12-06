@@ -214,6 +214,13 @@
           "uniqueItems": true,
           "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z][A-Za-z]*$" }
         },
+        "expressions": {
+          "description": "Expression features the host SDK evaluates in forms, lists and details (ADR-0037): `conditions` (controls and values shown or required only when a condition over the record's fields holds) and `computed` (values computed from record fields, never stored). Absent: neither (an older SDK); the plan checker refuses plans that use them.",
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["conditions", "computed"] }
+        },
         "limits": {
           "type": "object",
           "maxProperties": 32,

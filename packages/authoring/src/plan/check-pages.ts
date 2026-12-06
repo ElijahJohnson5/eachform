@@ -132,7 +132,7 @@ function checkViewIds(ctx: CheckContext, views: readonly PageView[]): void {
   }
 }
 
-/** At most two boards on a page (a page's UI tree holds at most two, ADR-0037). */
+/** At most two boards on a page (a page's UI tree holds at most two, ADR-0038). */
 function checkBoards(ctx: CheckContext, views: readonly PageView[], at: string): void {
   const boards = views.filter(({ view }) => isBoardView(view)).length;
   if (boards > MAX_BOARDS_PER_PAGE) {

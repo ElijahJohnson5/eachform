@@ -18,6 +18,13 @@ export interface TrustedContext {
     /** Host role names (`^[a-z][a-z0-9_.:-]*$`), unique, at most 32. */
     readonly roles: readonly string[];
   };
+  /**
+   * The IANA time zone "today" is in for this request (ADR-0037), e.g. `America/New_York`: the
+   * tenant's or the user's setting from the host's own data, never the browser. Feature pages
+   * that compare dates with today (overdue, days open) use the day there; absent or unknown, UTC.
+   * It never leaves the process except as the day it gives (`now` on a panel).
+   */
+  readonly timeZone?: string;
 }
 
 /**

@@ -159,6 +159,23 @@ const VALID: readonly PlanOp[] = [
     moves: [{ from: ['open'], to: 'resolved' }],
     columnLimit: 8,
   },
+  {
+    op: 'setFieldCondition',
+    page: 'issues',
+    view: 'edit',
+    field: 'resolution',
+    rule: 'visibleWhen',
+    condition: { field: 'status', oneOf: ['resolved', 'closed'] },
+  },
+  {
+    op: 'addComputedField',
+    page: 'issues',
+    view: 'shown',
+    label: 'Days open',
+    compute: { daysBetween: [{ record: 'createdAt' }, { today: true }] },
+    before: 'status',
+  },
+  { op: 'removeComputedField', page: 'issues', view: 'shown', label: 'Days open' },
   { op: 'replacePlan', plan: equipment },
 ];
 

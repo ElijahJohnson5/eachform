@@ -2,7 +2,8 @@
 
 // One view's fields in edit mode: rename in place, reorder by dragging or with the keyboard
 // (pick up with Space or Enter, move with the arrow keys, drop with Space or Enter, Escape puts it
-// back), hide, show again, and "+ Field". Each gesture is one operation batch.
+// back), hide, show again, "+ Field", and (ADR-0037) when a field shows or is required and
+// "+ Computed value". Each gesture is one operation batch.
 
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -10,10 +11,13 @@ import type { ReactNode } from 'react';
 import { AddChoiceForm } from './add-choice-form.tsx';
 import { AddFieldForm } from './add-field-form.tsx';
 import { BoardSettings } from './edit-board.tsx';
+import { ComputedBuilder } from './edit-computed.tsx';
 import { InlineName } from './edit-inline.tsx';
 import { addChoice, addField, hide, renameField, reorder, show } from './edit-ops.ts';
 import type { Batch } from './edit-ops.ts';
 import { useReorder } from './edit-reorder.ts';
+import { computableFields, removeComputed } from './edit-rules-ops.ts';
+import { FieldRules } from './edit-rules.tsx';
 import { ListOrderPicker } from './list-order.tsx';
 import type { DraftOutline, OutlinePage, OutlineView } from './types.ts';
 import { Icon } from './ui.tsx';
@@ -44,8 +48,11 @@ export function ViewFields({
 }: {
   readonly page: OutlinePage;
   readonly view: OutlineView;
-  /** The field types and references the host supports, for "+ Field". */
-  readonly kinds?: Pick<DraftOutline, 'fieldTypes' | 'references'>;
+  /**
+   * The field types and references the host supports, for "+ Field", and what it works out in
+   * pages (conditions, computed values).
+   */
+  readonly kinds?: Pick<DraftOutline, 'fieldTypes' | 'references' | 'expressions'>;
   readonly busy: boolean;
   readonly onEdit: (batch: Batch) => void;
   /** Says something to screen readers (politely). */
@@ -55,6 +62,19 @@ export function ViewFields({
   const [adding, setAdding] = useState(false);
   /** The choice field a new choice is being written for. */
   const [choosing, setChoosing] = useState<string | null>(null);
+  /** The entry whose rules are open. */
+  const [ruling, setRuling] = useState<string | null>(null);
+  const [computing, setComputing] = useState(false);
+  const recordView = ['list', 'detail', 'edit', 'create'].includes(view.kind);
+  const conditions =
+    recordView &&
+    (kinds.expressions ?? []).includes('conditions') &&
+    (view.conditionFields ?? []).length > 0;
+  const computed =
+    recordView &&
+    (kinds.expressions ?? []).includes('computed') &&
+    (computableFields(view, 'multiply').length > 0 ||
+      computableFields(view, 'daysBetween').length > 0);
   const keys = view.fields.map((field) => field.key);
   const byKey = new Map(view.fields.map((field) => [field.key, field]));
   const reorderer = useReorder({
@@ -110,6 +130,22 @@ export function ViewFields({
                 disabled={busy}
                 onRename={(label) => onEdit(renameField(page, view, field, label))}
               />
+              {conditions && field.kind !== 'input' ? (
+                <button
+                  type="button"
+                  className={`ef-edit-field__choice${field.visibleWhen || field.requiredWhen ? ' ef-edit-field__choice--on' : ''}`}
+                  aria-label={`Rules for ${field.label}`}
+                  title="When it shows or is required"
+                  aria-expanded={ruling === key}
+                  aria-disabled={busy || undefined}
+                  onClick={() => {
+                    if (!busy) setRuling(ruling === key ? null : key);
+                  }}
+                >
+                  <Icon name="branch" />
+                  <span aria-hidden="true">Rules</span>
+                </button>
+              ) : null}
               {field.choices ? (
                 <button
                   type="button"
@@ -129,14 +165,43 @@ export function ViewFields({
               <button
                 type="button"
                 className="ef-icon-button ef-edit-field__hide"
-                aria-label={`Hide ${field.label}`}
+                aria-label={
+                  field.kind === 'computed' ? `Remove ${field.label}` : `Hide ${field.label}`
+                }
                 aria-disabled={busy || undefined}
                 onClick={() => {
-                  if (!busy) onEdit(hide(page, view, field));
+                  if (busy) return;
+                  onEdit(
+                    field.kind === 'computed'
+                      ? removeComputed(page, view, field)
+                      : hide(page, view, field),
+                  );
                 }}
               >
-                <Icon name="eyeOff" />
+                <Icon name={field.kind === 'computed' ? 'close' : 'eyeOff'} />
               </button>
+              {field.computed || (ruling !== key && (field.visibleWhen || field.requiredWhen)) ? (
+                <ul className="ef-edit-field__rules" aria-label={`How ${field.label} works`}>
+                  {field.computed ? (
+                    <li className="ef-edit-field__rule ef-edit-field__rule--computed">
+                      <Icon name="equals" />
+                      <span>{field.computed.text}</span>
+                    </li>
+                  ) : null}
+                  {/* While its rules are open, they read there (with Change), not twice. */}
+                  {(ruling === key ? [] : [field.visibleWhen, field.requiredWhen]).map((rule) =>
+                    rule ? (
+                      <li key={rule.text} className="ef-edit-field__rule">
+                        <Icon name="branch" />
+                        <span>{rule.text}</span>
+                      </li>
+                    ) : null,
+                  )}
+                </ul>
+              ) : null}
+              {ruling === key ? (
+                <FieldRules page={page} view={view} entry={field} busy={busy} onEdit={onEdit} />
+              ) : null}
             </li>
           );
         })}
@@ -178,6 +243,33 @@ export function ViewFields({
             ))}
           </ul>
         </div>
+      ) : null}
+      {computed ? (
+        computing ? (
+          <ComputedBuilder
+            page={page}
+            view={view}
+            busy={busy}
+            onCancel={() => setComputing(false)}
+            onEdit={(next) => {
+              onEdit(next);
+              setComputing(false);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="ef-button ef-button--quiet ef-edit-view__add"
+            aria-label={`Add a computed value to ${viewName(view)}`}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) setComputing(true);
+            }}
+          >
+            <Icon name="equals" />
+            Computed value
+          </button>
+        )
       ) : null}
       {view.canAddField ? (
         adding ? (

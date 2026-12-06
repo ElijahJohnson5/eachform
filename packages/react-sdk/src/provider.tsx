@@ -90,6 +90,7 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
     SubmitStatus: overrides.SubmitStatus ?? defaultComponents.SubmitStatus,
     Summary: overrides.Summary ?? defaultComponents.Summary,
     Board: overrides.Board ?? defaultComponents.Board,
+    Reveal: overrides.Reveal ?? defaultComponents.Reveal,
   };
 }
 

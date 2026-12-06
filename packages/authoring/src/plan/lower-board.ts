@@ -1,5 +1,5 @@
 /**
- * Lowering of a board view (ADR-0037): the list query a `list` view with the same `where` and
+ * Lowering of a board view (ADR-0038): the list query a `list` view with the same `where` and
  * `sort` reads (at the catalog's list limit), and one `board` node over it. Columns are the
  * `groupBy` field's choices in the order the field declares them, labelled by the view's
  * `options`, else as the plan's forms and lists label them, else in words. The first field is the
@@ -9,7 +9,13 @@
 
 import type { BoardView, FeaturePlan, PlanBinding } from '@eachform/protocol';
 
-import { expression, inputExpression, keyValueItem, linkNode } from './lower-fields.ts';
+import {
+  cardBinding,
+  expression,
+  inputExpression,
+  keyValueItem,
+  linkNode,
+} from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
 import type { ReferenceSource } from './references.ts';
 import { choiceLabelsOf } from './summary-kinds.ts';
@@ -81,7 +87,7 @@ export function boardView(
     source: key,
     field: view.groupBy,
     columns,
-    title: expression(first.value, item),
+    title: expression(cardBinding(first), item),
   };
   if (rest.length > 0) node['fields'] = rest.map((field) => keyValueItem(field, item));
   if (view.links !== undefined && view.links.length > 0) {

@@ -28,6 +28,7 @@ import {
   bindMatching,
   bindPath,
   binding,
+  condition,
   expression,
   inputValue,
   literal,
@@ -90,10 +91,14 @@ export function keyValueItem(
   ) => NonNullable<KeyValueItem['format']>,
 ): KeyValueItem {
   const entry = object(value, path, 'item');
-  keys(entry, path, ['label', 'value'], ['format']);
+  keys(entry, path, ['label', 'value'], ['format', 'when']);
   const item = {
     label: messageString(entry['label'], `${path}/label`),
     value: expression(entry['value'], `${path}/value`, scope, ctx),
+    // A row shown only when its condition holds (ADR-0037).
+    ...(entry['when'] === undefined
+      ? {}
+      : { when: condition(entry['when'], `${path}/when`, 1, scope, ctx) }),
   };
   return entry['format'] === undefined
     ? item

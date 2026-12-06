@@ -1,4 +1,4 @@
-// `board` nodes (ADR-0037): the list query a board shows, its columns and the moves a card may
+// `board` nodes (ADR-0038): the list query a board shows, its columns and the moves a card may
 // make, and the `boards` member of a served panel. Mirrors crates/protocol/src/semantic/board.rs.
 
 import { isObject } from './semantic-json.ts';

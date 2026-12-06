@@ -1,5 +1,5 @@
 /**
- * The plan checker's board views (ADR-0037): cards in columns by a choice field of one of the
+ * The plan checker's board views (ADR-0038): cards in columns by a choice field of one of the
  * plan's collections. A board reads exactly what a list of the same records may (the access
  * class's `list`, a list's `where` and `sort`, its fields and links are a list's), so it never
  * shows more than a list would. Then its own rules: `groupBy` is a string choice field (`enum`)
@@ -10,6 +10,7 @@
 
 import type { AccessClass, BoardView, CollectionView, PlanCollection } from '@eachform/protocol';
 
+import { isComputedValue } from './binding.ts';
 import { checkCollectionFields } from './check-collection-fields.ts';
 import {
   checkAccess,
@@ -91,6 +92,7 @@ export function checkBoardView(
   checkQueryWhere(scope, asList, access);
   checkSort(scope);
   checkCollectionFields(scope);
+  checkCardFields(ctx, view, vat);
 
   const values = checkGroupBy(ctx, view, vat, collection);
   if (values === undefined) return;
@@ -99,6 +101,20 @@ export function checkBoardView(
 }
 
 /** `groupBy`: a string choice field, not the anchor, with at most the catalog's columns. */
+/** A card shows record fields as they are (ADR-0038): no computed values or conditions yet. */
+function checkCardFields(ctx: CheckContext, view: BoardView, vat: string): void {
+  for (const [index, field] of view.fields.entries()) {
+    if (isComputedValue(field.value) || field.visibleWhen !== undefined) {
+      ctx.report(
+        'plan.board.field',
+        `${vat}/fields/${index}`,
+        'a board card shows record fields as they are, without computed values or conditions',
+        'Show the record field itself on the card, and put the computed value or condition in a list or detail view of the same records.',
+      );
+    }
+  }
+}
+
 function checkGroupBy(
   ctx: CheckContext,
   view: BoardView,

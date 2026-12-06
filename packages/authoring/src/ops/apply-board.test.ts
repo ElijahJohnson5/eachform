@@ -1,4 +1,4 @@
-// Board operations (ADR-0037): a board is added with addView, changed with setBoard (grouping,
+// Board operations (ADR-0038): a board is added with addView, changed with setBoard (grouping,
 // labels, moves, column limit), setViewFields (card fields) and setViewFilter (which records, their
 // order); each says what it did in product words and undoes exactly.
 import type { BoardView } from '@eachform/protocol';

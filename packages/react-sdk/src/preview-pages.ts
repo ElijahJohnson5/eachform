@@ -12,6 +12,8 @@
  * real request. Use {@link previewAudience} for the page-level audience the revision declares.
  */
 
+import { requestDay } from '@eachform/protocol/values';
+
 import { aggregateData } from './aggregate.ts';
 import type { EachformBrowserClient, PageFormSubmission } from './client-types.ts';
 import type { JsonObject, JsonValue } from './json.ts';
@@ -176,7 +178,17 @@ export function previewPagePanel(
       data[key] = resources[source['resource']] ?? null;
     }
   }
-  return { feature, panelId: page.id, diagnosticId: PREVIEW_DIAGNOSTIC_ID, tree: page.tree, data };
+  // The request's day (ADR-0037) from this browser's clock and time zone: a preview only, where
+  // the host SDK would compute it on its server from the trusted context.
+  const now = requestDay(Date.now(), new Intl.DateTimeFormat().resolvedOptions().timeZone);
+  return {
+    feature,
+    panelId: page.id,
+    diagnosticId: PREVIEW_DIAGNOSTIC_ID,
+    tree: page.tree,
+    data,
+    now,
+  };
 }
 
 export interface PreviewPageClientOptions {

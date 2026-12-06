@@ -3,6 +3,7 @@
 
 import { canonicalBytes, canonicalize } from './canonical.ts';
 import { checkTreeStorage } from './compat.ts';
+import { isCalendarDate } from './field-values-dates.ts';
 import type { FeatureStorage, UiTree } from './generated/types.ts';
 import { checkPanelBoards } from './semantic-board.ts';
 import { isObject, object } from './semantic-json.ts';
@@ -44,6 +45,10 @@ function checkPanel(panel: JsonObject, at: string, kind: PanelKind): void {
   }
   if (canonicalBytes(tree).length > MAX_UI_TREE_BYTES) {
     throw new Error(`${at}.tree is larger than ${MAX_UI_TREE_BYTES} bytes`);
+  }
+  const now = panel['now'];
+  if (isObject(now) && !isCalendarDate(now['today'])) {
+    throw new Error(`${at}.now.today is not a calendar date`);
   }
   const sources = object(tree, 'data');
   const records = new Map<string, JsonObject>();

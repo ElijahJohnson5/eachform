@@ -11,6 +11,7 @@
  * identity or action input; the server derives all of it.
  */
 
+import { VALUE_TEXT, isFilled } from '@eachform/protocol/values';
 import { use, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -23,6 +24,7 @@ import {
   collectFields,
   expectedVersionFor,
   fieldId,
+  formRules,
   initialValues,
   submitterFor,
 } from './form-fields.tsx';
@@ -54,7 +56,9 @@ export {
   checkValues,
   collectFields,
   expectedVersionFor,
+  formRules,
   initialValue,
+  liveValue,
 } from './form-fields.tsx';
 export type { CheckedValues } from './form-fields.tsx';
 
@@ -146,13 +150,24 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
     }
   };
 
+  const rules = useMemo(() => formRules(form, values, scope), [form, values, scope]);
+
   const submit = async (): Promise<void> => {
     if (inFlight.current) return;
-    const checked = checkValues(fields, values, scope, form.submit.saveRecord !== undefined);
-    if (Object.keys(checked.errors).length > 0) {
-      setErrors(checked.errors);
+    // Hidden fields are not sent (ADR-0037); a shown field whose requiredWhen holds must be
+    // filled in, with the server's own message.
+    const shown = fields.filter((field) => !rules.hidden.has(field.name));
+    const checked = checkValues(shown, values, scope, form.submit.saveRecord !== undefined);
+    const failed: Record<string, string> = { ...checked.errors };
+    for (const name of rules.required) {
+      if (failed[name] === undefined && !isFilled(rules.values[name])) {
+        failed[name] = VALUE_TEXT.required;
+      }
+    }
+    if (Object.keys(failed).length > 0) {
+      setErrors(failed);
       setStatus({ state: 'error', message: TEXT.checkFields });
-      focusFirstError(checked.errors);
+      focusFirstError(failed);
       return;
     }
     setErrors({});
@@ -210,8 +225,9 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
           return rest;
         });
       },
+      rules,
     }),
-    [domId, values, errors, pending],
+    [domId, values, errors, pending, rules],
   );
 
   const { Form, Button, SubmitStatus } = components;

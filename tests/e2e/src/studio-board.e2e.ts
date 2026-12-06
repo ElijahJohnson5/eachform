@@ -1,4 +1,4 @@
-// E5-2 (ADR-0037): a tenant admin asks Studio for "a board of issues by status" on their own Site
+// E5-2 (ADR-0038): a tenant admin asks Studio for "a board of issues by status" on their own Site
 // issues feature, previews it with the organization's issues (a move there is a dry run: "Would
 // move … Only in this preview." and nothing changes), looks at it in edit mode, and publishes it
 // under the Recommended policy with no provider review (its moves are the ones the feature's

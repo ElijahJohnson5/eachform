@@ -24,6 +24,7 @@ import {
 import type { LocatedView } from '../ops/access.ts';
 import { isResourceView } from '../plan/binding.ts';
 import { failedBoardAssertion } from './assert-board.ts';
+import { failedExpressionAssertion } from './assert-expressions.ts';
 import { failedSummaryAssertion } from './assert-summary.ts';
 import type { Assertion, CollectionMatch, PageMatch } from './types.ts';
 
@@ -394,6 +395,9 @@ export function failedAssertion(
       return failedSummaryAssertion(assertion, before, after);
     case 'board':
       return failedBoardAssertion(assertion, before, after);
+    case 'condition':
+    case 'computed':
+      return failedExpressionAssertion(assertion, after);
     default:
       return unknownAssertion(assertion);
   }

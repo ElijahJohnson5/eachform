@@ -22,10 +22,11 @@ import type {
   SubmitStatusProps,
   TextProps,
 } from '@eachform/react';
+import { DefaultReveal } from '@eachform/react';
 import NextLink from 'next/link';
 
 import { FieldOpsBoard } from './eachform-board.tsx';
-import { fieldOpsKindComponents } from './eachform-kind-components.tsx';
+import { Label, fieldOpsKindComponents } from './eachform-kind-components.tsx';
 import { FieldOpsSummary } from './eachform-summary.tsx';
 
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
@@ -168,11 +169,17 @@ export const fieldOpsComponents: Partial<HostComponents> = {
           className="size-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600/30"
           checked={props.checked}
           disabled={props.disabled}
+          required={props.required}
           onChange={(event) => props.onChange(event.currentTarget.checked)}
           {...invalid(props)}
         />
         <label htmlFor={props.id} className="text-sm text-slate-700" dir="auto">
           {props.label}
+          {props.required ? (
+            <span aria-hidden="true" className="ml-2 text-xs text-slate-500">
+              Required
+            </span>
+          ) : null}
         </label>
       </div>
       <FieldError {...props} />
@@ -180,9 +187,7 @@ export const fieldOpsComponents: Partial<HostComponents> = {
   ),
   Input: (props: InputProps) => (
     <div>
-      <label htmlFor={props.id} className="block text-sm font-medium text-slate-700" dir="auto">
-        {props.label}
-      </label>
+      <Label id={props.id} label={props.label} required={props.required} />
       <input
         id={props.id}
         name={props.name}
@@ -191,6 +196,7 @@ export const fieldOpsComponents: Partial<HostComponents> = {
         dir="auto"
         value={props.value}
         disabled={props.disabled}
+        required={props.required}
         {...(props.maxLength === undefined ? {} : { maxLength: props.maxLength })}
         {...(props.min === undefined ? {} : { min: props.min })}
         {...(props.max === undefined ? {} : { max: props.max })}
@@ -203,9 +209,7 @@ export const fieldOpsComponents: Partial<HostComponents> = {
   // A choice (a priority, a status): the same field look as an input, never the bare default.
   Select: (props: SelectProps) => (
     <div>
-      <label htmlFor={props.id} className="block text-sm font-medium text-slate-700" dir="auto">
-        {props.label}
-      </label>
+      <Label id={props.id} label={props.label} required={props.required} />
       <select
         id={props.id}
         name={props.name}
@@ -276,4 +280,6 @@ export const fieldOpsComponents: Partial<HostComponents> = {
   // Page summaries: a strip of numbers and ranked bars (`eachform-summary.tsx`).
   Summary: FieldOpsSummary,
   Board: FieldOpsBoard,
+  // Conditional fields (ADR-0037): the SDK's reveal, styled in app/globals.css.
+  Reveal: DefaultReveal,
 };

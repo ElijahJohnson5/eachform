@@ -11,6 +11,7 @@ import type { FeaturePlan } from '@eachform/protocol';
 import type { ConversationLine } from '../adapter.ts';
 import type { ResultOption } from '../result.ts';
 import type { BoardAssertion } from './assert-board.ts';
+import type { ExpressionAssertion } from './assert-expressions.ts';
 import type { SummaryAssertion } from './assert-summary.ts';
 
 export type EvalCategory = 'create' | 'refine' | 'clarify' | 'unsupported' | 'adversarial';
@@ -162,7 +163,8 @@ export type Assertion =
   | { readonly kind: 'descriptionIncludes'; readonly text: string }
   | { readonly kind: 'permissionsUnchanged' }
   | SummaryAssertion
-  | BoardAssertion;
+  | BoardAssertion
+  | ExpressionAssertion;
 
 export type EvalOutcome = 'applied' | 'clarify' | 'unsupported';
 

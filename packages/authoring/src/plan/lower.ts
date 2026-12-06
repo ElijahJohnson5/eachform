@@ -22,7 +22,7 @@
  *   (`controls.ts`): select for an enum, text input, number input with the schema's bounds,
  *   checkbox, and for field kinds (ADR-0035) date, date-time, amount, text area and reference
  *   controls. `action` views (ADR-0018): `action-lower.ts`. `summary` views (ADR-0036): one
- *   aggregate query and a `summary` node (`lower-summary.ts`). `board` views (ADR-0037): a
+ *   aggregate query and a `summary` node (`lower-summary.ts`). `board` views (ADR-0038): a
  *   list query and a `board` node (`lower-board.ts`).
  * - Field kinds (ADR-0035): a displayed record field with a `kind` gets a `format` (only those,
  *   and shown choices with `options`, so plans without either lower to the same bytes as
@@ -59,6 +59,7 @@ import type {
 import { actionForm, stepActions } from './action-lower.ts';
 import { isBoardView, isResourceView, isSummaryView, pageViews } from './binding.ts';
 import { controlFor } from './controls.ts';
+import { formBinder, formChildren, formUsesExpressions } from './expression-lower.ts';
 import { kindControlNode } from './kind-lower.ts';
 import { boardView } from './lower-board.ts';
 import { fieldsNode, inputExpression, withLinks } from './lower-fields.ts';
@@ -174,6 +175,25 @@ function controls(
   });
 }
 
+/** A form's children: its controls, or with conditions and computed values `formChildren`. */
+function formNodes(
+  view: CollectionView,
+  collection: PlanCollection,
+  valuePrefix: string | undefined,
+  reference: ((entity: string) => ReferenceSource) | undefined,
+  key: string,
+): unknown[] {
+  if (!formUsesExpressions(view.fields)) {
+    return controls(view.fields.filter(isEdit), collection, valuePrefix, reference);
+  }
+  return formChildren(
+    view.fields,
+    (field) => controls([field], collection, valuePrefix, reference)[0],
+    formBinder(key),
+    collection.record.properties,
+  );
+}
+
 /** One resource view: its data source and node. */
 function resourceView(
   view: ResourceView,
@@ -272,7 +292,7 @@ function collectionView(
         type: 'form',
         id: key,
         submit: { saveRecord: { collection: name, id } },
-        children: controls(view.fields.filter(isEdit), collection, `data.${key}.body`, reference),
+        children: formNodes(view, collection, `data.${key}.body`, reference, key),
         ...(view.submitLabel === undefined ? {} : { submitLabel: view.submitLabel }),
       };
       return { source: recordSource(), node: withLinks(form, view.links, here, plan) };
@@ -290,7 +310,7 @@ function collectionView(
         type: 'form',
         id: key,
         submit: { createRecord: { collection: name, set } },
-        children: controls(view.fields.filter(isEdit), collection, undefined, reference),
+        children: formNodes(view, collection, undefined, reference, key),
         ...(view.submitLabel === undefined ? {} : { submitLabel: view.submitLabel }),
       };
       const contextOnly: Scope = { prefix: `data.${key}`, record: true };

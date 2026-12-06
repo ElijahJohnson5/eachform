@@ -282,15 +282,47 @@ describe('validateTree: binding scopes', () => {
     expect(outcome(treeWith(list(item), { job: JOB_REQUEST }))).toBe('ok');
   });
 
-  it('never accepts form.* outside a thenAction (it is never rendered)', () => {
+  it("reads form.* in a form's displays and requiredWhen, any field of the form (ADR-0037)", () => {
     for (const node of [
       text({ bind: 'form.photos' }),
       { type: 'badge', value: { bind: 'form.photos' } },
       { type: 'keyValue', items: [{ label: 'x', value: { bind: 'form.photos' } }] },
-      { type: 'when', test: { truthy: { bind: 'form.photos' } }, then: text('x') },
+      {
+        type: 'keyValue',
+        items: [{ label: 'x', value: 'y', when: { truthy: { bind: 'form.photos' } } }],
+      },
     ]) {
-      expect(outcome(treeWith(formNode([checkbox('photos'), node])))).toMatch(/^bad_scope /);
+      // Before the field or after it.
+      expect(outcome(treeWith(formNode([checkbox('photos'), node])))).toBe('ok');
+      expect(outcome(treeWith(formNode([node, checkbox('photos')])))).toBe('ok');
+      expect(outcome(treeWith(formNode([node, checkbox('wiring')])))).toMatch(/^bad_scope /);
     }
+    const required = {
+      type: 'checkbox',
+      name: 'photos',
+      label: 'photos',
+      requiredWhen: { truthy: { bind: 'form.wiring' } },
+    };
+    expect(outcome(treeWith(formNode([required, checkbox('wiring')])))).toBe('ok');
+    expect(outcome(treeWith(formNode([required])))).toMatch(/^bad_scope /);
+  });
+
+  it('lets a when test inside a form read only the fields before it', () => {
+    const when = { type: 'when', test: { truthy: { bind: 'form.photos' } }, then: text('x') };
+    expect(outcome(treeWith(formNode([checkbox('photos'), when])))).toBe('ok');
+    expect(outcome(treeWith(formNode([when, checkbox('photos')])))).toBe(
+      'bad_scope /root/children/0/test/truthy/bind',
+    );
+    const own = { ...when, then: checkbox('photos') };
+    expect(outcome(treeWith(formNode([own])))).toMatch(/^bad_scope /);
+  });
+
+  it('never accepts form.* outside a form, in link context or button input', () => {
+    expect(outcome(treeWith(text({ bind: 'form.photos' })))).toMatch(/^bad_scope /);
+    const when = { type: 'when', test: { truthy: { bind: 'form.photos' } }, then: text('x') };
+    expect(outcome(treeWith(when))).toMatch(/^bad_scope /);
+    const link = { type: 'link', label: 'x', page: 'p', context: { a: { bind: 'form.photos' } } };
+    expect(outcome(treeWith(formNode([checkbox('photos'), link])))).toMatch(/^bad_scope /);
     expect(outcome(treeWith(buttonNode({ input: { p: { bind: 'form.photos' } } })))).toBe(
       'bad_scope /root/input/p/bind',
     );

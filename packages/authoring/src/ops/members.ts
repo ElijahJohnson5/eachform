@@ -49,7 +49,10 @@ export type MemberKind =
   | 'summaryGroups'
   | 'boardOptions'
   | 'boardMoves'
-  | 'columnLimit';
+  | 'columnLimit'
+  | 'conditionRule'
+  | 'condition'
+  | 'computation';
 
 export interface MemberSpec {
   readonly kind: MemberKind;
@@ -136,6 +139,22 @@ export const OP_MEMBERS: Readonly<Record<PlanOpKind, Readonly<Record<string, Mem
     moves: m('boardMoves', { optional: true, nullable: true }),
     columnLimit: m('columnLimit', { optional: true, nullable: true }),
   },
+  setFieldCondition: {
+    page,
+    view,
+    field: m('fieldName', OPTIONAL),
+    label: m('label', OPTIONAL),
+    rule: m('conditionRule'),
+    condition: m('condition', NULLABLE),
+  },
+  addComputedField: {
+    page,
+    view,
+    label: m('label'),
+    compute: m('computation'),
+    before: m('label', OPTIONAL),
+  },
+  removeComputedField: { page, view, label: m('label') },
   replacePlan: { plan: m('plan') },
 };
 
@@ -177,6 +196,11 @@ export const OP_SUMMARIES: Readonly<Record<PlanOpKind, string>> = {
     'Set a summary’s breakdowns, complete and in order: each counts records or adds up a field per value of indexed field `by`.',
   setBoard:
     'Change a board: the choice field its columns are (`groupBy`), how columns read (`options`; null: as forms label them), the moves a card may make (`moves`: each from one of `from` to `to`; null or []: read only) and cards per column before “show more” (`columnLimit`; null: 6).',
+  setFieldCondition:
+    'Show a view entry (visibleWhen) or require a form field (requiredWhen) only when a condition on other fields of the record holds; null removes it. Name the entry by record `field`, or by `label` for a computed value. In a form, visibleWhen reads only fields above the entry.',
+  addComputedField:
+    'Show a value computed from the record’s fields (add, subtract, multiply, daysBetween; money × number rounds to whole cents), labelled `label`, before the entry for field or label `before`, or last.',
+  removeComputedField: 'Remove the computed value labelled `label` from a view.',
   replacePlan: 'Replace the whole plan (fallback only).',
 };
 
@@ -365,7 +389,21 @@ function placed(kind: MemberKind, value: unknown): { doc: Doc; at: string } | un
         at: `${V}/${member}`,
       };
     }
+    case 'condition':
+      return {
+        doc: inView({
+          kind: 'edit',
+          fields: [{ field: 'wrapper', label: 'W', visibleWhen: value }],
+        }),
+        at: `${V}/fields/0/visibleWhen`,
+      };
+    case 'computation':
+      return {
+        doc: inView({ fields: [{ label: 'Wrapper', value: { compute: value } }] }),
+        at: `${V}/fields/0/value/compute`,
+      };
     case 'boolean':
+    case 'conditionRule':
     case 'viewRef':
     case 'viewRefs':
       return undefined;
@@ -412,6 +450,18 @@ export function memberProblems(kind: MemberKind, value: unknown): MemberProblem[
     return typeof value === 'boolean'
       ? []
       : [{ pointer: '', message: 'must be true or false', alternative: 'Write true or false.' }];
+  }
+  if (kind === 'conditionRule') {
+    return value === 'visibleWhen' || value === 'requiredWhen'
+      ? []
+      : [
+          {
+            pointer: '',
+            message: 'must be "visibleWhen" or "requiredWhen"',
+            alternative:
+              'Use visibleWhen (when it shows) or requiredWhen (when it must be filled in).',
+          },
+        ];
   }
   if (kind === 'viewRef') return viewRefProblems(value, '');
   if (kind === 'viewRefs') {

@@ -86,6 +86,9 @@ function scopesOf(op: PlanOp, before: FeaturePlan): Scope[] {
     case 'setSummaryTiles':
     case 'setSummaryGroups':
     case 'setBoard':
+    case 'setFieldCondition':
+    case 'addComputedField':
+    case 'removeComputedField':
       return [pageScope(op.page, op.view)];
     case 'replacePlan':
       return [{ kind: 'all' }];

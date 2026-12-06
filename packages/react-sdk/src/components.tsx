@@ -34,6 +34,7 @@ import type {
   SubmitStatusProps,
   TextProps,
 } from './component-props.ts';
+import { FieldLabel } from './field-label.tsx';
 import { humanizeEnum } from './humanize.ts';
 import {
   DefaultDateInput,
@@ -58,8 +59,10 @@ export type {
   TextAreaProps,
 } from './kind-props.ts';
 import { DefaultBoard } from './board-default.tsx';
+import { DefaultReveal } from './reveal.tsx';
 import { DefaultSummary } from './summary.tsx';
 
+export { DefaultReveal } from './reveal.tsx';
 export type {
   AlertProps,
   BadgeProps,
@@ -77,6 +80,7 @@ export type {
   ListProps,
   PanelFallbackProps,
   PanelProps,
+  RevealProps,
   SelectOptionProps,
   SelectProps,
   StackProps,
@@ -236,9 +240,7 @@ export function DefaultCheckbox(props: CheckboxProps): ReactNode {
         onChange={(event) => onChange(event.currentTarget.checked)}
         {...errorAttributes(props)}
       />
-      <label htmlFor={id} dir="auto">
-        {label}
-      </label>
+      <FieldLabel id={id} label={label} required={required} />
       <FieldError {...props} />
     </div>
   );
@@ -248,9 +250,7 @@ export function DefaultInput(props: InputProps): ReactNode {
   const { id, name, label, disabled, required, inputType, value, onChange } = props;
   return (
     <div className={`eachform-field eachform-field--${inputType}`}>
-      <label htmlFor={id} dir="auto">
-        {label}
-      </label>
+      <FieldLabel id={id} label={label} required={required} />
       <input
         id={id}
         name={name}
@@ -276,9 +276,7 @@ export function DefaultSelect(props: SelectProps): ReactNode {
   const { id, name, label, disabled, required, value, options, placeholder, onChange } = props;
   return (
     <div className="eachform-field eachform-field--select">
-      <label htmlFor={id} dir="auto">
-        {label}
-      </label>
+      <FieldLabel id={id} label={label} required={required} />
       <select
         id={id}
         name={name}
@@ -479,4 +477,5 @@ export const defaultComponents: HostComponents = {
   SubmitStatus: DefaultSubmitStatus,
   Summary: DefaultSummary,
   Board: DefaultBoard,
+  Reveal: DefaultReveal,
 };

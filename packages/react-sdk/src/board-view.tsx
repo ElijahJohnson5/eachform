@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * A board (ADR-0037) and its moves. A move shows at once (the card goes to its new column, marked
+ * A board (ADR-0038) and its moves. A move shows at once (the card goes to its new column, marked
  * pending), then goes to the page submit route as `move`; the host re-renders the page for the
  * user, re-checks the move against the stored record and the access class, and answers the
  * refreshed page. A refusal puts the card back (the refreshed page the problem carries, or the

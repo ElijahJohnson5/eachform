@@ -10,7 +10,8 @@ import type {
   PlanLink,
 } from '@eachform/protocol';
 
-import { bindingKind } from './binding.ts';
+import { bindingKind, isComputedValue } from './binding.ts';
+import { binderAt, computedFormat, lowerComputation, lowerCondition } from './expression-lower.ts';
 import { choiceFormat, displayFormat } from './kind-lower.ts';
 import type { ReferenceSource } from './references.ts';
 
@@ -40,12 +41,24 @@ export function inputExpression(binding: PlanBinding): unknown {
   return expression(binding, { prefix: 'data', record: false });
 }
 
-/** One displayed field as a key-value row, with its format (field kinds, labelled choices). */
+/**
+ * The binding a board card's field shows (ADR-0038): the checker keeps cards to record fields
+ * without computed values or conditions, so anything else is a plan that was not checked.
+ */
+export function cardBinding(field: DisplayField): PlanBinding {
+  if (isComputedValue(field.value) || field.visibleWhen !== undefined) {
+    throw new Error('a card shows record fields only (check the plan first)');
+  }
+  return field.value;
+}
+
+/** One board card field as a key-value row, with its format (field kinds, labelled choices). */
 export function keyValueItem(field: DisplayField, scope: Scope): Record<string, unknown> {
-  const value = expression(field.value, scope);
+  const shown = cardBinding(field);
+  const value = expression(shown, scope);
   const format =
     (scope.record && scope.properties !== undefined
-      ? displayFormat(field.value, scope.properties, scope.reference)
+      ? displayFormat(shown, scope.properties, scope.reference)
       : undefined) ?? choiceFormat(field.options);
   return { label: field.label, value, ...(format === undefined ? {} : { format }) };
 }
@@ -58,20 +71,42 @@ export function fieldsNode(fields: readonly DisplayField[], scope: Scope): unkno
     if (rows.length > 0) children.push({ type: 'keyValue', items: rows });
     rows = [];
   };
+  const bind = binderAt(scope.prefix, scope.record);
   for (const field of fields) {
+    // Computed values and conditions (ADR-0037): `expression-lower.ts`.
+    const shown = field.value;
+    const computed = isComputedValue(shown)
+      ? lowerComputation(shown.compute, bind, scope.properties ?? {})
+      : undefined;
+    const binding = isComputedValue(shown) ? undefined : shown;
+    const value = binding === undefined ? computed?.expression : expression(binding, scope);
+    const when =
+      field.visibleWhen === undefined ? undefined : lowerCondition(field.visibleWhen, bind.field);
     if (field.display === 'badge') {
-      const value = expression(field.value, scope);
       flush();
-      children.push({
+      const node = {
         type: 'stack',
         gap: 'sm',
         children: [
           { type: 'text', value: field.label, tone: 'muted' },
           { type: 'badge', value },
         ],
-      });
+      };
+      // oxlint-disable-next-line unicorn/no-thenable -- a UI tree `when` node
+      children.push(when === undefined ? node : { type: 'when', test: when, then: node });
     } else {
-      rows.push(keyValueItem(field, scope));
+      const format =
+        binding === undefined
+          ? computed && computedFormat(computed.type)
+          : ((scope.record && scope.properties !== undefined
+              ? displayFormat(binding, scope.properties, scope.reference)
+              : undefined) ?? choiceFormat(field.options));
+      rows.push({
+        label: field.label,
+        value,
+        ...(format === undefined ? {} : { format }),
+        ...(when === undefined ? {} : { when }),
+      });
     }
   }
   flush();

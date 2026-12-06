@@ -1,6 +1,6 @@
 'use client';
 
-// The default board card's "Move to…" menu (ADR-0037): every other column, the ones the card
+// The default board card's "Move to…" menu (ADR-0038): every other column, the ones the card
 // cannot go to disabled with the reason in words. A menu button (WAI-ARIA APG): Enter, Space or
 // Down opens it on the first item, Up on the last; arrows, Home and End move; Escape closes and
 // returns focus; Tab or a click outside closes.

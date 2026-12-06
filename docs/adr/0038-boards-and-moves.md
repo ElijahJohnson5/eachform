@@ -1,12 +1,13 @@
-# ADR-0037: Board views, and a card's move as a granted transition
+# ADR-0038: Board views, and a card's move as a granted transition
 
 - **Status:** proposed; implemented (E5-2). The 50-card board and the policy classification of a
-  move are `tentative` (chosen, not yet measured against a real tenant's boards). Numbered 0037
-  because 0031 is reserved for E6; renumber at merge if E5-4 takes it.
+  move are `tentative` (chosen, not yet measured against a real tenant's boards). Numbered 0038:
+  0031 is reserved for E6 and 0037 is E5-4's computed values and conditional UI.
 - **Date:** 2026-12-05
 - **Spec refs:** adaptive experience plan E5-2 and §13 (adding a view kind); ADR-0016
   (feature-owned records), ADR-0018 (transitions), ADR-0027 (change facts), ADR-0029 (plan
-  operations), ADR-0030 (live preview), ADR-0035 (field kinds), ADR-0036 (summary views)
+  operations), ADR-0030 (live preview), ADR-0035 (field kinds), ADR-0036 (summary views),
+  ADR-0037 (computed values and conditional UI)
 
 ## Context
 
@@ -24,12 +25,13 @@ stuck. And a board must be usable without a pointer and by a screen reader.
 
 1. **Plan** (`boardView`): a view of kind `board` over one of the plan's collections, with a
    list's `where`, `sort` and `links`, `groupBy` (a string `enum` field that is not the anchor),
-   `fields` (1-5; the first is the card's title, the rest show with their field-kind formats),
+   `fields` (1-5 record fields; the first is the card's title, the rest show with their
+   field-kind formats; no computed values or conditions yet, `plan.board.field`),
    `options` (column labels), `moves` (`{ from: [values], to }`, at most 12) and `columnLimit`
    (1-20, default 6). Columns follow the field's declared order, labelled by `options`, else as
    the plan's forms and lists label the field, else in words. Without `moves` it is read only.
    The checker (`check-board-views.ts`) runs where, sort, fields and links through the list
-   checks, then: `plan.board.group_field`, `plan.board.options`, `plan.board.move` (unknown
+   checks, then: `plan.board.field`, `plan.board.group_field`, `plan.board.options`, `plan.board.move` (unknown
    values, `to` among `from`, two moves to one column), `plan.board.transition` (moves need the
    access class's `transition` on the surface), `plan.board.limit` (catalog `boardColumns`,
    `boardMoves`; two boards per page), plus `plan.view.unsupported` and `plan.access.*`.
@@ -81,7 +83,7 @@ stuck. And a board must be usable without a pointer and by a screen reader.
    now move from “Resolved” to “Open”"). Studio's edit mode chooses the group field, renames
    columns, sets the column limit, makes a board read only, and reorders, hides and shows card
    fields with the existing reorder hook; which moves are allowed is a request to Studio.
-   `eachform doctor` warns (EF0156) when a host maps its own List components but not Board.
+   `eachform doctor` warns (EF0157) when a host maps its own List components but not Board.
 
 ## Alternatives considered
 
@@ -103,7 +105,11 @@ stuck. And a board must be usable without a pointer and by a screen reader.
   shown cards and the board says it is truncated. Filtering the board (`where`) is the remedy
   until boards page or take an aggregate count.
 - Boards in slots are read only: only the page submit route takes moves.
-- The default board brings the browser bundle to about 108 KiB (its test bound is now 120 KiB).
+- A card shows record fields as they are. Computed values and conditions (ADR-0037) on cards
+  are refused for now: they would need the board's renderer to evaluate them per card, which
+  this change does not add.
+- The default board adds about 11 KiB to the browser bundle (about 117 KiB with E5-4's
+  evaluator; its test bound is now 128 KiB).
 - A host that maps its own components gets the default board's behaviour by keeping
   `DefaultBoard` and styling it through the custom properties (the reference app does this), or
   must reimplement the keyboard and menu paths to stay accessible.
@@ -121,7 +127,7 @@ stuck. And a board must be usable without a pointer and by a screen reader.
 - `crates/protocol/tests/change_facts.rs`: `a_board_is_presentation_until_it_allows_a_new_move`.
 - `packages/authoring/src/plan/board-views.test.ts` (codes, lowering, determinism, unchanged
   digests), `ops/apply-board.test.ts` (operations, inverses, changelog), six board evals.
-- `packages/studio/src/edit-board.test.tsx`; `packages/cli/src/doctor.test.ts` (EF0156).
+- `packages/studio/src/edit-board.test.tsx`; `packages/cli/src/doctor.test.ts` (EF0157).
 - E2E `tests/e2e/src/studio-board.e2e.ts`: Studio request, live preview with a dry-run move,
   edit mode, publish under Recommended without review, a supervisor's drag and keyboard move
   persist, a refused drop and a stale move do not stick, the server refuses undeclared moves and

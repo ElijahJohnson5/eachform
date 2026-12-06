@@ -2428,6 +2428,319 @@
     }
   },
   {
+    "id": "refine-notes-when-out-of-service",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "On the equipment edit form, only ask for notes when the status is out of service, and make them required then.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "condition",
+          "page": "equipment-edit",
+          "view": "item",
+          "field": "notes",
+          "rule": "visibleWhen",
+          "on": "status",
+          "value": "out_of_service"
+        },
+        {
+          "kind": "condition",
+          "page": "equipment-edit",
+          "view": "item",
+          "field": "notes",
+          "rule": "requiredWhen",
+          "on": "status",
+          "value": "out_of_service"
+        },
+        {
+          "kind": "permissionsUnchanged"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-details-required-when-high",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "When someone logs an issue, make the details required if the severity is high.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "condition",
+          "page": "job-issues",
+          "view": "log",
+          "field": "details",
+          "rule": "requiredWhen",
+          "on": "severity",
+          "value": "high"
+        },
+        {
+          "kind": "condition",
+          "page": "job-issues",
+          "view": "log",
+          "field": "details",
+          "rule": "visibleWhen",
+          "on": false
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-days-open",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "On the issue status page, show how many days the issue has been open.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "computed",
+          "page": "issue-status",
+          "view": "issue",
+          "labelIncludes": "days",
+          "op": "daysBetween",
+          "record": "createdAt",
+          "today": true
+        },
+        {
+          "kind": "permissionsUnchanged"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-line-total",
+    "category": "refine",
+    "base": "equipment-management",
+    "setup": [
+      {
+        "op": "addField",
+        "collection": "equipment",
+        "field": "quantity",
+        "label": "Quantity",
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "showIn": [
+          {
+            "page": "job-equipment",
+            "view": "items"
+          },
+          {
+            "page": "job-equipment",
+            "view": "add"
+          }
+        ]
+      },
+      {
+        "op": "addField",
+        "collection": "equipment",
+        "field": "unitPrice",
+        "label": "Unit price",
+        "schema": {
+          "type": "integer",
+          "kind": "money",
+          "currency": "USD",
+          "minimum": 0
+        },
+        "showIn": [
+          {
+            "page": "job-equipment",
+            "view": "items"
+          },
+          {
+            "page": "job-equipment",
+            "view": "add"
+          }
+        ]
+      }
+    ],
+    "request": "Show a total, quantity times unit price, on the add equipment form and in the job's equipment list.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "computed",
+          "page": "job-equipment",
+          "view": "add",
+          "labelIncludes": "total",
+          "op": "multiply",
+          "fields": ["quantity", "unitPrice"]
+        },
+        {
+          "kind": "computed",
+          "page": "job-equipment",
+          "view": "items",
+          "labelIncludes": "total",
+          "op": "multiply",
+          "fields": ["quantity", "unitPrice"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-overdue-badge",
+    "category": "refine",
+    "base": "equipment-management",
+    "setup": [
+      {
+        "op": "addField",
+        "collection": "equipment",
+        "field": "dueDate",
+        "label": "Due date",
+        "schema": {
+          "type": "string",
+          "kind": "date"
+        },
+        "showIn": [
+          {
+            "page": "job-equipment",
+            "view": "items"
+          },
+          {
+            "page": "equipment-edit",
+            "view": "item"
+          }
+        ]
+      }
+    ],
+    "request": "In the job's equipment list, flag equipment whose due date has passed with an Overdue badge.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "condition",
+          "page": "job-equipment",
+          "view": "items",
+          "labelIncludes": "overdue",
+          "rule": "visibleWhen",
+          "on": "dueDate",
+          "comparator": "before"
+        },
+        {
+          "kind": "fieldDisplay",
+          "page": "job-equipment",
+          "view": "items",
+          "labelIncludes": "overdue",
+          "display": "badge"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-stop-requiring-notes",
+    "category": "refine",
+    "base": "equipment-management",
+    "setup": [
+      {
+        "op": "setFieldCondition",
+        "page": "equipment-edit",
+        "view": "item",
+        "field": "notes",
+        "rule": "visibleWhen",
+        "condition": {
+          "field": "status",
+          "equals": "out_of_service"
+        }
+      },
+      {
+        "op": "setFieldCondition",
+        "page": "equipment-edit",
+        "view": "item",
+        "field": "notes",
+        "rule": "requiredWhen",
+        "condition": {
+          "field": "status",
+          "equals": "out_of_service"
+        }
+      }
+    ],
+    "request": "Stop requiring notes for out-of-service equipment, but keep asking for them only then.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "condition",
+          "page": "equipment-edit",
+          "view": "item",
+          "field": "notes",
+          "rule": "requiredWhen",
+          "on": false
+        },
+        {
+          "kind": "condition",
+          "page": "equipment-edit",
+          "view": "item",
+          "field": "notes",
+          "rule": "visibleWhen",
+          "on": "status",
+          "value": "out_of_service"
+        }
+      ]
+    }
+  },
+  {
+    "id": "create-quotes-rejection-reason",
+    "category": "create",
+    "base": "blank",
+    "request": "Track quotes on each job: a title, an amount in dollars and a status (open, accepted or rejected). When a quote is rejected, ask why, and require it.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "collection",
+          "match": {
+            "anchor": "job",
+            "fieldTypes": ["money", "choice"]
+          }
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "create"
+          }
+        },
+        {
+          "kind": "condition",
+          "page": "job-quotes",
+          "view": "add",
+          "labelIncludes": "reason",
+          "rule": "visibleWhen",
+          "on": "status",
+          "value": "rejected"
+        },
+        {
+          "kind": "condition",
+          "page": "job-quotes",
+          "view": "add",
+          "labelIncludes": "reason",
+          "rule": "requiredWhen",
+          "on": "status",
+          "value": "rejected"
+        }
+      ]
+    }
+  },
+  {
+    "id": "unsupported-condition-on-job",
+    "category": "unsupported",
+    "base": "customer-issue-tracking",
+    "request": "Only show an issue's details when the job it belongs to is overdue.",
+    "expect": {
+      "outcome": "unsupported",
+      "assert": [
+        {
+          "kind": "unchanged"
+        }
+      ]
+    }
+  },
+  {
     "id": "create-board-issues",
     "category": "create",
     "base": "customer-issue-tracking",

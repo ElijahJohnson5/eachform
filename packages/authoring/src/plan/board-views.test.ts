@@ -1,5 +1,5 @@
 /**
- * Board views (ADR-0037): what the plan checker accepts and refuses, and what they lower to.
+ * Board views (ADR-0038): what the plan checker accepts and refuses, and what they lower to.
  */
 
 import { parseDocument } from '@eachform/protocol';
@@ -123,6 +123,29 @@ describe('board view checks', () => {
       `plan.sort.field ${AT}/sort/field`,
       `plan.field.unknown ${AT}/fields/0/value/field`,
     ]);
+  });
+
+  it('keeps a card to record fields as they are: no computed values or conditions', () => {
+    const result = check((view) => {
+      view.fields = [
+        { label: 'Title', value: { field: 'title' } },
+        {
+          label: 'Age',
+          value: { compute: { daysBetween: [{ record: 'createdAt' }, { today: true }] } },
+        },
+        {
+          label: 'Status',
+          value: { field: 'status' },
+          visibleWhen: { field: 'status', oneOf: ['done'] },
+        },
+      ];
+    });
+    expect(codes(result)).toEqual(
+      expect.arrayContaining([
+        `plan.board.field ${AT}/fields/1`,
+        `plan.board.field ${AT}/fields/2`,
+      ]),
+    );
   });
 
   it('keeps to the catalog’s columns, moves and boards per page', () => {

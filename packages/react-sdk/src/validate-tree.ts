@@ -43,7 +43,14 @@ import {
   triggerId,
 } from './validate-actions.ts';
 import { boardNode } from './validate-board.ts';
-import { TOP_LEVEL, binding, condition, expression, inputValue } from './validate-expressions.ts';
+import {
+  TOP_LEVEL,
+  binding,
+  condition,
+  expression,
+  inputValue,
+  requiredWhen,
+} from './validate-expressions.ts';
 import type { NodeContext, TreeScope } from './validate-expressions.ts';
 import { kindNode, queryOrder, valueFormat } from './validate-kinds.ts';
 import {
@@ -123,7 +130,9 @@ function node(
     }
     case 'when': {
       keys(raw, path, ['type', 'test', 'then'], ['else']);
-      const test = condition(raw['test'], `${path}/test`, 1, scope, ctx);
+      // Inside a form a test reads only the fields before it (ADR-0037).
+      const reads = ctx.form === null ? 'none' : 'before';
+      const test = condition(raw['test'], `${path}/test`, 1, scope, ctx, reads);
       const then = child(raw['then'], `${path}/then`);
       // `then` is the wire name of the branch; these objects are never awaited.
       return raw['else'] === undefined
@@ -143,10 +152,16 @@ function node(
       }
       const at = `${path}/children`;
       const fields = new Set<string>();
-      const inner: NodeContext = { inList: false, form: fields };
+      const reads = new Set<string>();
+      const inner: NodeContext = { inList: false, form: fields, reads };
       const children = bounded(raw['children'], at, 'children', LIMITS.maxFormChildren).map(
         (item, i) => child(item, `${at}/${i}`, inner),
       );
+      for (const field of reads) {
+        if (!fields.has(field)) {
+          throw new Invalid('bad_scope', at, `form.${field} names no field of this form`);
+        }
+      }
       const submit = formSubmit(raw['submit'], `${path}/submit`, scope, fields);
       return raw['submitLabel'] === undefined
         ? { type, id, submit, children }
@@ -159,18 +174,24 @@ function node(
           };
     }
     case 'checkbox': {
-      keys(raw, path, ['type', 'name', 'label'], ['value']);
+      keys(raw, path, ['type', 'name', 'label'], ['value', 'requiredWhen']);
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
       const initial = fieldValue(raw, path, scope, (item, at) => {
         if (typeof item !== 'boolean') throw new Invalid('bad_type', at, 'must be a boolean');
         return item;
       });
-      return { type, name, label, ...initial };
+      return { type, name, label, ...initial, ...requiredWhen(raw, path, scope, ctx) };
     }
     case 'input': {
-      keys(raw, path, ['type', 'name', 'label', 'inputType'], ['maxLength', 'min', 'max', 'value']);
+      keys(
+        raw,
+        path,
+        ['type', 'name', 'label', 'inputType'],
+        ['maxLength', 'min', 'max', 'value', 'requiredWhen'],
+      );
       const name = fieldName(raw, path, ctx);
+      const rule = requiredWhen(raw, path, scope, ctx);
       const label = messageString(raw['label'], `${path}/label`);
       const inputType = enumValue(raw['inputType'], `${path}/inputType`, INPUT_TYPES);
       if (inputType === 'text') {
@@ -179,7 +200,7 @@ function node(
         }
         const initial = fieldValue(raw, path, scope, messageString);
         const maxLength = raw['maxLength'];
-        if (maxLength === undefined) return { type, name, label, inputType, ...initial };
+        if (maxLength === undefined) return { type, name, label, inputType, ...initial, ...rule };
         if (
           typeof maxLength !== 'number' ||
           !Number.isInteger(maxLength) ||
@@ -192,7 +213,7 @@ function node(
             `maxLength is an integer from 1 to ${LIMITS.maxInputLength}`,
           );
         }
-        return { type, name, label, inputType, maxLength, ...initial };
+        return { type, name, label, inputType, maxLength, ...initial, ...rule };
       }
       if (raw['maxLength'] !== undefined) {
         throw new Invalid('unknown_key', path, 'maxLength applies to text inputs only');
@@ -211,12 +232,14 @@ function node(
         ...(min === undefined ? {} : { min }),
         ...(max === undefined ? {} : { max }),
         ...initial,
+        ...rule,
       };
     }
     case 'select': {
-      keys(raw, path, ['type', 'name', 'label', 'options'], ['value']);
+      keys(raw, path, ['type', 'name', 'label', 'options'], ['value', 'requiredWhen']);
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
+      const rule = requiredWhen(raw, path, scope, ctx);
       const at = `${path}/options`;
       const list = bounded(raw['options'], at, 'options', LIMITS.maxSelectOptions);
       const [first, ...rest] = list.map((option, i) => selectOption(option, `${at}/${i}`));
@@ -234,7 +257,7 @@ function node(
         if (!values.has(text)) throw new Invalid('bad_enum', where, 'value must be an option');
         return text;
       });
-      return { type, name, label, options, ...initial };
+      return { type, name, label, options, ...initial, ...rule };
     }
     case 'list': {
       if (ctx.inList) throw new Invalid('bad_scope', path, 'lists cannot nest');
@@ -293,7 +316,8 @@ function node(
       );
       const context: Record<string, Expression> = {};
       for (const [field, item] of Object.entries(entries)) {
-        context[field] = expression(item, `${at}/${field}`, scope, ctx);
+        // A link's context never reads a form (ADR-0037).
+        context[field] = expression(item, `${at}/${field}`, scope, ctx, 'none');
       }
       return { type, label, page, context };
     }

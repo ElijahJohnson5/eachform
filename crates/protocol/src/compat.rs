@@ -364,7 +364,7 @@ fn field_fits(field: &UiNode, property: &FieldSchema, at: &str, issues: &mut Vec
 ///   record (its other properties are kept), so it need not cover the required ones. Fields are
 ///   at `form.<id>.<field>`.
 ///
-/// Then every board's field (`compat_board.rs`, ADR-0037).
+/// Then every board's field (`compat_board.rs`, ADR-0038).
 ///
 /// Forms without `saveRecord` or `createRecord` are not compared: their values only feed
 /// `thenAction` or action steps. A form's transition steps are checked first

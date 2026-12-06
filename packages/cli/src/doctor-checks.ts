@@ -22,7 +22,12 @@ import {
   routeFiles,
   unmappedComponents,
 } from './doctor-files.ts';
-import { catalogKinds, unstyledKinds } from './doctor-kinds.ts';
+import {
+  catalogConditions,
+  catalogKinds,
+  unmappedNextToInput,
+  unstyledKinds,
+} from './doctor-kinds.ts';
 import { compareExport } from './exports.ts';
 import type { ProbeResult } from './probe.ts';
 import { projectPaths } from './project.ts';
@@ -333,6 +338,20 @@ export function serverChecks(
       ),
     );
   }
+  if (
+    catalogConditions(loaded.catalog?.document) &&
+    unmappedNextToInput(project.root, ['Reveal']).length > 0
+  ) {
+    findings.push(
+      problem(
+        'warn',
+        'components',
+        1,
+        'EF0156',
+        "conditional fields open with the SDK's default Reveal while your inputs are styled: map Reveal",
+      ),
+    );
+  }
   const withoutSummary = mapsWithoutSummary(project.root);
   findings.push(
     withoutSummary.length === 0
@@ -353,7 +372,7 @@ export function serverChecks(
           'warn',
           'board',
           1,
-          'EF0156',
+          'EF0157',
           `${withoutBoard.slice(0, 3).join(', ')} map${withoutBoard.length === 1 ? 's' : ''} host components but not Board: boards use the eachform default`,
         ),
   );

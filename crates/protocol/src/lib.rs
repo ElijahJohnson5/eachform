@@ -83,9 +83,9 @@ pub use publish_policy::{
     recommended as recommended_policy, review_everything as review_everything_policy,
 };
 pub use semantic::{
-    DEFAULT_COLUMN_LIMIT, DEFAULT_GROUP_TOP, MAX_BOARDS, MAX_BUTTONS, MAX_CONDITION_DEPTH,
-    MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS, MAX_RECORD_BODY_BYTES, MAX_RECORD_SOURCES,
-    MAX_UI_TREE_BYTES, MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, check_semantics,
+    DEFAULT_COLUMN_LIMIT, DEFAULT_GROUP_TOP, MAX_BOARDS, MAX_BUTTONS, MAX_COMPUTATION_DEPTH,
+    MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS, MAX_RECORD_BODY_BYTES,
+    MAX_RECORD_SOURCES, MAX_UI_TREE_BYTES, MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, check_semantics,
 };
 pub use sequence::{
     ActionEffect, ActionStep, PlanInputField, PlanStep, PlanTransition, RecordTransition,
