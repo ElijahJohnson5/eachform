@@ -26,7 +26,8 @@ export const fieldOpsRegionComponents: Partial<HostComponents> = {
   ...fieldOpsComponents,
   Panel: ({ children }: PanelProps) => <div className={CARD}>{children}</div>,
   Stack: ({ gap, children }: StackProps) => (
-    <div className={`grid min-w-0 ${GAPS[gap]}`}>{children}</div>
+    // A badge keeps its own width; rows, cards and text fill the column.
+    <div className={`grid min-w-0 [&>span]:justify-self-start ${GAPS[gap]}`}>{children}</div>
   ),
   Columns: ({ cells, children }: ColumnsProps) => (
     <div className={`grid gap-6 ${columns(cells)}`} data-region-row={cells}>
