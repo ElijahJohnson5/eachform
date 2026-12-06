@@ -83,6 +83,13 @@ function Layout({
   readonly blocks: Readonly<Record<string, ReactNode>>;
   readonly config: EachformConfig;
 }): ReactNode {
+  const { Panel } = config.components;
+  // Feature content sits in the host's panel card, beside the host's own cards.
+  const regionCell = (content: ReactNode): ReactNode => (
+    <Panel feature={panel.feature} panelId={panel.panelId}>
+      {content}
+    </Panel>
+  );
   return (
     <div className="eachform-region" data-eachform-region={name}>
       <PanelTree
@@ -93,6 +100,7 @@ function Layout({
         replacePanel={() => undefined}
         reload={() => undefined}
         blocks={blocks}
+        regionCell={regionCell}
       />
     </div>
   );

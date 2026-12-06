@@ -50,6 +50,20 @@ export interface RenderOptions {
    * region passes them; a `hostBlock` without one renders nothing.
    */
   readonly blocks?: Readonly<Record<string, ReactNode>>;
+  /**
+   * A region layout's feature content cells (ADR-0031): wraps each row or cell that is not a host
+   * block (e.g. in the host's panel card), so the feature's content sits beside the host's cards
+   * looking like one. Only a region passes it.
+   */
+  readonly regionCell?: (content: ReactNode) => ReactNode;
+}
+
+/** A region row or cell: a host block as it is, feature content through `regionCell`. */
+function regionPart(node: UiNode, scope: Scope, options: RenderOptions): ReactNode {
+  const rendered = renderNode(node, scope, options);
+  return node.type === 'hostBlock' || node.type === 'columns' || !options.regionCell
+    ? rendered
+    : options.regionCell(rendered);
 }
 
 /** Calls the formatter and guarantees a string even if a host formatter misbehaves. */
@@ -301,7 +315,7 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
           {node.children.map((child, index) => (
             // Cells have no identity beyond their position in an immutable tree.
             // oxlint-disable-next-line react/no-array-index-key
-            <Fragment key={index}>{renderNode(child, scope, options)}</Fragment>
+            <Fragment key={index}>{regionPart(child, scope, options)}</Fragment>
           ))}
         </Columns>
       );
@@ -314,5 +328,19 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
 
 /** Renders a tree that `validateTree` accepted. Never call this with unvalidated input. */
 export function renderTree(tree: UiTree, scope: Scope, options: RenderOptions): ReactNode {
-  return renderNode(tree.root, scope, options);
+  const { root } = tree;
+  if (options.regionCell === undefined || root.type !== 'stack') {
+    return renderNode(root, scope, options);
+  }
+  // A region layout: the root stack's children are its rows.
+  const { Stack } = options.components;
+  return (
+    <Stack gap={root.gap ?? 'md'}>
+      {root.children.map((row, index) => (
+        // Rows have no identity beyond their position in an immutable tree.
+        // oxlint-disable-next-line react/no-array-index-key
+        <Fragment key={index}>{regionPart(row, scope, options)}</Fragment>
+      ))}
+    </Stack>
+  );
 }

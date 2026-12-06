@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ColumnsProps } from './components.tsx';
+import type { ColumnsProps, PanelProps } from './components.tsx';
 import { draftOverride } from './draft-override.ts';
 import type { RegionDraft } from './draft-override.ts';
 import { EachformRegion } from './eachform-region.tsx';
@@ -70,6 +70,10 @@ function Row({ cells, children }: ColumnsProps): ReactNode {
   );
 }
 
+function Card({ children }: PanelProps): ReactNode {
+  return <section data-testid="card">{children}</section>;
+}
+
 function show(resolution: unknown, blocks: Record<string, ReactNode> = BLOCKS) {
   const events: EachformErrorEvent[] = [];
   const view = render(
@@ -78,7 +82,7 @@ function show(resolution: unknown, blocks: Record<string, ReactNode> = BLOCKS) {
       context={{ jobId: 'job_123' }}
       resolution={resolution}
       blocks={blocks}
-      components={{ Columns: Row }}
+      components={{ Columns: Row, Panel: Card }}
       onError={(event) => events.push(event)}
     />,
   );
@@ -105,6 +109,8 @@ describe('EachformRegion', () => {
     expect(texts(view.container)).toEqual(['Host checklist', 'SN-42', 'Host photos']);
     expect(screen.getByTestId('row').dataset['cells']).toBe('2');
     expect(view.container.textContent).not.toContain('Host summary');
+    // Feature content sits in the host's panel card; the host's own cards are as supplied.
+    expect(screen.getAllByTestId('card').map((card) => card.textContent)).toEqual(['SN-42']);
   });
 
   it('falls back to the default for a block the host did not supply, and reports it', () => {
