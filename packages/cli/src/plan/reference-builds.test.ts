@@ -119,6 +119,47 @@ describe('eachform plan build with pages and guards', () => {
   });
 });
 
+describe('eachform plan build with a layout and guards', () => {
+  it('writes the layout beside the guard and prints its digest', async () => {
+    const guards = readJson('plans/guards/installation-compliance.plan.json');
+    validateValue('feature-plan', guards);
+    const plan: FeaturePlan = {
+      ...guards,
+      feature: { id: 'guarded-layout', version: '1.0.0' },
+      permissions: ['jobs.read'],
+      regions: {
+        'job.details.main': {
+          layout: [{ cells: [{ block: 'jobPhotos' }] }, { cells: [{ block: 'jobChecklist' }] }],
+        },
+      },
+    };
+    const planPath = join(dir, 'plan.json');
+    await writeFile(planPath, JSON.stringify(plan), 'utf8');
+    const out = join(dir, 'out');
+    const lines: string[] = [];
+    await planBuild(collect(lines), {
+      plan: planPath,
+      catalog: path(CATALOG),
+      contract: path(CONTRACT),
+      out,
+    });
+    const { guards: _guards, ...layoutOnly } = plan;
+    const declared = lowerPlan(layoutOnly, catalog);
+    const layout = declared.manifest.ui['job.details.main'];
+    expect(lines).toContain(`ui job.details.main ${layout?.digest ?? ''}`);
+    const packed = buildSourceBundle(out);
+    expect(packed.skipped).toEqual([]);
+    expect(Object.keys(packed.bundle.files).toSorted()).toEqual([
+      'feature.json',
+      'hooks/job-before-complete.ts',
+      'regions/job-details-main.json',
+    ]);
+    expect(lines).toContain(
+      `source ${packed.sourceDigest} (eachform feature push ${out}, then build)`,
+    );
+  });
+});
+
 describe('a lowered plan as a source bundle', () => {
   it('is byte for byte what feature push packs from the plan build output', async () => {
     const check = checkPlan({
