@@ -3,6 +3,7 @@
 // owner's run, against the reference app's committed catalog and contract.
 import { describe, expect, it } from 'vitest';
 
+import { previewOf } from '../preview.ts';
 import { lowerPlan, pageTree } from './lower.ts';
 import { pageParents } from './page-parents.ts';
 import { checked, isObject, page } from './test-m5-plan.ts';
@@ -25,6 +26,16 @@ describe('a page opened only from one other page', () => {
     const tree = pageTree(page(plan, 'equipment-checkout'), plan, host);
     expect(JSON.stringify(tree)).not.toContain('Back to');
     expect(isObject(tree.root) && tree.root['type']).toBe('form');
+  });
+
+  it('names its parent in the draft preview, so Studio nests it (ADR-0039)', () => {
+    const { plan, catalog: host } = checked();
+    const parents = previewOf(lowerPlan(plan, host), undefined, plan).pages.map((p) => [
+      p.id,
+      p.parent,
+    ]);
+    expect(parents).toContainEqual(['equipment-checkout', 'equipment']);
+    expect(parents).toContainEqual(['equipment', null]);
   });
 
   it('has no parent when it already links back to that page', () => {
