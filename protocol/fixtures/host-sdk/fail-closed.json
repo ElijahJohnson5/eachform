@@ -2953,6 +2953,285 @@
           }
         }
       }
+    },
+    {
+      "name": "slot route: a slot-resolution over its 512 KiB limit renders no panel (503 unavailable)",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "panels": []
+          },
+          "padTo": 524289
+        }
+      ],
+      "call": {
+        "handler": {
+          "method": "POST",
+          "path": "/api/eachform/slots",
+          "headers": {
+            "content-type": "application/json",
+            "x-eachform-request": "1",
+            "origin": "https://app.example.test",
+            "sec-fetch-site": "same-origin"
+          },
+          "json": {
+            "slot": "job.details.sidebar",
+            "slotContext": {
+              "jobId": "job_1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-slot",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "protocol": 1,
+              "slot": "job.details.sidebar",
+              "slotContext": {
+                "jobId": "job_1"
+              },
+              "slotVersion": "1.0.0"
+            },
+            "signature": "v1=62e6d046fead1112d8cb976e8d087c9d449cdb739542dbec44040d6c5cc20215"
+          }
+        ],
+        "response": {
+          "status": 503,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "error": "unavailable",
+            "diagnosticId": "<diagnosticId>"
+          }
+        }
+      }
+    },
+    {
+      "name": "guard: an evaluation-outcome over its size limit is unavailable",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "outcome": "allowed",
+            "reasons": [],
+            "generation": 7,
+            "traceId": "<traceId>"
+          },
+          "padTo": 65537
+        }
+      ],
+      "call": {
+        "guard": {
+          "hook": "quote.beforeSend",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "amount": 1
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/evaluate-guard",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "0af7651916cd43dd8448eb211c80319c"
+              },
+              "hook": "quote.beforeSend",
+              "hookVersion": "2.0.0",
+              "input": {
+                "amount": 1
+              },
+              "protocol": 1
+            },
+            "signature": "v1=365c8c0531b9b698be06214ce4666fcf4b3abcee2c35fcb33406007db44b46cf"
+          }
+        ],
+        "decision": {
+          "allowed": false,
+          "source": "sdk",
+          "outcome": "unavailable",
+          "unavailable": {
+            "kind": "invalid_response"
+          },
+          "reasons": [],
+          "generation": null,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "guard: an input nested deeper than the guard-envelope allows is input_too_large, nothing sent",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "runtime": [],
+      "call": {
+        "guard": {
+          "hook": "quote.beforeSend",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "amount": 1,
+            "nested": {
+              "nested": {
+                "nested": {
+                  "nested": {
+                    "nested": {
+                      "nested": {
+                        "nested": {
+                          "nested": {
+                            "nested": {
+                              "nested": {
+                                "nested": {
+                                  "nested": {
+                                    "nested": {
+                                      "nested": {
+                                        "nested": {
+                                          "nested": {
+                                            "nested": {
+                                              "nested": {
+                                                "nested": {
+                                                  "nested": {
+                                                    "nested": {
+                                                      "nested": {
+                                                        "nested": {
+                                                          "nested": {
+                                                            "nested": {
+                                                              "nested": {
+                                                                "nested": {
+                                                                  "nested": {
+                                                                    "nested": {
+                                                                      "nested": {
+                                                                        "nested": {
+                                                                          "nested": {
+                                                                            "nested": {
+                                                                              "nested": {
+                                                                                "nested": {
+                                                                                  "nested": {
+                                                                                    "nested": {
+                                                                                      "nested": {
+                                                                                        "nested": {
+                                                                                          "nested": {}
+                                                                                        }
+                                                                                      }
+                                                                                    }
+                                                                                  }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "decision": {
+          "allowed": false,
+          "source": "sdk",
+          "outcome": "unavailable",
+          "unavailable": {
+            "kind": "input_too_large"
+          },
+          "reasons": [],
+          "generation": null,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "detail": "<any>"
+        }
+      }
     }
   ]
 }
