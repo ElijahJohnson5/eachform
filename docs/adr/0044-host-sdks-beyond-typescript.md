@@ -130,6 +130,12 @@ SDK's code, is the contract between a host and Eachform.
 - DF-1 spike (`docs/dogfood/spike.md`): a signed `resolve-slot` call from a Laravel Rust handler,
   a catch-all `/api/eachform/…` route, one slot on the Console's feature page from a runtime
   that pulls from the same management, and the second pool under a separate role.
+- DF-4: `eachform.json` `"server"` also accepts `{ "command": [...] }`. The command prints one
+  JSON answer, `{ probeVersion: 1, describe, contract, catalog, warnings? }`, specified by
+  `packages/cli/eachform-probe.schema.json` and checked strictly (I-JSON, no unknown members,
+  contract and catalog parsed as wire documents, digests computed by the CLI). `check`,
+  `contracts sync`, `doctor` and `dev` accept either form; `doctor` skips the TS-only checks for a
+  command (EF0124 command failed, EF0125 invalid answer).
 - DF-2/DF-3: both SDKs pass the host-SDK conformance suite in `mise run check`.
 - DF-9: the plan's §3 story end to end in the Console, another organization unaffected,
   break-glass restores the defaults.
