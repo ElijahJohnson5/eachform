@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
+import { ConsoleEachform } from '@/components/eachform/console-slot.tsx';
 import { Navigation } from '@/layouts/navigation.tsx';
 import { routes } from '@/lib/routes.ts';
 import { saveTheme, storedTheme } from '@/lib/theme.ts';
@@ -168,7 +169,7 @@ export function AppLayout({
           id="main"
           className="mx-auto grid w-full max-w-[90rem] min-w-0 content-start gap-6 px-4 py-6 md:px-8 md:py-8"
         >
-          {children}
+          <ConsoleEachform>{children}</ConsoleEachform>
         </main>
       </div>
 
