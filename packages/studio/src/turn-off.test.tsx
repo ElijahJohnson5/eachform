@@ -126,7 +126,7 @@ describe('turning an own feature off and on (ADR-0043)', () => {
     );
     const change = within(history).getAllByTestId('switch')[0];
     expect(change?.textContent).toContain('Turned off');
-    expect(change?.textContent).toContain('By an admin of your organization, on Dec 6, 2026.');
+    expect(change?.textContent).toContain('By your organization in Studio, on Dec 6, 2026.');
     expect(within(history).getByText('Off now')).toBeTruthy();
     expect(
       within(history).getByRole('button', { name: 'Turn Job page layout on again' }),

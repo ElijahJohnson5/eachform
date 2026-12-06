@@ -9,11 +9,11 @@ import { formatWhen } from './format.ts';
 import { useStudioSession } from './session.tsx';
 import type { FeatureState, FeatureSwitch } from './types.ts';
 
-/** Who did it and when: "By an admin of your organization, on Dec 6, 2026." */
+/** Who did it and when: "By your organization in Studio, on Dec 6, 2026.", or "By FieldOps, on …". */
 export function switchText(change: FeatureSwitch, provider: string): string {
-  const who = change.by === 'tenant' ? 'an admin of your organization' : provider;
+  const who = change.by === 'tenant' ? 'By your organization in Studio' : `By ${provider}`;
   const when = formatWhen(change.at);
-  return `By ${who}${when ? `, on ${when}` : ''}.`;
+  return `${who}${when ? `, on ${when}` : ''}.`;
 }
 
 export function Switches({ feature }: { readonly feature: FeatureState }): ReactNode {

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { featureStatus, isPending, switchAction } from './status.ts';
 import type { StatusWords } from './status.ts';
-import { defaultsSentence, placesPhrase, turnOffWords, turnOnWords } from './turn-off-words.ts';
+import {
+  defaultsSentence,
+  placesPhrase,
+  turnedOffLine,
+  turnOffWords,
+  turnOnWords,
+} from './turn-off-words.ts';
 import type { FeaturePlace, FeatureState } from './types.ts';
 
 const publisher: StatusWords = { provider: 'FieldOps', canPublish: true };
@@ -61,6 +67,21 @@ describe('what turning a feature off says (ADR-0043)', () => {
     ]);
     expect(words.hint).toContain('version 1.2.0, which your organization already published');
     expect(words.confirm).toBe('Turn on again');
+  });
+});
+
+describe('who turned it off, on its row', () => {
+  it('names you, another admin or the provider, and the day', () => {
+    const day = 'Dec 6, 2026';
+    expect(turnedOffLine({ by: 'tenant', at: 'x', you: true }, 'FieldOps', day)).toBe(
+      'Turned off by you on Dec 6, 2026',
+    );
+    expect(turnedOffLine({ by: 'tenant', at: 'x', you: false }, 'FieldOps', day)).toBe(
+      'Turned off by an admin of your organization on Dec 6, 2026',
+    );
+    expect(turnedOffLine({ by: 'provider', at: null }, 'FieldOps', null)).toBe(
+      'Turned off by FieldOps',
+    );
   });
 });
 

@@ -17,6 +17,7 @@ import { canAuthor, useStudioSession } from './session.tsx';
 import type { StudioSession } from './session.tsx';
 import { featureStatus, isOff } from './status.ts';
 import { rememberedConversation, stillOpen } from './storage.ts';
+import { turnedOffLine } from './turn-off-words.ts';
 import { SwitchButton } from './turn-off.tsx';
 import type { FeatureOffer, FeatureState } from './types.ts';
 import { Busy, Icon, StatusPill } from './ui.tsx';
@@ -230,8 +231,11 @@ function lastChange(feature: FeatureState, session: StudioSession): string {
   const origin = feature.active.origin
     ? `from your Studio draft ${feature.active.origin.draftVersion}`
     : `from ${provider}`;
+  const version = `Version ${feature.active.version}, ${origin}`;
+  const off = feature.active.state === 'disabled' ? feature.active.turnedOff : null;
+  if (off) return `${version}. ${turnedOffLine(off, provider, formatWhen(off.at))}.`;
   const since = formatWhen(current?.since);
-  return `Version ${feature.active.version}, ${origin}${since ? `. Since ${since}` : ''}.`;
+  return `${version}${since ? `. Since ${since}` : ''}.`;
 }
 
 export function CustomizationRow({

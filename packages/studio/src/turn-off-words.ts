@@ -2,7 +2,7 @@
 // (ADR-0043): where the team stops (or starts again) seeing it, and which of the app's own
 // layouts and menus come back meanwhile. Pure, so the wording is tested on its own.
 
-import type { FeaturePlace } from './types.ts';
+import type { FeaturePlace, TurnedOff } from './types.ts';
 
 /** "The job page" → "the job page" (mid-sentence); names that aren't sentences keep their case. */
 function inSentence(label: string): string {
@@ -99,4 +99,14 @@ export function turnOnWords(
     working: 'Turning on…',
     cancel: 'Keep it off',
   };
+}
+
+/**
+ * Who turned it off, for a row's meta line: "Turned off by you on Dec 6, 2026", "… by an admin of
+ * your organization …" or "… by FieldOps …"; `when` is the formatted day, or `null`.
+ */
+export function turnedOffLine(off: TurnedOff, provider: string, when: string | null): string {
+  const by =
+    off.by === 'provider' ? provider : off.you === true ? 'you' : 'an admin of your organization';
+  return `Turned off by ${by}${when === null ? '' : ` on ${when}`}`;
 }

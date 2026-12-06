@@ -227,7 +227,7 @@ export function History({ feature }: { readonly feature: string }): ReactNode {
                   return (
                     <li
                       key={`${revision.artifactDigest}:${revision.since ?? ''}`}
-                      className={`ef-timeline__item${revision.current ? ' ef-timeline__item--current' : ''}`}
+                      className={`ef-timeline__item${revision.current ? ' ef-timeline__item--current' : ''}${revision.current && isOff(state) ? ' ef-timeline__item--paused' : ''}`}
                       data-testid="revision"
                     >
                       <span className="ef-timeline__dot" aria-hidden="true" />

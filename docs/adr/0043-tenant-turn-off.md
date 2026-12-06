@@ -82,9 +82,11 @@ the check. Now turning on re-checks, so a disabled installation need not hold it
 
 - The status reads "Turning off…" until the app runs it, then "Off": "You turned this off for
   your team on Dec 6, 2026. Its records are kept."
-- A turned-off row rests: its title is muted and its "Off" pill has a hollow dot. The row
-  offers "Turn on again", and no "Change".
-- History lists when it was turned off and on, and by whom, and has no Restore while it is off.
+- A turned-off row rests: its title is muted and its "Off" pill has a hollow dot. Its line
+  says who turned it off and when ("Version 1.1.0, from your Studio draft 1. Turned off by you
+  on Dec 6, 2026."). The row offers "Turn on again", and no "Change".
+- History lists when it was turned off and on, and by whom ("By your organization in Studio,
+  on Dec 6, 2026."), marks the current version "Off now", and has no Restore while it is off.
 - The page behind the drawer follows in place. Studio tells the host when an installation
   changes state, and again once the app runs it.
 

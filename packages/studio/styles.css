@@ -1241,6 +1241,8 @@
 
 .ef-editor__status {
   display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .ef-editor__actions {
@@ -1999,9 +2001,10 @@
   background: var(--ef-color-success);
 }
 
-.ef-timeline__item--off .ef-timeline__dot {
-  border-style: dashed;
+.ef-timeline__item--off .ef-timeline__dot,
+.ef-timeline__item--current.ef-timeline__item--paused .ef-timeline__dot {
   border-color: var(--ef-color-muted);
+  background: var(--ef-color-canvas);
 }
 
 .ef-timeline__item--on .ef-timeline__dot {
@@ -2031,6 +2034,12 @@
   color: var(--ef-color-success);
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+/* The current version of a turned-off feature (ADR-0043): kept, not running. */
+.ef-timeline__item--paused .ef-timeline__now {
+  background: var(--ef-color-sunken);
+  color: var(--ef-color-muted);
 }
 
 /* Dialog ---------------------------------------------------------------------------------------- */
