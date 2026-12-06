@@ -1,0 +1,1270 @@
+{
+  "description": "Guard fleets (ADR-0021): guards on named fleet members with their evaluation receipts, readiness attestations and their verification, cancellation, and the runtime warm-up probe.",
+  "server": {
+    "runtime": {
+      "keyId": "conformance-1",
+      "secret": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    "allowedOrigins": ["https://app.example.test"]
+  },
+  "signatureVector": {
+    "timestamp": 1796443200000,
+    "nonce": "00112233445566778899aabbccddeeff",
+    "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+  },
+  "cases": [
+    {
+      "name": "a guard on fleet member a: the same signed evaluate-guard, and an allowed decision carries its receipt",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "json": {
+            "outcome": "allowed",
+            "reasons": [],
+            "generation": 7,
+            "traceId": "<traceId>"
+          },
+          "headers": {
+            "x-eachform-guard-attestation": "v1.eyJib290IjoiN2YzYyIsImdlbmVyYXRpb24iOjcsImluc3RhbmNlIjoicnQtYSIsImtpbmQiOiJldmFsdWF0aW9uIiwicmVxdWVzdFNoYTI1NiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAifQ.b876529535f62fc82ba37d03457b59618945e399e47c111d54acc346b4241009"
+          }
+        }
+      ],
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          },
+          "member": "a"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/evaluate-guard",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "0af7651916cd43dd8448eb211c80319c"
+              },
+              "hook": "job.beforeComplete",
+              "hookVersion": "1.0.0",
+              "input": {
+                "evidence": {
+                  "checklistComplete": true,
+                  "supervisorApproval": null,
+                  "verifiedPhotoRefs": []
+                },
+                "job": {
+                  "id": "job_1",
+                  "kind": "commercial",
+                  "status": "in_progress",
+                  "valueCents": 500001
+                }
+              },
+              "protocol": 1
+            },
+            "signature": "v1=f714b76475f807a20b608c0da9d881e10fb3933e817e3327691e832ac692ad06"
+          }
+        ],
+        "decision": {
+          "outcome": "allowed",
+          "reasons": [],
+          "generation": 7,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "allowed": true,
+          "source": "runtime",
+          "receipt": {
+            "member": "a",
+            "token": "v1.eyJib290IjoiN2YzYyIsImdlbmVyYXRpb24iOjcsImluc3RhbmNlIjoicnQtYSIsImtpbmQiOiJldmFsdWF0aW9uIiwicmVxdWVzdFNoYTI1NiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAifQ.b876529535f62fc82ba37d03457b59618945e399e47c111d54acc346b4241009",
+            "requestSha256": "078396fa45cf739738f5dbc0cf82dcfd432a9ad260709a67c3681b803d2c9dcd"
+          }
+        }
+      }
+    },
+    {
+      "name": "an allowed answer without an attestation: no receipt",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "json": {
+            "outcome": "allowed",
+            "reasons": [],
+            "generation": 7,
+            "traceId": "<traceId>"
+          }
+        }
+      ],
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          },
+          "member": "b"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/evaluate-guard",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "0af7651916cd43dd8448eb211c80319c"
+              },
+              "hook": "job.beforeComplete",
+              "hookVersion": "1.0.0",
+              "input": {
+                "evidence": {
+                  "checklistComplete": true,
+                  "supervisorApproval": null,
+                  "verifiedPhotoRefs": []
+                },
+                "job": {
+                  "id": "job_1",
+                  "kind": "commercial",
+                  "status": "in_progress",
+                  "valueCents": 500001
+                }
+              },
+              "protocol": 1
+            },
+            "signature": "v1=f714b76475f807a20b608c0da9d881e10fb3933e817e3327691e832ac692ad06"
+          }
+        ],
+        "decision": {
+          "outcome": "allowed",
+          "reasons": [],
+          "generation": 7,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "allowed": true,
+          "source": "runtime"
+        }
+      }
+    },
+    {
+      "name": "a denial from a member carries no receipt",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "json": {
+            "outcome": "denied",
+            "reasons": [
+              {
+                "feature": "commercial-approval",
+                "reasonCode": "approval.required",
+                "message": "A supervisor must approve."
+              }
+            ],
+            "generation": 7,
+            "traceId": "<traceId>"
+          },
+          "headers": {
+            "x-eachform-guard-attestation": "v1.eyJib290IjoiN2YzYyIsImdlbmVyYXRpb24iOjcsImluc3RhbmNlIjoicnQtYSIsImtpbmQiOiJldmFsdWF0aW9uIiwicmVxdWVzdFNoYTI1NiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAifQ.b876529535f62fc82ba37d03457b59618945e399e47c111d54acc346b4241009"
+          }
+        }
+      ],
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          },
+          "member": "a"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/evaluate-guard",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "0af7651916cd43dd8448eb211c80319c"
+              },
+              "hook": "job.beforeComplete",
+              "hookVersion": "1.0.0",
+              "input": {
+                "evidence": {
+                  "checklistComplete": true,
+                  "supervisorApproval": null,
+                  "verifiedPhotoRefs": []
+                },
+                "job": {
+                  "id": "job_1",
+                  "kind": "commercial",
+                  "status": "in_progress",
+                  "valueCents": 500001
+                }
+              },
+              "protocol": 1
+            },
+            "signature": "v1=f714b76475f807a20b608c0da9d881e10fb3933e817e3327691e832ac692ad06"
+          }
+        ],
+        "decision": {
+          "outcome": "denied",
+          "reasons": [
+            {
+              "feature": "commercial-approval",
+              "reasonCode": "approval.required",
+              "message": "A supervisor must approve."
+            }
+          ],
+          "generation": 7,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "allowed": false,
+          "source": "runtime"
+        }
+      }
+    },
+    {
+      "name": "a member that is not configured: unavailable not_configured, nothing sent",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [],
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          },
+          "member": "c"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "decision": {
+          "allowed": false,
+          "source": "sdk",
+          "outcome": "unavailable",
+          "unavailable": {
+            "kind": "not_configured"
+          },
+          "reasons": [],
+          "generation": null,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "a member's outage is never bypassed by the installation index: the hook is mandatory",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-c",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "fixture": "signatures/envelopes/index.json"
+        },
+        {
+          "behavior": "close"
+        }
+      ],
+      "installationIndex": {
+        "trustRoot": "signatures/vectors.json#default",
+        "environmentId": "0193a1b2-0000-7000-8000-00000000e2a1",
+        "now": "2026-12-03T12:00:00Z"
+      },
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          },
+          "member": "a"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "GET",
+            "path": "/v1/installation-index",
+            "headers": {
+              "accept": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "signature": "v1=c628b2049fdfaf6053ebe8ea0dcf113b83646ed8945d045a8940daf2ed18fe8c"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/evaluate-guard",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-c",
+                "traceId": "0af7651916cd43dd8448eb211c80319c"
+              },
+              "hook": "job.beforeComplete",
+              "hookVersion": "1.0.0",
+              "input": {
+                "evidence": {
+                  "checklistComplete": true,
+                  "supervisorApproval": null,
+                  "verifiedPhotoRefs": []
+                },
+                "job": {
+                  "id": "job_1",
+                  "kind": "commercial",
+                  "status": "in_progress",
+                  "valueCents": 500001
+                }
+              },
+              "protocol": 1
+            },
+            "signature": "v1=3a0514354e9c7d560050764b9dcf09bff009ae1e722d174c310f0e545a9eb267"
+          }
+        ],
+        "decision": {
+          "allowed": false,
+          "source": "sdk",
+          "outcome": "unavailable",
+          "unavailable": {
+            "kind": "runtime_unreachable"
+          },
+          "reasons": [],
+          "generation": null,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "a guard cancelled before it starts: unavailable cancelled, nothing sent",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [],
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          },
+          "cancel": "before"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "decision": {
+          "allowed": false,
+          "source": "sdk",
+          "outcome": "unavailable",
+          "unavailable": {
+            "kind": "cancelled"
+          },
+          "reasons": [],
+          "generation": null,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "a guard cancelled while the runtime has not answered: unavailable cancelled",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "behavior": "never"
+        }
+      ],
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          },
+          "cancel": "during"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/evaluate-guard",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "0af7651916cd43dd8448eb211c80319c"
+              },
+              "hook": "job.beforeComplete",
+              "hookVersion": "1.0.0",
+              "input": {
+                "evidence": {
+                  "checklistComplete": true,
+                  "supervisorApproval": null,
+                  "verifiedPhotoRefs": []
+                },
+                "job": {
+                  "id": "job_1",
+                  "kind": "commercial",
+                  "status": "in_progress",
+                  "valueCents": 500001
+                }
+              },
+              "protocol": 1
+            },
+            "signature": "v1=f714b76475f807a20b608c0da9d881e10fb3933e817e3327691e832ac692ad06"
+          }
+        ],
+        "decision": {
+          "allowed": false,
+          "source": "sdk",
+          "outcome": "unavailable",
+          "unavailable": {
+            "kind": "cancelled"
+          },
+          "reasons": [],
+          "generation": null,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "a readiness attestation: a signed guard-readiness request, the verified token and claims",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "json": {
+            "attestation": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.1e4a00c5bc9bac10e412ce35ec71b0dd83e7e6a6ca1ae299aff71d08fbb2864c"
+          }
+        }
+      ],
+      "call": {
+        "attestGuardReadiness": {
+          "member": "a",
+          "tenant": "tenant-a",
+          "hook": "job.beforeComplete",
+          "challenge": "0123456789abcdef0123456789abcdef"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/guard-readiness",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "tenant": "tenant-a",
+              "hook": "job.beforeComplete",
+              "challenge": "0123456789abcdef0123456789abcdef"
+            },
+            "text": "{\"tenant\":\"tenant-a\",\"hook\":\"job.beforeComplete\",\"challenge\":\"0123456789abcdef0123456789abcdef\"}",
+            "signature": "v1=bf18f6ed08f705196d93ea266d4fd360e97adba90fa020e39f0a7e8438b11803"
+          }
+        ],
+        "result": {
+          "ok": true,
+          "token": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.1e4a00c5bc9bac10e412ce35ec71b0dd83e7e6a6ca1ae299aff71d08fbb2864c",
+          "claims": {
+            "boot": "7f3c",
+            "challenge": "0123456789abcdef0123456789abcdef",
+            "generation": 7,
+            "guardSet": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "hook": "job.beforeComplete",
+            "instance": "rt-a",
+            "killSwitch": false,
+            "kind": "readiness",
+            "tenant": "tenant-a"
+          }
+        }
+      }
+    },
+    {
+      "name": "a readiness attestation for another challenge: refused",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "json": {
+            "attestation": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.1e4a00c5bc9bac10e412ce35ec71b0dd83e7e6a6ca1ae299aff71d08fbb2864c"
+          }
+        }
+      ],
+      "call": {
+        "attestGuardReadiness": {
+          "member": "a",
+          "tenant": "tenant-a",
+          "hook": "job.beforeComplete",
+          "challenge": "fedcba9876543210fedcba9876543210"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/guard-readiness",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "tenant": "tenant-a",
+              "hook": "job.beforeComplete",
+              "challenge": "fedcba9876543210fedcba9876543210"
+            },
+            "text": "{\"tenant\":\"tenant-a\",\"hook\":\"job.beforeComplete\",\"challenge\":\"fedcba9876543210fedcba9876543210\"}",
+            "signature": "v1=10569f4223ed42e2b4672d4d0971f34f91ec328f3026c3cbc193cc4780d0064d"
+          }
+        ],
+        "result": {
+          "ok": false,
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "a readiness attestation under another key: refused",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "json": {
+            "attestation": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.bd83d78580d3b1dce09bff6141cde3dcedcea85e87bde7edf2e5c9821a4bade1"
+          }
+        }
+      ],
+      "call": {
+        "attestGuardReadiness": {
+          "member": "a",
+          "tenant": "tenant-a",
+          "hook": "job.beforeComplete",
+          "challenge": "0123456789abcdef0123456789abcdef"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/guard-readiness",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "tenant": "tenant-a",
+              "hook": "job.beforeComplete",
+              "challenge": "0123456789abcdef0123456789abcdef"
+            },
+            "text": "{\"tenant\":\"tenant-a\",\"hook\":\"job.beforeComplete\",\"challenge\":\"0123456789abcdef0123456789abcdef\"}",
+            "signature": "v1=bf18f6ed08f705196d93ea266d4fd360e97adba90fa020e39f0a7e8438b11803"
+          }
+        ],
+        "result": {
+          "ok": false,
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "a runtime that cannot attest: its error code",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "status": 503,
+          "json": {
+            "error": "snapshot_expired"
+          }
+        }
+      ],
+      "call": {
+        "attestGuardReadiness": {
+          "member": "b",
+          "tenant": "tenant-a",
+          "hook": "job.beforeComplete",
+          "challenge": "0123456789abcdef0123456789abcdef"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/guard-readiness",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "tenant": "tenant-a",
+              "hook": "job.beforeComplete",
+              "challenge": "0123456789abcdef0123456789abcdef"
+            },
+            "text": "{\"tenant\":\"tenant-a\",\"hook\":\"job.beforeComplete\",\"challenge\":\"0123456789abcdef0123456789abcdef\"}",
+            "signature": "v1=bf18f6ed08f705196d93ea266d4fd360e97adba90fa020e39f0a7e8438b11803"
+          }
+        ],
+        "result": {
+          "ok": false,
+          "detail": "<any>",
+          "runtimeError": "snapshot_expired"
+        }
+      }
+    },
+    {
+      "name": "a readiness answer without a MAC: refused",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [
+        {
+          "json": {
+            "attestation": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.1e4a00c5bc9bac10e412ce35ec71b0dd83e7e6a6ca1ae299aff71d08fbb2864c"
+          },
+          "mac": "none"
+        }
+      ],
+      "call": {
+        "attestGuardReadiness": {
+          "member": "a",
+          "tenant": "tenant-a",
+          "hook": "job.beforeComplete",
+          "challenge": "0123456789abcdef0123456789abcdef"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/guard-readiness",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "tenant": "tenant-a",
+              "hook": "job.beforeComplete",
+              "challenge": "0123456789abcdef0123456789abcdef"
+            },
+            "text": "{\"tenant\":\"tenant-a\",\"hook\":\"job.beforeComplete\",\"challenge\":\"0123456789abcdef0123456789abcdef\"}",
+            "signature": "v1=bf18f6ed08f705196d93ea266d4fd360e97adba90fa020e39f0a7e8438b11803"
+          }
+        ],
+        "result": {
+          "ok": false,
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "readiness from a member that is not configured: refused, nothing sent",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [],
+      "call": {
+        "attestGuardReadiness": {
+          "member": "c",
+          "tenant": "tenant-a",
+          "hook": "job.beforeComplete",
+          "challenge": "0123456789abcdef0123456789abcdef"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "result": {
+          "ok": false,
+          "detail": "<any>"
+        }
+      }
+    },
+    {
+      "name": "openGuardAttestation verifies a stored token under the member key",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [],
+      "call": {
+        "openGuardAttestation": {
+          "member": "a",
+          "token": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.1e4a00c5bc9bac10e412ce35ec71b0dd83e7e6a6ca1ae299aff71d08fbb2864c"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "result": {
+          "claims": {
+            "boot": "7f3c",
+            "challenge": "0123456789abcdef0123456789abcdef",
+            "generation": 7,
+            "guardSet": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "hook": "job.beforeComplete",
+            "instance": "rt-a",
+            "killSwitch": false,
+            "kind": "readiness",
+            "tenant": "tenant-a"
+          }
+        }
+      }
+    },
+    {
+      "name": "openGuardAttestation of a token under another key: null",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [],
+      "call": {
+        "openGuardAttestation": {
+          "member": "a",
+          "token": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.bd83d78580d3b1dce09bff6141cde3dcedcea85e87bde7edf2e5c9821a4bade1"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "result": {
+          "claims": null
+        }
+      }
+    },
+    {
+      "name": "openGuardAttestation of a changed token: null",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [],
+      "call": {
+        "openGuardAttestation": {
+          "member": "a",
+          "token": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.1e4a00c5bc9bac10e412ce35ec71b0dd83e7e6a6ca1ae299aff71d08fbb28640"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "result": {
+          "claims": null
+        }
+      }
+    },
+    {
+      "name": "openGuardAttestation for a member that is not configured: null",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "guardFleet": ["a", "b"],
+      "runtime": [],
+      "call": {
+        "openGuardAttestation": {
+          "member": "c",
+          "token": "v1.eyJib290IjoiN2YzYyIsImNoYWxsZW5nZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiZ2VuZXJhdGlvbiI6NywiZ3VhcmRTZXQiOiJzaGEyNTY6NGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsImhvb2siOiJqb2IuYmVmb3JlQ29tcGxldGUiLCJpbnN0YW5jZSI6InJ0LWEiLCJraWxsU3dpdGNoIjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsInRlbmFudCI6InRlbmFudC1hIn0.1e4a00c5bc9bac10e412ce35ec71b0dd83e7e6a6ca1ae299aff71d08fbb2864c"
+        }
+      },
+      "expect": {
+        "runtimeRequests": [],
+        "result": {
+          "claims": null
+        }
+      }
+    },
+    {
+      "name": "the warm-up probe: an unsigned health request at start, then the guard",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "warmUp": true,
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "path": "/v1/health",
+          "json": {
+            "status": "ok",
+            "mode": "managed",
+            "installationState": "known",
+            "generation": 7
+          }
+        },
+        {
+          "path": "/v1/evaluate-guard",
+          "json": {
+            "outcome": "allowed",
+            "reasons": [],
+            "generation": 7,
+            "traceId": "<traceId>"
+          }
+        }
+      ],
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/evaluate-guard",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "0af7651916cd43dd8448eb211c80319c"
+              },
+              "hook": "job.beforeComplete",
+              "hookVersion": "1.0.0",
+              "input": {
+                "evidence": {
+                  "checklistComplete": true,
+                  "supervisorApproval": null,
+                  "verifiedPhotoRefs": []
+                },
+                "job": {
+                  "id": "job_1",
+                  "kind": "commercial",
+                  "status": "in_progress",
+                  "valueCents": 500001
+                }
+              },
+              "protocol": 1
+            },
+            "signature": "v1=f714b76475f807a20b608c0da9d881e10fb3933e817e3327691e832ac692ad06"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/health",
+            "headers": {
+              "accept": "application/json"
+            }
+          }
+        ],
+        "decision": {
+          "outcome": "allowed",
+          "reasons": [],
+          "generation": 7,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "allowed": true,
+          "source": "runtime"
+        }
+      }
+    },
+    {
+      "name": "a warm-up probe that finds no runtime does not block the guard",
+      "registrations": "fieldservice",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "warmUp": true,
+      "requestOrder": "path",
+      "runtime": [
+        {
+          "path": "/v1/health",
+          "behavior": "close"
+        },
+        {
+          "path": "/v1/evaluate-guard",
+          "json": {
+            "outcome": "allowed",
+            "reasons": [],
+            "generation": 7,
+            "traceId": "<traceId>"
+          }
+        }
+      ],
+      "call": {
+        "guard": {
+          "hook": "job.beforeComplete",
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "input": {
+            "job": {
+              "id": "job_1",
+              "kind": "commercial",
+              "valueCents": 500001,
+              "status": "in_progress"
+            },
+            "evidence": {
+              "verifiedPhotoRefs": [],
+              "checklistComplete": true,
+              "supervisorApproval": null
+            }
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/evaluate-guard",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "0af7651916cd43dd8448eb211c80319c"
+              },
+              "hook": "job.beforeComplete",
+              "hookVersion": "1.0.0",
+              "input": {
+                "evidence": {
+                  "checklistComplete": true,
+                  "supervisorApproval": null,
+                  "verifiedPhotoRefs": []
+                },
+                "job": {
+                  "id": "job_1",
+                  "kind": "commercial",
+                  "status": "in_progress",
+                  "valueCents": 500001
+                }
+              },
+              "protocol": 1
+            },
+            "signature": "v1=f714b76475f807a20b608c0da9d881e10fb3933e817e3327691e832ac692ad06"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/health",
+            "headers": {
+              "accept": "application/json"
+            }
+          }
+        ],
+        "decision": {
+          "outcome": "allowed",
+          "reasons": [],
+          "generation": 7,
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "allowed": true,
+          "source": "runtime"
+        }
+      }
+    }
+  ]
+}
