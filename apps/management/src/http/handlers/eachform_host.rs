@@ -1,133 +1,114 @@
-//! `POST /api/eachform/orgs/{org}/{*rest}`: the Console's same-origin Eachform host route (DF-1
-//! spike), one catch-all as in a TS host (`/api/eachform/[...eachform]`). Only `slots` exists
-//! yet. The checks run in the TS SDK's order (`browser-route.ts`): feature flag → CSRF header →
-//! same origin → content type → size → strict parse → session user (401) → membership (404) →
-//! slot → signed runtime call. Every failure is `{ "error": code }` (plus a `diagnosticId` for
-//! `unavailable` and `internal`); runtime details stay in the server log.
+//! `/api/eachform/{*rest}`: the Laravel Rust adapter of the Console's Eachform host SDK
+//! (`crate::eachform`). It converts the request for the SDK and the SDK's answer back, and
+//! supplies identity from the session; everything else (method, CSRF header, fetch metadata,
+//! origin allowlist, content type, size, strict parse, slot lookup, signed runtime call, fail
+//! closed) is the SDK's, in the TS SDK's order.
 //!
-//! Laravel's `PreventRequestForgery` is lifted on this route (see `routes/web.rs`): the browser
-//! client sends no Laravel token, and the SDK's own checks below are the CSRF defense, exactly
-//! as for a TS host: a custom header a cross-site form cannot send, `Sec-Fetch-Site` and an
-//! `Origin` allowlist that never trusts the `Host` header.
+//! - **Which organization**: `/api/eachform/orgs/{org}/slots` names it below the SDK's base
+//!   path; the adapter strips `orgs/{org}` so the SDK sees `/api/eachform/slots`. A path without
+//!   it reaches the SDK as is: `GET /api/eachform/slots` answers `405`, which is what `eachform
+//!   doctor` checks, and a signed-in `POST` there is the uniform `404` (no organization).
+//! - **Identity** comes from the session and the membership only (`eachform::context`). A
+//!   guest gets the SDK's JSON `401`; a non-member gets the same `404` as an organization that
+//!   does not exist, and the runtime is never called for them.
+//! - **CSRF**: Laravel's `PreventRequestForgery` is lifted on this route only (`routes/web.rs`):
+//!   the browser client sends no Laravel token, and the SDK's checks are the defense, as in a TS
+//!   host. The body is limited to 16 KiB before it is read (`LimitBody`).
+//! - **Off** (D7): with `EACHFORM_CONSOLE_FEATURES` not on, the route answers what any unknown
+//!   path answers, and no SDK exists.
 
-use eachform_protocol::{Limits, check_limits, parse_strict};
+use bytes::Bytes;
 use laravel::config::Section;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::actions::eachform_host::{self, HostError};
 use crate::config::console_features::ConsoleFeatures;
-use crate::http::web;
+use crate::eachform::context::SessionContext;
+use crate::eachform::host::{self, BASE_PATH};
 use crate::models::User;
-use crate::services::console_runtime;
 
-/// The browser body's limits (the TS SDK's `BROWSER_SLOT_REQUEST_LIMITS`).
-const BODY_LIMITS: Limits = Limits {
-    max_bytes: 16_384,
-    max_depth: 16,
-};
+/// The largest browser request body (the SDK's own limit).
+pub const MAX_BODY_BYTES: usize = 16_384;
 
-pub async fn store(
-    config: Section<ConsoleFeatures>,
-    Params((org, rest)): Params<(String, String)>,
-    request: Request,
-) -> laravel::Result<Response> {
-    // Off: the route does not exist, exactly as before the spike.
-    if !config.enabled {
+pub async fn handle(config: Section<ConsoleFeatures>, request: Request) -> laravel::Result<Response> {
+    if !config.is_on() {
         return Err(laravel::abort(404));
     }
-    Ok(match handle(&config, &org, &rest, &request).await {
-        Ok(response) => response,
-        Err(error) => failure(&error),
-    })
+    let console = host::resolve().await?;
+    let (organization, path) = split_organization(request.path());
+    let user: Option<User> = request.user().await?;
+    let context = SessionContext::new(user, organization);
+
+    let answer = console.server.handle(to_sdk(&request, &path)?, &context).await;
+    if context.is_outsider() && answer.status() == http::StatusCode::UNAUTHORIZED {
+        return Ok(not_found());
+    }
+    Ok(from_sdk(answer))
 }
 
-async fn handle(config: &ConsoleFeatures, org: &str, rest: &str, request: &Request) -> Result<Response, HostError> {
-    check_same_origin(config, request)?;
-    if !is_json(request.header("content-type")) {
-        return Err(HostError::new(
-            "unsupported_media_type",
-            "content-type is not application/json",
-        ));
-    }
-    let bytes = request.content().map_or(&[][..], |bytes| bytes.as_ref());
-    check_limits(bytes, BODY_LIMITS).map_err(|error| HostError::new("payload_too_large", error.to_string()))?;
-    let body = parse_strict(bytes).map_err(|error| HostError::new("bad_request", error.to_string()))?;
-
-    // Identity before any name lookup, so a guest gets the same 401 for every path and slot.
-    let user: Option<User> = request
-        .user()
-        .await
-        .map_err(|error| HostError::new("internal", error.to_string()))?;
-    let user = user.ok_or_else(|| HostError::new("unauthenticated", "no session"))?;
-    let (member, _) = web::member(&user, org)
-        .await
-        .map_err(|_| HostError::new("not_found", "not a member"))?;
-    let trusted = eachform_host::trusted(&member);
-
-    match rest {
-        "slots" => {
-            let (slot, slot_context) = eachform_host::browser_slot_request(&body)?;
-            let version = eachform_host::look_up_slot(&slot, &slot_context)?;
-            let runtime = console_runtime::resolve()
-                .await
-                .map_err(|error| HostError::new("unavailable", error.to_string()))?;
-            let response =
-                eachform_host::resolve_slot(config, &runtime, &trusted, &slot, version, slot_context).await?;
-            Ok(json_response(StatusCode::OK, json!(response)))
-        }
-        _ => Err(HostError::new("not_found", format!("no host route {rest}"))),
+/// The organization slug the path names below the base path, and the path the SDK sees.
+fn split_organization(path: &str) -> (Option<String>, String) {
+    let rest = path.strip_prefix(BASE_PATH).unwrap_or_default();
+    let mut segments = rest.trim_start_matches('/').splitn(3, '/');
+    match (segments.next(), segments.next(), segments.next()) {
+        (Some("orgs"), Some(organization), tail) if !organization.is_empty() => (
+            Some(organization.to_owned()),
+            format!("{BASE_PATH}/{}", tail.unwrap_or_default()),
+        ),
+        _ => (None, path.to_owned()),
     }
 }
 
-fn check_same_origin(config: &ConsoleFeatures, request: &Request) -> Result<(), HostError> {
-    if request.header("x-eachform-request") != Some("1") {
-        return Err(HostError::new("forbidden", "missing x-eachform-request header"));
-    }
-    if let Some(site) = request.header("sec-fetch-site")
-        && site != "same-origin"
-    {
-        return Err(HostError::new("forbidden", format!("sec-fetch-site is {site}")));
-    }
-    let Some(origin) = request.header("origin") else {
-        return Ok(());
-    };
-    let app_url = &laravel::config().app.url;
-    let allowed = config.allowed_origins.as_deref().unwrap_or(app_url.as_str());
-    if allowed.split(',').map(str::trim).any(|candidate| candidate == origin) {
-        Ok(())
-    } else {
-        Err(HostError::new("forbidden", "origin not allowed"))
-    }
+fn to_sdk(request: &Request, path: &str) -> laravel::Result<http::Request<Bytes>> {
+    let body = request.content().cloned().unwrap_or_default();
+    let mut sdk = http::Request::builder()
+        .method(request.method().clone())
+        .uri(path)
+        .body(body)?;
+    *sdk.headers_mut() = request.headers().clone();
+    Ok(sdk)
 }
 
-fn is_json(content_type: Option<&str>) -> bool {
-    let Some(value) = content_type else {
-        return false;
-    };
-    let mut parts = value.split(';').map(|part| part.trim().to_ascii_lowercase());
-    parts.next().as_deref() == Some("application/json")
-        && parts.all(|parameter| !parameter.starts_with("charset=") || parameter == "charset=utf-8")
+fn from_sdk(answer: http::Response<Bytes>) -> Response {
+    let (parts, body) = answer.into_parts();
+    let mut response = Response::new(body);
+    *response.status_mut() = parts.status;
+    *response.headers_mut() = parts.headers;
+    response
 }
 
-fn failure(error: &HostError) -> Response {
-    let status = StatusCode::from_u16(error.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let expose = matches!(error.code, "unavailable" | "internal");
-    let diagnostic_id = expose.then(console_runtime::random_hex32);
-    if expose {
-        tracing::warn!(target: "eachform.console", code = error.code, diagnostic_id, detail = %error.log, "host route failed");
-    } else {
-        tracing::info!(target: "eachform.console", code = error.code, detail = %error.log, "host route refused");
+/// The uniform `404`: what an unknown organization and another organization both get.
+fn not_found() -> Response {
+    let mut response = Response::new(Bytes::from(json!({ "error": "not_found" }).to_string()));
+    *response.status_mut() = http::StatusCode::NOT_FOUND;
+    response.with_headers([
+        ("content-type", "application/json; charset=utf-8"),
+        ("cache-control", "no-store"),
+        ("x-content-type-options", "nosniff"),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_organization_sits_below_the_base_path() {
+        assert_eq!(
+            split_organization("/api/eachform/orgs/acme/slots"),
+            (Some("acme".to_owned()), "/api/eachform/slots".to_owned())
+        );
+        assert_eq!(
+            split_organization("/api/eachform/slots"),
+            (None, "/api/eachform/slots".to_owned())
+        );
+        assert_eq!(
+            split_organization("/api/eachform/orgs/acme"),
+            (Some("acme".to_owned()), "/api/eachform/".to_owned())
+        );
+        assert_eq!(
+            split_organization("/api/eachform/orgs/"),
+            (None, "/api/eachform/orgs/".to_owned())
+        );
     }
-    let body = match diagnostic_id {
-        Some(id) => json!({ "error": error.code, "diagnosticId": id }),
-        None => json!({ "error": error.code }),
-    };
-    json_response(status, body)
-}
-
-fn json_response(status: StatusCode, body: serde_json::Value) -> Response {
-    (status, Json(body))
-        .into_response()
-        .with_headers([("cache-control", "no-store"), ("x-content-type-options", "nosniff")])
 }

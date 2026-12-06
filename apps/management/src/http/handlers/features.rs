@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use laravel::auth::Authenticated;
-use laravel::config::Section;
 use laravel::inertia::{self, Page};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -12,7 +11,6 @@ use serde_json::Value;
 use crate::actions::console_reviews::TenantRef;
 use crate::actions::feature_status::{self, FeatureSummary, TenantStatus};
 use crate::actions::{builds, drafts, environments, releases};
-use crate::config::console_features::ConsoleFeatures;
 use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, OrgContext};
 use crate::models::{BuildRun, BuildStatus, Environment, Feature, FeatureDraft, User};
@@ -95,15 +93,6 @@ pub struct ShowProps {
     pub tenants: Vec<TenantStatus>,
     /// The tenant that made the feature in Studio (ADR-0033); `None` for the provider's.
     pub made_by: Option<TenantRef>,
-    /// The Console's own Eachform slot route (DF-1 spike); `None` while features are off.
-    pub eachform: Option<EachformHost>,
-}
-
-/// Where the page's `EachformProvider` posts (`handlers/eachform_host.rs`).
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EachformHost {
-    pub slot_endpoint: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -141,7 +130,6 @@ const RELEASES_SHOWN: usize = 20;
 /// its releases, builds and drafts.
 pub async fn show(
     user: Authenticated<User>,
-    console_features: Section<ConsoleFeatures>,
     Params((org, app, slug)): Params<(String, String, String)>,
 ) -> laravel::Result<Page> {
     let (member, organization) = web::member(&user, &org).await?;
@@ -217,9 +205,6 @@ pub async fn show(
             environments: environments.iter().map(build_target).collect(),
             tenants,
             made_by: feature_status::made_by(&feature).await?,
-            eachform: console_features.enabled.then(|| EachformHost {
-                slot_endpoint: format!("/api/eachform/orgs/{}/slots", organization.slug),
-            }),
             feature,
         },
     ))

@@ -2,10 +2,20 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::config::console_features::ConsoleFeatures;
+use crate::eachform::host::BASE_PATH;
 use crate::models::{Membership, Organization, Role, User};
 
 #[derive(Debug)]
 pub struct HandleInertiaRequests;
+
+/// Where the Console's own feature slots load from, on an organization's pages while Console
+/// features are on (D7: `None` otherwise, and the page renders no slot).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SharedEachform {
+    slot_endpoint: String,
+}
 
 /// The signed-in user, for the layout's user menu. Never more than these fields.
 #[derive(Debug, Serialize)]
@@ -35,6 +45,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             auth => user.map(|user| SharedUser { id: user.id, name: user.name, email: user.email }),
+            eachform => eachform(request.path(), &organizations),
             organizations,
         })
     }
@@ -42,6 +53,21 @@ impl inertia::Middleware for HandleInertiaRequests {
     fn error_page(&self) -> Option<&str> {
         Some("Error")
     }
+}
+
+/// The slot endpoint of the organization the path names, if the user is a member. The route
+/// checks membership again; this only keeps other organizations' endpoints off the page.
+fn eachform(path: &str, organizations: &[SharedOrganization]) -> Option<SharedEachform> {
+    if !laravel::config().section::<ConsoleFeatures>().is_on() {
+        return None;
+    }
+    let slug = path.strip_prefix("/orgs/")?.split('/').next()?;
+    organizations
+        .iter()
+        .any(|organization| organization.slug == slug)
+        .then(|| SharedEachform {
+            slot_endpoint: format!("{BASE_PATH}/orgs/{slug}/slots"),
+        })
 }
 
 async fn organizations_of(user: &User) -> laravel::Result<Vec<SharedOrganization>> {

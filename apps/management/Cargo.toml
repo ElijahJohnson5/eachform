@@ -5,6 +5,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+# `src/bin/eachform-describe.rs` is a second binary; `cargo run -p management` stays the app.
+default-run = "management"
 
 # Keep `app` as the library name when renaming the package.
 [lib]
@@ -12,7 +14,15 @@ name = "app"
 
 [dependencies]
 eachform-protocol.workspace = true
+# The Console as an Eachform host (DF-7): the Rust host SDK. A path dependency until the root
+# `[workspace.dependencies]` lists it (requested in the DF-7a report); it is a workspace member,
+# so no new code enters the tree.
+eachform-server = { path = "../../crates/server-sdk" }
 base64.workspace = true
+# The SDK's handler speaks `http::Request<Bytes>`/`http::Response<Bytes>`; the Laravel adapter
+# converts to and from them.
+bytes.workspace = true
+http.workspace = true
 jsonschema.workspace = true
 laravel-rust = { workspace = true, features = ["inertia", "minijinja", "database-postgres", "s3"] }
 mimalloc.workspace = true
@@ -27,6 +37,6 @@ tracing.workspace = true
 [lints]
 workspace = true
 
-# The Console host route's tests (DF-1 spike) run a real loopback fake runtime.
+# The Console host route's tests run a real loopback fake runtime.
 [dev-dependencies]
 tokio = { workspace = true, features = ["net", "time", "rt"] }

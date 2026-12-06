@@ -3561,7 +3561,10 @@ name = "management"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "bytes",
  "eachform-protocol",
+ "eachform-server",
+ "http",
  "jsonschema",
  "laravel-rust",
  "mimalloc",
