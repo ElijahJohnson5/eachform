@@ -190,7 +190,7 @@ function GroupMenu({
       label={label}
       current={links.some((link) => isCurrent(link.href, pathname)) ? 'text-blue-800' : ''}
       className="max-lg:hidden"
-      panelClassName="absolute left-0 w-56"
+      panelClassName="absolute left-0 w-64"
     >
       {(close) =>
         links.map((link) => (
@@ -265,7 +265,8 @@ export function MainNav({ menu }: { readonly menu: ResolvedNavigationMenu }): Re
         <NavAnchor key={link.href} link={link} />
       ))}
       {draft === null ? null : (
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-900">
+        // On a phone Studio covers the page, and the chip would push the header off the screen.
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-900 max-sm:sr-only">
           Draft menu
         </span>
       )}
