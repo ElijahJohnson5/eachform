@@ -792,6 +792,12 @@ Navigation customization (§11.2) done on `wp/e6-nav` (ADR-0041, tentative: floo
 tenant admin arranges FieldOps's main menu from Studio ("Customize the menu" on Home, or "Arrange
 this menu" under More), previews it in place, and publishes it; hiding one of FieldOps's entries
 is reviewed under Recommended.
+Page hierarchy (ADR-0039, from the owner's M5 run) done on `wp/adr39-nested-pages`: a page opened
+only from one other page lives under it (`/custom/equipment/equipment-checkout`, old flat URLs
+redirect) with breadcrumbs back; its forms return there after a save and say what they saved
+("Checked out Torque wrench"), and lists offer a write link only on rows the host still accepts
+records about (FieldOps: jobs that are not completed). Studio's `setAfterSave` turns the return
+off or changes its page or message.
 
 | §13 layer       | Replaceable regions (E6-p)                                                                                                                                                                                            |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
