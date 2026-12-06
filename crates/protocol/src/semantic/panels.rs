@@ -379,8 +379,42 @@ pub(super) fn check_single_panel(document: &Value, kind: PanelKind) -> Result<()
 }
 /// The panel of a page resolution or page response, when there is a page.
 pub(super) fn check_page(document: &Value, kind: PanelKind) -> Result<(), String> {
-    match document.get("page").and_then(|page| page.get("panel")) {
+    let Some(page) = document.get("page") else {
+        return Ok(());
+    };
+    check_page_trail(page)?;
+    match page.get("panel") {
         Some(panel) => check_panel(panel, "page.panel", kind),
         None => Ok(()),
     }
+}
+
+/// A page's place among its feature's pages (ADR-0039): following `parents` up from the page
+/// gives exactly `trail`, and the top of the trail has no parent.
+fn check_page_trail(page: &Value) -> Result<(), String> {
+    let parents = page.get("parents").and_then(Value::as_object);
+    let parent_of = |slug: &str| {
+        parents
+            .and_then(|parents| parents.get(slug))
+            .and_then(Value::as_str)
+    };
+    let trail: Vec<&str> = array(page.get("trail"))
+        .iter()
+        .map(|item| str_of(item, "slug"))
+        .collect();
+    let mut up = str_of(page, "slug");
+    for expected in trail.iter().rev() {
+        if parent_of(up) != Some(*expected) {
+            return Err(format!(
+                "page.trail does not follow page.parents above `{up}`"
+            ));
+        }
+        up = expected;
+    }
+    if let Some(above) = parent_of(up) {
+        return Err(format!(
+            "page.trail leaves out `{above}`, the parent of `{up}`"
+        ));
+    }
+    Ok(())
 }

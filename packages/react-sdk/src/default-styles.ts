@@ -9,6 +9,7 @@
 //   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
 import { boardStyles } from './default-styles-board.ts';
+import { pageStyles } from './default-styles-pages.ts';
 import { summaryStyles } from './default-styles-summary.ts';
 import { formRuleStyles } from './form-rule-styles.ts';
 import { kindStyles } from './kind-styles.ts';
@@ -486,4 +487,6 @@ ${formRuleStyles}
 
 ${summaryStyles}
 
-${boardStyles}`;
+${boardStyles}
+
+${pageStyles}`;

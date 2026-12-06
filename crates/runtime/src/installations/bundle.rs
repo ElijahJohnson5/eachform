@@ -162,7 +162,7 @@ fn load_feature_dir(
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_references(&manifest, storage.as_ref(), contract, &mut panel)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        check_servable_page(id, page, &panel, generation)
+        check_servable_page(id, &manifest.pages, page_id, page, &panel, generation)
             .map_err(|e| ConfigError::new(format!("{at}: cannot be served: {e}")))?;
         pages.insert(page_id.clone(), panel);
     }

@@ -978,6 +978,37 @@
         },
         "submitLabel": {
           "$ref": "common.schema.json#/$defs/message"
+        },
+        "done": {
+          "$ref": "#/$defs/formDone"
+        }
+      }
+    },
+    "formDone": {
+      "title": "FormDone",
+      "description": "Where the person goes after the form saved (ADR-0039): the renderer asks the host to open `page` (a page of the same feature on the same page surface, by slug, as a link opens it, with `context` as route context) and shows `message` there once, as a polite status. In `message`, `{field}` stands for the value this form sent for its field `field` (as the person saw it: a choice by its label). Without `message` the renderer says the record was saved. Page and slot trees only; the runtime refuses a page that is not one of the feature's pages on the surface, as for links. After schema validation (stage `semantic`): every `{field}` names a field of this form.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page"],
+      "properties": {
+        "page": {
+          "$ref": "common.schema.json#/$defs/pageSlug"
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "#/$defs/inputField"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "message": {
+          "$ref": "common.schema.json#/$defs/message",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
         }
       }
     },

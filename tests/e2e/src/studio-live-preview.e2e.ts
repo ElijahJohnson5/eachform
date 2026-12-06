@@ -202,9 +202,9 @@ describe('E4: live read-only previews', () => {
     expect(await draft.textContent()).toContain(LIVE);
     await page.getByRole('heading', { name: 'Loaner tools', level: 1 }).waitFor();
     await draft.getByText(LIVE_TITLE).waitFor();
-    // Its links stay on the draft.
+    // Its links stay on the draft, at the child page's address under its parent (ADR-0039).
     await draft.getByRole('link', { name: 'Tools on loan' }).first().click();
-    await page.waitForURL(/\/custom\/job-tool-loans\?.*eachform-preview=/);
+    await page.waitForURL(/\/custom\/tool-loans\/job-tool-loans\?.*eachform-preview=/);
     await page
       .getByRole('region', { name: /^Previewing draft/ })
       .getByText('Lend a tool')

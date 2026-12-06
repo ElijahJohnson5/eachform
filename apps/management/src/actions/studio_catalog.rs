@@ -257,6 +257,7 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
                 "title": page.page.title,
                 "navigation": page.page.navigation.as_ref().map(|entry| &entry.label),
                 "audience": page.page.audience.as_ref().map(|audience| &audience.roles),
+                "parent": page.page.parent,
                 "tree": page.tree,
             })
         })

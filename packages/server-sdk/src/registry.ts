@@ -5,6 +5,7 @@ import type { TrustedContext } from './context.ts';
 import type { Denied } from './denied.ts';
 import type { GuardErrorCodes } from './errors.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
+import type { WritableAnchorOptions } from './writable-anchor.ts';
 
 /** Arguments passed to a resource's `authorize` and `resolve`. */
 export interface ResourceCallArgs<I, THost = undefined> {
@@ -407,6 +408,12 @@ export interface AccessClassOptions<THost = undefined> {
   /** Roles an actor needs per operation (any one of them), checked before `authorize`. */
   readonly roles?: Partial<Readonly<Record<RecordOperation, readonly string[]>>>;
   /**
+   * Which anchor entities accept writes, as catalog metadata (ADR-0039): e.g. `{ field:
+   * 'status', not: ['completed'], description }`. Plans then offer create and edit links only
+   * where a write would be accepted. Never decides a write: `authorize` still does.
+   */
+  readonly writable?: WritableAnchorOptions;
+  /**
    * The host's rule for one operation by this actor on records anchored to `anchor`. Runs for
    * every record read, every listed record, every list, create and update (each request: a
    * role or access change takes effect on the next request). Allows only by exactly `true`.
@@ -593,6 +600,7 @@ export interface RegisteredAccessClass {
   readonly operations: ReadonlySet<RecordOperation>;
   /** Roles per operation; an operation absent here needs no particular role. */
   readonly roles: ReadonlyMap<RecordOperation, readonly string[]>;
+  readonly writable: WritableAnchorOptions | undefined;
   readonly authorize: (args: AccessAuthorizeArgs<unknown>) => unknown;
 }
 

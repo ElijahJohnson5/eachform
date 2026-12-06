@@ -52,7 +52,6 @@ import type {
   CollectionDefinition,
   CollectionView,
   DisplayField,
-  EditField,
   FeatureManifest,
   FeaturePlan,
   FeatureStorage,
@@ -63,16 +62,16 @@ import type {
 
 import { actionForm, stepActions } from './action-lower.ts';
 import { isBoardView, isResourceView, isSummaryView, pageViews } from './binding.ts';
-import { controlFor } from './controls.ts';
-import { formBinder, formChildren, formUsesExpressions } from './expression-lower.ts';
-import { kindControlNode } from './kind-lower.ts';
 import { boardView } from './lower-board.ts';
+import { formDone } from './lower-done.ts';
 import { fieldsNode, inputExpression, linkNode, withLinks } from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
+import { formNodes } from './lower-forms.ts';
 import { navigationPath, navigationTree } from './lower-navigation.ts';
 import { placedRegionBlocks, regionPath, regionTree } from './lower-regions.ts';
 import { summaryView } from './lower-summary.ts';
-import { pageParents, parentLink } from './page-parents.ts';
+import { writableTest } from './lower-writable.ts';
+import { pageParents } from './page-parents.ts';
 import { isPanel, liftPanelLinks } from './panels.ts';
 import { referenceSource } from './references.ts';
 import type { ReferenceSource } from './references.ts';
@@ -104,10 +103,9 @@ export const DEFAULT_LIST_LIMIT = 50;
 
 type PlanPage = NonNullable<FeaturePlan['pages'][string]>;
 
-/** The id of `page`'s parent page in `plan` ({@link pageParents}), if it has one. */
-function parentOf(plan: FeaturePlan, page: PlanPage): string | undefined {
-  const id = Object.entries(plan.pages).find(([, candidate]) => candidate === page)?.[0];
-  return id === undefined ? undefined : pageParents(plan).get(id);
+/** The id of `page` in `plan`, if it is one of its pages (not a region's or a panel's copy). */
+function idOf(plan: FeaturePlan, page: PlanPage): string | undefined {
+  return Object.entries(plan.pages).find(([, candidate]) => candidate === page)?.[0];
 }
 
 /** Pretty JSON in canonical member order, with a final newline. */
@@ -139,85 +137,12 @@ export function lowerStorage(plan: FeaturePlan): FeatureStorage | undefined {
   return { protocol: 1, collections };
 }
 
-/** The form control nodes for `fields` of `collection` (initial values from `valuePrefix`). */
-function controls(
-  fields: readonly EditField[],
-  collection: PlanCollection,
-  valuePrefix: string | undefined,
-  reference: ((entity: string) => ReferenceSource) | undefined,
-): unknown[] {
-  return fields.map((field) => {
-    const control = controlFor(collection.record.properties[field.field]);
-    if ('problem' in control) {
-      throw new Error(`field ${field.field} cannot be edited (check the plan first)`);
-    }
-    const value =
-      valuePrefix === undefined ? {} : { value: { bind: `${valuePrefix}.${field.field}` } };
-    const base = { name: field.field, label: field.label };
-    switch (control.kind) {
-      case 'select':
-        return {
-          type: 'select',
-          ...base,
-          options: control.values.map((option) => ({
-            value: option,
-            label: field.options?.[option] ?? option,
-          })),
-          ...value,
-        };
-      case 'text':
-        return {
-          type: 'input',
-          inputType: 'text',
-          ...base,
-          maxLength: control.maxLength,
-          ...value,
-        };
-      case 'number':
-        return {
-          type: 'input',
-          inputType: 'number',
-          ...base,
-          ...(control.min === undefined ? {} : { min: control.min }),
-          ...(control.max === undefined ? {} : { max: control.max }),
-          ...value,
-        };
-      case 'date':
-      case 'dateTime':
-      case 'textArea':
-      case 'money':
-      case 'reference':
-        return kindControlNode(control, base, value, reference);
-      default:
-        return { type: 'checkbox', ...base, ...value };
-    }
-  });
-}
-
-/** A form's children: its controls, or with conditions and computed values `formChildren`. */
-function formNodes(
-  view: CollectionView,
-  collection: PlanCollection,
-  valuePrefix: string | undefined,
-  reference: ((entity: string) => ReferenceSource) | undefined,
-  key: string,
-): unknown[] {
-  if (!formUsesExpressions(view.fields)) {
-    return controls(view.fields.filter(isEdit), collection, valuePrefix, reference);
-  }
-  return formChildren(
-    view.fields,
-    (field) => controls([field], collection, valuePrefix, reference)[0],
-    formBinder(key),
-    collection.record.properties,
-  );
-}
-
 /** One resource view: its data source and node. */
 function resourceView(
   view: ResourceView,
   key: string,
   plan: FeaturePlan | undefined,
+  catalog: CapabilityCatalog | undefined,
 ): { source: unknown; node: unknown } {
   const input = Object.fromEntries(
     Object.entries(view.source.input).flatMap(([field, binding]) =>
@@ -232,7 +157,9 @@ function resourceView(
       node: {
         type: 'list',
         items: { bind: `data.${key}.${view.items ?? ''}` },
-        item: withLinks(fieldsNode(view.fields, item), view.links, item, plan),
+        item: withLinks(fieldsNode(view.fields, item), view.links, item, plan, (link) =>
+          writableTest(link, view, plan, catalog),
+        ),
       },
     };
   }
@@ -242,18 +169,21 @@ function resourceView(
 
 type ViewField = CollectionView['fields'][number];
 const isDisplay = (field: ViewField): field is DisplayField => Object.hasOwn(field, 'value');
-const isEdit = (field: ViewField): field is EditField => Object.hasOwn(field, 'field');
 
-/** One collection view: its data source (none for create) and node. */
+/** One collection view on page `pageId`: its data source (none for create) and node. */
 function collectionView(
   view: CollectionView,
   key: string,
   plan: FeaturePlan | undefined,
   catalog: CapabilityCatalog | undefined,
   reference: ((entity: string) => ReferenceSource) | undefined,
+  pageId: string | undefined,
 ): { source: unknown; node: unknown } {
   const collection = plan?.collections?.[view.collection];
   if (!collection) throw new Error(`unknown collection ${view.collection} (check the plan first)`);
+  // Where the form returns after it saved (ADR-0039), if anywhere.
+  const done = formDone(view, collection, pageId, plan);
+  const returns = done === undefined ? {} : { done };
   const name = view.collection;
   const recordSource = (): unknown => ({
     record: { collection: name, id: view.record ? inputExpression(view.record) : null },
@@ -313,6 +243,7 @@ function collectionView(
         submit: { saveRecord: { collection: name, id } },
         children: formNodes(view, collection, `data.${key}.body`, reference, key),
         ...(view.submitLabel === undefined ? {} : { submitLabel: view.submitLabel }),
+        ...returns,
       };
       return { source: recordSource(), node: withLinks(form, view.links, here, plan) };
     }
@@ -331,6 +262,7 @@ function collectionView(
         submit: { createRecord: { collection: name, set } },
         children: formNodes(view, collection, undefined, reference, key),
         ...(view.submitLabel === undefined ? {} : { submitLabel: view.submitLabel }),
+        ...returns,
       };
       const contextOnly: Scope = { prefix: `data.${key}`, record: true };
       return { source: undefined, node: withLinks(form, view.links, contextOnly, plan) };
@@ -345,10 +277,7 @@ function collectionView(
 export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: CapabilityCatalog): UiTree {
   const data: Record<string, unknown> = {};
   const nodes: unknown[] = [];
-  // A page opened only from one other page starts with the way back to it.
-  const parentId = plan === undefined ? undefined : parentOf(plan, page);
-  const parent = parentId === undefined ? undefined : plan?.pages[parentId];
-  if (parent !== undefined) nodes.push(parentLink(parent));
+  const pageId = plan === undefined ? undefined : idOf(plan, page);
   // The resources reference fields read their entities through, by data key (ADR-0035).
   const references = new Map<string, ReferenceSource>();
   const reference =
@@ -362,12 +291,12 @@ export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: Capabilit
         };
   for (const { view, key } of pageViews(page, '')) {
     const lowered = isResourceView(view)
-      ? resourceView(view, key, plan)
+      ? resourceView(view, key, plan, catalog)
       : isSummaryView(view)
         ? summaryView(view, key, plan)
         : isBoardView(view)
           ? boardView(view, key, plan, reference)
-          : collectionView(view, key, plan, catalog, reference);
+          : collectionView(view, key, plan, catalog, reference, pageId);
     if (lowered.source !== undefined) data[key] = lowered.source;
     nodes.push(
       view.title === undefined
@@ -421,6 +350,8 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
   const ui: FeatureManifest['ui'] = {};
   const pages: NonNullable<FeatureManifest['pages']> = {};
   const files: LoweredFile[] = [];
+  // Child pages (ADR-0039): the manifest names each one's parent.
+  const parents = pageParents(plan);
   for (const [id, page] of Object.entries(plan.pages).toSorted(([a], [b]) => (a < b ? -1 : 1))) {
     if (page === undefined) continue;
     for (const { view } of pageViews(page, '')) {
@@ -449,10 +380,12 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
       ui[page.surface] = { path, digest: digestJson(tree) };
       continue;
     }
+    const parent = parents.get(id);
     pages[id] = {
       surface: page.surface,
       slug: page.slug,
       title: page.title,
+      ...(parent === undefined ? {} : { parent }),
       ...(page.navigation ? { navigation: page.navigation } : {}),
       ...(page.audience ? { audience: page.audience } : {}),
       ui: { path, digest: digestJson(tree) },

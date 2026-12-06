@@ -43,6 +43,7 @@ const KIND_SCHEMAS: Readonly<Record<MemberKind, Json>> = {
   view: ref('view'),
   viewFields: ref('collectionView/properties/fields'),
   where: ref('collectionView/properties/where'),
+  afterSave: ref('afterSave'),
   link: ref('link'),
   step: ref('step'),
   stepBinding: ref('stepBinding'),

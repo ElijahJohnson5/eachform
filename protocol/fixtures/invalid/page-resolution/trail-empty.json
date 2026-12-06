@@ -1,0 +1,193 @@
+{
+  "generation": 7,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "page": {
+    "slug": "job-notes",
+    "title": "Job notes",
+    "trail": [],
+    "parents": {
+      "job-notes": "jobs-board",
+      "note-edit": "job-notes"
+    },
+    "panel": {
+      "feature": "feature-b",
+      "panelId": "job-notes",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "notes": {
+            "query": {
+              "collection": "notes",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.notes.items"
+              },
+              "item": {
+                "type": "stack",
+                "gap": "sm",
+                "children": [
+                  {
+                    "type": "keyValue",
+                    "items": [
+                      {
+                        "label": "Title",
+                        "value": {
+                          "bind": "item.body.title"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "badge",
+                    "value": {
+                      "bind": "item.body.state"
+                    }
+                  },
+                  {
+                    "type": "link",
+                    "label": "Edit",
+                    "page": "note-edit",
+                    "context": {
+                      "recordId": {
+                        "bind": "item.id"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "add",
+              "submitLabel": "Add note",
+              "submit": {
+                "createRecord": {
+                  "collection": "notes",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "select",
+                  "name": "state",
+                  "label": "State",
+                  "options": [
+                    {
+                      "value": "open",
+                      "label": "Open"
+                    },
+                    {
+                      "value": "done",
+                      "label": "Done"
+                    }
+                  ]
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "priority",
+                  "label": "Priority",
+                  "min": 1,
+                  "max": 5
+                },
+                {
+                  "type": "checkbox",
+                  "name": "pinned",
+                  "label": "Pinned"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "data": {
+        "notes": {
+          "query": {
+            "collection": "notes",
+            "where": {
+              "jobId": "job_1"
+            },
+            "limit": 50
+          }
+        }
+      },
+      "collections": {
+        "notes": {
+          "version": 1,
+          "description": "Notes about one job.",
+          "record": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "state": {
+                "type": "string",
+                "enum": ["open", "done"]
+              },
+              "priority": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "pinned": {
+                "type": "boolean"
+              }
+            },
+            "required": ["jobId", "title", "state"]
+          },
+          "indexes": ["jobId", "state"],
+          "maxRecordBytes": 2048,
+          "maxRecordsPerTenant": 1000,
+          "access": {
+            "class": "job-anchored",
+            "anchor": "jobId"
+          }
+        }
+      },
+      "forms": {
+        "add": {
+          "createRecord": {
+            "collection": "notes",
+            "set": {
+              "jobId": "job_1"
+            }
+          }
+        }
+      }
+    }
+  }
+}

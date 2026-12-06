@@ -265,6 +265,14 @@ describe('a board', () => {
     expect(screen.queryByText(/can’t move its cards/)).toBeNull();
   });
 
+  it('shows a field with no value as a dash, and as "Not set" to screen readers', () => {
+    const due = { label: 'Due back', value: { bind: 'item.body.due' } };
+    show(panel(ISSUES.slice(0, 1), {}, { ...BOARD, fields: [...BOARD.fields, due] }));
+    const value = screen.getByText('Due back').nextElementSibling;
+    expect(value?.querySelector('[aria-hidden="true"]')?.textContent).toBe('—');
+    expect(value?.textContent).toBe('—Not set');
+  });
+
   it('sends a move only with no values and a well-formed record id and column', () => {
     const base = {
       surface: 'custom.page',

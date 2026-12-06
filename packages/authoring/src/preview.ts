@@ -19,6 +19,8 @@ export interface DraftPreviewPage {
   readonly title: string;
   readonly audience: readonly string[] | null;
   readonly navigation: { readonly label: string; readonly order: number } | null;
+  /** The id of the page this one lives under (ADR-0039); `null` for a top page or a panel. */
+  readonly parent: string | null;
   /** The host slot a panel goes in; `null` for a page. */
   readonly slot: string | null;
   readonly tree: unknown;
@@ -95,6 +97,7 @@ export function previewOf(
       title: page.title,
       audience: page.audience?.roles ?? null,
       navigation: page.navigation ?? null,
+      parent: page.parent ?? null,
       slot: null,
       tree: text === undefined ? null : JSON.parse(text),
     });
@@ -112,6 +115,7 @@ export function previewOf(
       title: planned.title,
       audience: null,
       navigation: null,
+      parent: null,
       slot,
       tree: text === undefined ? null : JSON.parse(text),
     });

@@ -1,0 +1,81 @@
+{
+  "protocol": 1,
+  "data": {
+    "note": {
+      "record": {
+        "collection": "notes",
+        "id": {
+          "bind": "slot.recordId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "gap": "lg",
+    "children": [
+      {
+        "type": "form",
+        "id": "edit",
+        "submitLabel": "Save",
+        "submit": {
+          "saveRecord": {
+            "collection": "notes",
+            "id": {
+              "bind": "slot.recordId"
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "input",
+            "inputType": "text",
+            "name": "title",
+            "label": "Title",
+            "maxLength": 120,
+            "value": {
+              "bind": "data.note.body.title"
+            }
+          },
+          {
+            "type": "select",
+            "name": "state",
+            "label": "State",
+            "value": {
+              "bind": "data.note.body.state"
+            },
+            "options": [
+              {
+                "value": "open",
+                "label": "Open"
+              },
+              {
+                "value": "done",
+                "label": "Done"
+              }
+            ]
+          }
+        ],
+        "done": {
+          "page": "job-notes",
+          "context": {
+            "jobId": {
+              "bind": "data.note.body.jobId"
+            }
+          },
+          "message": "Saved {name}"
+        }
+      },
+      {
+        "type": "link",
+        "label": "Back",
+        "page": "job-notes",
+        "context": {
+          "jobId": {
+            "bind": "data.note.body.jobId"
+          }
+        }
+      }
+    ]
+  }
+}

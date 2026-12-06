@@ -193,6 +193,10 @@ export const boardStyles = `/* Boards: lanes of cards; moves by grip, keyboard o
   overflow-wrap: anywhere;
 }
 
+.eachform-board__unset {
+  color: var(--eachform-color-muted, #5a6478);
+}
+
 .eachform-board__field a {
   color: var(--eachform-color-accent, #2b4acb);
 }

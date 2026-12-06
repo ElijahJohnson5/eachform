@@ -23,6 +23,7 @@ import {
 } from '../ops/access.ts';
 import type { LocatedView } from '../ops/access.ts';
 import { isResourceView } from '../plan/binding.ts';
+import { failedAfterSaveAssertion } from './assert-after-save.ts';
 import { failedBoardAssertion } from './assert-board.ts';
 import { failedExpressionAssertion } from './assert-expressions.ts';
 import { failedMenuAssertion } from './assert-navigation.ts';
@@ -402,6 +403,8 @@ export function failedAssertion(
       return failedRegionAssertion(assertion, after);
     case 'menu':
       return failedMenuAssertion(assertion, after);
+    case 'afterSave':
+      return failedAfterSaveAssertion(assertion, after);
     case 'condition':
     case 'computed':
       return failedExpressionAssertion(assertion, after);

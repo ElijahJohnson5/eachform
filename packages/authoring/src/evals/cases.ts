@@ -62,6 +62,7 @@ const ASSERTION_KINDS: ReadonlySet<string> = new Set<Assertion['kind']>([
   'menu',
   'condition',
   'computed',
+  'afterSave',
 ]);
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>

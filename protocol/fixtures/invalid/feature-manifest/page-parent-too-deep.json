@@ -1,0 +1,66 @@
+{
+  "protocol": 1,
+  "id": "equipment",
+  "version": "1.0.0",
+  "description": "Equipment checked out for jobs, three pages deep.",
+  "requires": {
+    "slots": {},
+    "resources": {
+      "jobs.list": "^1.0.0"
+    },
+    "actions": {},
+    "hooks": {},
+    "components": {},
+    "pageSurfaces": {
+      "custom.page": "^1.0.0"
+    }
+  },
+  "permissions": ["jobs.read", "pages.show"],
+  "ui": {},
+  "logic": {},
+  "pages": {
+    "equipment": {
+      "surface": "custom.page",
+      "slug": "equipment",
+      "title": "Equipment",
+      "navigation": {
+        "label": "Equipment",
+        "order": 50
+      },
+      "ui": {
+        "path": "pages/equipment.json",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "checkout": {
+      "surface": "custom.page",
+      "slug": "checkout",
+      "title": "Checkout",
+      "parent": "equipment",
+      "ui": {
+        "path": "pages/checkout.json",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "checkout-return": {
+      "surface": "custom.page",
+      "slug": "checkout-return",
+      "title": "Return equipment",
+      "parent": "checkout",
+      "ui": {
+        "path": "pages/checkout-return.json",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "checkout-note": {
+      "surface": "custom.page",
+      "slug": "checkout-note",
+      "title": "Return note",
+      "parent": "checkout-return",
+      "ui": {
+        "path": "pages/checkout-note.json",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  }
+}

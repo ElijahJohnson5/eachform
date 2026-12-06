@@ -26,6 +26,11 @@
       "types": "./dist/menu-tree.d.ts",
       "default": "./dist/menu-tree.js"
     },
+    "./pages": {
+      "@eachform/source": "./src/page-paths.ts",
+      "types": "./dist/page-paths.d.ts",
+      "default": "./dist/page-paths.js"
+    },
     "./signing": {
       "@eachform/source": "./src/signing.ts",
       "types": "./dist/signing.d.ts",
@@ -50,6 +55,10 @@
       "./menu": {
         "types": "./dist/menu-tree.d.ts",
         "default": "./dist/menu-tree.js"
+      },
+      "./pages": {
+        "types": "./dist/page-paths.d.ts",
+        "default": "./dist/page-paths.js"
       },
       "./signing": {
         "types": "./dist/signing.d.ts",

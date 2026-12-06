@@ -15,7 +15,7 @@ export interface StudioConfig extends ReviewWords {
   readonly components: Partial<HostComponents>;
   /** Digests, generations, bindings and lineage under "Technical details". */
   readonly showTechnicalDetails: boolean;
-  /** Where the host's feature pages live (`/custom/{slug}`), for "Open on its page". */
+  /** Where the host's feature pages live (`/custom/{path}`), for "Open on its page". */
   readonly draftPagePath?: string;
 }
 

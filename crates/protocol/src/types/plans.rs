@@ -88,6 +88,22 @@ pub struct AccessClassSupport {
     /// Roles per operation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roles: Option<BTreeMap<RecordOperation, Vec<String>>>,
+    /// Which anchor entities accept writes, as the host describes its rule (ADR-0039).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writable: Option<WritableAnchor>,
+}
+
+/// Anchor entities whose `field` has one of the values in `not` accept no `create` or `update`
+/// (ADR-0039). Catalog metadata: the host's rule still decides every write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WritableAnchor {
+    /// A top-level field of the entity, as the resource that names it lists it.
+    pub field: String,
+    /// The values for which the host refuses writes.
+    pub not: Vec<String>,
+    /// The rule in the host's words.
+    pub description: String,
 }
 
 /// The host entity an access class anchors records to.
@@ -401,6 +417,9 @@ pub struct PlanView {
     /// Submit control label (`edit`, `create`, `action`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submit_label: Option<String>,
+    /// Where the person goes after the form saved (`edit`, `create`; ADR-0039): `false` stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_save: Option<Value>,
     /// The sequence of an `action` view (ADR-0018).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<crate::sequence::PlanStep>>,

@@ -7,6 +7,7 @@ import { MAX_BOARDS, checkBoardNode } from './semantic-board.ts';
 import { has, isObject, object } from './semantic-json.ts';
 import type { JsonObject } from './semantic-json.ts';
 import { checkMenuTreeShape } from './semantic-menu.ts';
+import { messageFields } from './semantic-pages.ts';
 import { checkRegionLayout } from './semantic-region.ts';
 import { checkAggregates, checkSummaryNode } from './semantic-summary.ts';
 import { checkFormSteps } from './sequence.ts';
@@ -295,6 +296,22 @@ class TreeWalk {
     for (const value of Object.values(input)) this.checkFormBinding(scope, value);
     if (Object.hasOwn(submit, 'steps')) {
       checkFormSteps(this.data, scope, submit, (value) => this.checkFormBinding(scope, value));
+    }
+    // Where a save leads (ADR-0039): its context like a link's, its message's `{field}`s fields
+    // of this form.
+    const done = node['done'];
+    if (isObject(done)) {
+      const context = done['context'];
+      for (const value of Object.values(isObject(context) ? context : {})) {
+        this.checkExpression(value, 'none');
+      }
+      const message = typeof done['message'] === 'string' ? done['message'] : '';
+      const unknown = messageFields(message).find((field) => !scope.fields.has(field));
+      if (unknown !== undefined) {
+        throw new Error(
+          `form \`${id}\` says \`{${unknown}}\` after a save, which is not one of its fields`,
+        );
+      }
     }
   }
 

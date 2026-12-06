@@ -264,6 +264,12 @@ pub enum PresentationChange {
     /// A page's content, with unchanged reads, writes and triggers.
     #[serde(rename = "page.content")]
     PageContent,
+    /// The page a page belongs under (ADR-0039): its path and breadcrumbs.
+    #[serde(rename = "page.parent")]
+    PageParent,
+    /// Where a page's forms go after a save (ADR-0039).
+    #[serde(rename = "page.done")]
+    PageDone,
 }
 
 /// Values a schema change adds to the `enum` of one existing string field (ADR-0035).

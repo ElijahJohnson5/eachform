@@ -82,12 +82,14 @@ mod bundle;
 mod files;
 mod guard_set;
 mod load;
+mod page_place;
 mod panels;
 mod steps;
 mod trees;
 
 pub use bundle::verify_feature_bundle;
 pub use load::contract_schemas;
+pub use page_place::{PagePlace, page_place};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

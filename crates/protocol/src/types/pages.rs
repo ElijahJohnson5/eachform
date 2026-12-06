@@ -1,5 +1,7 @@
 //! Pages and navigation (runtime private API and same-origin route).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -109,6 +111,12 @@ pub struct ResolvedPage {
     pub slug: String,
     /// Page heading.
     pub title: String,
+    /// The pages above this one, top first (ADR-0039).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail: Option<Vec<PageTrailItem>>,
+    /// The parent slug of each page of the feature on the surface that has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parents: Option<BTreeMap<String, String>>,
     /// Navigation entry, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub navigation: Option<NavigationEntry>,
@@ -139,6 +147,25 @@ pub struct PageView {
     pub slug: String,
     /// Page heading.
     pub title: String,
+    /// The pages above this one, top first (ADR-0039).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail: Option<Vec<PageTrailItem>>,
+    /// The parent slug of each page of the feature on the surface that has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parents: Option<BTreeMap<String, String>>,
     /// The panel with resolved data.
     pub panel: SlotPanel,
+}
+
+/// One page above a page (ADR-0039): its slug and title, for breadcrumbs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageTrailItem {
+    /// URL segment.
+    pub slug: String,
+    /// Page heading.
+    pub title: String,
+    /// The route-context fields the page reads, carried by a breadcrumb link to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<Vec<String>>,
 }

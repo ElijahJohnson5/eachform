@@ -76,6 +76,9 @@ pub enum UiNode {
         /// Label of the submit control.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         submit_label: Option<String>,
+        /// Where the person goes after a save (ADR-0039).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        done: Option<FormDone>,
     },
     /// Boolean form field.
     Checkbox {
@@ -314,6 +317,21 @@ pub struct FormSubmit {
     /// An ordered action sequence instead of the above (page trees only, ADR-0018).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<crate::sequence::SubmitStep>>,
+}
+
+/// Where the person goes after a form saved (ADR-0039): a page of the same feature on the same
+/// surface, opened like a link, with a message shown there once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FormDone {
+    /// Target page slug.
+    pub page: String,
+    /// Route context of the target: literals or bindings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<BTreeMap<String, Expression>>,
+    /// Shown once on the target; `{field}` is the value the form sent for `field`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// A record a form creates: the form's values plus `set`.

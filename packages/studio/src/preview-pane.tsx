@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { useStudioConfig } from './config.tsx';
 import { useDraftInPlace } from './draft-in-place.ts';
 import { DRAFT_PREVIEW_PARAM } from './draft-param.ts';
+import { draftPageUrl, placedPages, placedPath } from './draft-places.tsx';
 import { EditPanel } from './edit-mode.tsx';
 import type { Batch } from './edit-ops.ts';
 import type { Working } from './editor-turns.ts';
@@ -148,7 +149,7 @@ export function PreviewPane({
   const pageSlug = initialSlug ?? preview.pages[0]?.slug;
   const draftPage =
     draftPagePath !== undefined && pageSlug !== undefined
-      ? `${draftPagePath.replace('{slug}', encodeURIComponent(pageSlug))}?${DRAFT_PREVIEW_PARAM}=${encodeURIComponent(conversation.id)}`
+      ? `${draftPageUrl(draftPagePath, placedPath(placedPages(preview.pages), pageSlug))}?${DRAFT_PREVIEW_PARAM}=${encodeURIComponent(conversation.id)}`
       : null;
   return (
     <section

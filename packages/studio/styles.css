@@ -1788,6 +1788,43 @@
   font-weight: 650;
 }
 
+/* The pages above a child page (ADR-0039): "Equipment / Check out equipment". */
+.ef-breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--ef-color-muted);
+}
+
+.ef-breadcrumbs li + li::before {
+  content: '/';
+  margin-right: 6px;
+  color: var(--ef-color-line-strong);
+}
+
+.ef-breadcrumbs__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ef-color-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ef-breadcrumbs__link:hover {
+  text-decoration: underline;
+}
+
+.ef-breadcrumbs__link:focus-visible {
+  border-radius: 3px;
+  outline: none;
+  box-shadow: var(--ef-focus);
+}
+
 .ef-sheet__blocked {
   display: block;
   color: #5a6478;

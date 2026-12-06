@@ -7,12 +7,14 @@
 // looks the way the published change will, and nothing a form does is saved or run: writes stay
 // in this browser and actions are dry runs, listed under the page.
 
-import { EachformPage, ServerStateProvider } from '@eachform/react';
+import { EachformPage, EachformPageRoutes, ServerStateProvider, pagePlace } from '@eachform/react';
 import type {
   EachformBrowserClient,
   HostComponents,
   JsonObject,
   LinkProps,
+  PageHref,
+  PageNavigate,
   ValidPanel,
 } from '@eachform/react';
 import {
@@ -23,12 +25,13 @@ import {
   previewContextFor,
 } from '@eachform/react/preview';
 import type { PreviewContextChoice, PreviewPageSpec, PreviewSample } from '@eachform/react/preview';
-import { createContext, use, useEffect, useId, useMemo, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { useStudioConfig } from './config.tsx';
 import { LIVE_NOTE, draftClient } from './draft-client.ts';
 import type { DraftSource } from './draft-client.ts';
+import { PreviewBreadcrumbs, draftPageUrl, placedPages } from './draft-places.tsx';
 import { problemText } from './request.ts';
 import type { StudioClient } from './request.ts';
 import type { PreviewFixtureData } from './types.ts';
@@ -264,6 +267,17 @@ export function PreviewCanvas({
   );
   const sample = samples.find((candidate) => candidate.id === who);
   const page = pages.find((candidate) => candidate.slug === location?.slug);
+  // Child pages (ADR-0039): links carry their paths, a save returns to its page in the preview.
+  const placed = useMemo(() => placedPages(pages), [pages]);
+  const { draftPagePath } = useStudioConfig();
+  const href = useCallback<PageHref>(
+    (path) => draftPageUrl(draftPagePath ?? '{path}', path),
+    [draftPagePath],
+  );
+  const navigate = useCallback<PageNavigate>(
+    (_href, route) => setLocation({ slug: route.slug, context: { ...route.context } }),
+    [],
+  );
   // The records this page is about (a job, a checklist), as the sample data has them.
   const choices = useMemo(
     () =>
@@ -385,19 +399,33 @@ export function PreviewCanvas({
             </div>
           ) : (
             <>
+              <PreviewBreadcrumbs
+                pages={placed}
+                slug={page.slug}
+                title={page.title}
+                context={shown?.context ?? {}}
+                go={setLocation}
+              />
               <h3 className="ef-sheet__title">{page.title}</h3>
               <Navigate value={setLocation}>
                 <HostLink value={hostComponents.Link ?? null}>
                   {/* Nothing in a preview is saved: the host is never told the server changed. */}
                   <ServerStateProvider onChange={NO_CHANGE}>
-                    <EachformPage
-                      key={key}
-                      page={{ slug: page.slug, title: page.title, panel: loaded.panel }}
-                      pageContext={shown?.context ?? {}}
-                      surface="custom.page"
-                      client={client}
-                      components={components}
-                    />
+                    <EachformPageRoutes href={href} navigate={navigate}>
+                      <EachformPage
+                        key={key}
+                        page={{
+                          slug: page.slug,
+                          title: page.title,
+                          panel: loaded.panel,
+                          ...pagePlace(placed, page.slug),
+                        }}
+                        pageContext={shown?.context ?? {}}
+                        surface="custom.page"
+                        client={client}
+                        components={components}
+                      />
+                    </EachformPageRoutes>
                   </ServerStateProvider>
                 </HostLink>
               </Navigate>

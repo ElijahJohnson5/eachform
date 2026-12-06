@@ -91,6 +91,9 @@
     "valid/capability-catalog/storage-v2.json": {
       "digest": "sha256:6a5cf45f95d72d7c509adeb32ef75348b71126c161cae5d26a18e11e1ec7c8fb"
     },
+    "valid/capability-catalog/writable-anchor.json": {
+      "digest": "sha256:891f79f58d3e402770de44e344a74e8593f744fe34e81843f4a7cc65f9cc8013"
+    },
     "valid/change-facts/added-choice.json": {
       "digest": "sha256:d3179a396ae55ff08ec24bd1d66f601868707994440d649ec6f9dc73d319a635"
     },
@@ -202,6 +205,9 @@
     "valid/feature-manifest/installation-compliance.json": {
       "digest": "sha256:bde52fb71d3b2a698aac9ef2279201f790ed956937c9b54b2f3d2bd4e71f9132"
     },
+    "valid/feature-manifest/page-parents.json": {
+      "digest": "sha256:66b944ab77fbb9bc678a77c7ee41ba04eb576cb6f413b43ced8c840a39738a40"
+    },
     "valid/feature-manifest/pages-only.json": {
       "digest": "sha256:19af517f0cd5197919f73d62d72947c7d24f7505eedf70883e5abb1aac78177e"
     },
@@ -210,6 +216,9 @@
     },
     "valid/feature-plan/action-view.json": {
       "digest": "sha256:7b7e2eabe98d7b20a929dbd9debe23b87c56e840c4ea3656538d299ffcc990b3"
+    },
+    "valid/feature-plan/after-save.json": {
+      "digest": "sha256:d3d24b7560fa0c9e891debaaec5a33ef036cd7b70600b4ed3da95c4c9d1f8fc4"
     },
     "valid/feature-plan/board-view.json": {
       "digest": "sha256:f77f4e80de2a3dea740d30ab1fcc46a21d9b426d38bff05d007b75f5445eff63"
@@ -472,11 +481,17 @@
     "valid/page-resolution/open-jobs.json": {
       "digest": "sha256:585c8d9ec21233d0fe455669936bddfda1c1d3b7b71b6b742b2d54a65536730b"
     },
+    "valid/page-resolution/page-trail.json": {
+      "digest": "sha256:6373c282e02649d864380c4de7b3de46d348e5438302794a7e32088ddb64a424"
+    },
     "valid/page-response/aggregate-result.json": {
       "digest": "sha256:8945224274e1fe688b48b3f230c801c58592b56e83c1b6bf6de1981fa973179a"
     },
     "valid/page-response/open-jobs.json": {
       "digest": "sha256:9633ea075eae85a69cdc7eeb86232ce41e3037fbb5b024bbf2b2246d0fe8dde2"
+    },
+    "valid/page-response/page-trail.json": {
+      "digest": "sha256:1c018ceeeb42e33461b467bc97c45b7fe289bce138b2139b88c780523b790e49"
     },
     "valid/page-response/query-result.json": {
       "digest": "sha256:c858b8df7d6f6d64625d519fad6ac11b71162767eccbae4e70f4c3d3bcac92be"
@@ -750,6 +765,9 @@
     },
     "valid/ui-tree/page-edit-form.json": {
       "digest": "sha256:2651ad8949bad235d39b3f22d460851a583ca3f6e253971e24db14824e636512"
+    },
+    "valid/ui-tree/page-form-done.json": {
+      "digest": "sha256:cb3a7de11f91bb73bc6509d976eecc76df0b0661f3db2d3e9a8c6c61b9a58dc0"
     },
     "valid/ui-tree/page-list-and-create.json": {
       "digest": "sha256:933c5f8bc98f53062bd8b58b8b2165347db323e326400cb84a12b516137bc61c"
@@ -4324,6 +4342,78 @@
     "invalid/feature-plan/navigation-link-both.json": {
       "stage": "schema",
       "reason": "a menu link is an entry or a page, not both"
+    },
+    "invalid/feature-manifest/page-parent-missing.json": {
+      "stage": "semantic",
+      "reason": "a page parent names no page of the feature"
+    },
+    "invalid/feature-manifest/page-parent-self.json": {
+      "stage": "semantic",
+      "reason": "a page is its own parent"
+    },
+    "invalid/feature-manifest/page-parent-cycle.json": {
+      "stage": "semantic",
+      "reason": "page parents form a cycle"
+    },
+    "invalid/feature-manifest/page-parent-too-deep.json": {
+      "stage": "semantic",
+      "reason": "a chain of four pages is deeper than three"
+    },
+    "invalid/feature-manifest/page-parent-in-navigation.json": {
+      "stage": "semantic",
+      "reason": "a page in the navigation has a parent"
+    },
+    "invalid/feature-manifest/page-parent-other-surface.json": {
+      "stage": "semantic",
+      "reason": "a page parent is on another page surface"
+    },
+    "invalid/feature-manifest/page-parent-not-page-id.json": {
+      "stage": "schema",
+      "reason": "a page parent is not a page id"
+    },
+    "invalid/page-resolution/trail-not-parents.json": {
+      "stage": "semantic",
+      "reason": "the trail does not follow the parents"
+    },
+    "invalid/page-resolution/trail-leaves-out-parent.json": {
+      "stage": "semantic",
+      "reason": "the trail stops below a page that has a parent"
+    },
+    "invalid/page-resolution/trail-empty.json": {
+      "stage": "schema",
+      "reason": "an empty trail"
+    },
+    "invalid/page-response/trail-not-parents.json": {
+      "stage": "semantic",
+      "reason": "the trail does not follow the parents"
+    },
+    "invalid/ui-tree/form-done-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "an after-save message names a field the form does not have"
+    },
+    "invalid/ui-tree/form-done-context-reads-form.json": {
+      "stage": "semantic",
+      "reason": "an after-save context binds a form value"
+    },
+    "invalid/ui-tree/form-done-page-not-slug.json": {
+      "stage": "schema",
+      "reason": "an after-save page is not a slug"
+    },
+    "invalid/capability-catalog/writable-read-only.json": {
+      "stage": "semantic",
+      "reason": "a writable anchor on a class that allows no writes"
+    },
+    "invalid/capability-catalog/writable-no-values.json": {
+      "stage": "schema",
+      "reason": "a writable anchor refusing no values"
+    },
+    "invalid/feature-plan/after-save-empty.json": {
+      "stage": "schema",
+      "reason": "an after-save object saying nothing"
+    },
+    "invalid/feature-plan/after-save-true.json": {
+      "stage": "schema",
+      "reason": "after-save `true` (the default is said by leaving it out)"
     }
   }
 }

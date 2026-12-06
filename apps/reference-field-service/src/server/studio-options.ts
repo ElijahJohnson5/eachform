@@ -13,7 +13,8 @@ export function studioOptionsFor(actor: Actor) {
     instance: studioInstanceFor(trustedContextFor(actor)),
     provider: 'FieldOps',
     roles: { admin: 'administrators', supervisor: 'supervisors', technician: 'technicians' },
-    // Feature pages live at /custom/<slug>; a draft's page opens there with ?eachform-preview=.
-    draftPagePath: '/custom/{slug}',
+    // Feature pages live at /custom/<path> (a child page under its parent's, ADR-0039); a draft's
+    // page opens there with ?eachform-preview=.
+    draftPagePath: '/custom/{path}',
   } as const;
 }

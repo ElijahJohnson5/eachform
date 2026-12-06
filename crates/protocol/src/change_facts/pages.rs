@@ -133,6 +133,14 @@ fn meta(id: &str, old: &PageView, page: &PageView, context: &Context, out: &mut 
             json!(after.navigation),
         );
     }
+    // Where the page sits among the feature's pages (ADR-0039): its path and breadcrumbs.
+    if before.parent != after.parent {
+        present(
+            PresentationChange::PageParent,
+            json!(before.parent),
+            json!(after.parent),
+        );
+    }
     let (from, to) = (audience(old), audience(page));
     if from == to {
         return;
@@ -181,6 +189,20 @@ fn tree(
 ) {
     if old.tree == page.tree {
         return;
+    }
+    // Where forms go after a save (ADR-0039) is presentation of its own; the rest of the tree is
+    // compared without it.
+    let (old_done, new_done) = (destinations(&old.tree), destinations(&page.tree));
+    if old_done != new_done {
+        out.push(Fact::Presentation {
+            change: PresentationChange::PageDone,
+            page: Some(id.to_owned()),
+            before: json!(old_done),
+            after: json!(new_done),
+        });
+        if without_done(&old.tree) == without_done(&page.tree) {
+            return;
+        }
     }
     let (before, after) = (&old.signature, &page.signature);
     let reuse = |actions: bool, value: &String| {
@@ -277,6 +299,52 @@ fn tree(
             before: json!(labels(&old.tree["root"])),
             after: json!(labels(&page.tree["root"])),
         });
+    }
+}
+
+/// Where each form of a tree goes after a save (ADR-0039), in tree order: `{form, page,
+/// message?}`.
+fn destinations(tree: &Value) -> Vec<Value> {
+    fn walk(node: &Value, out: &mut Vec<Value>) {
+        match node {
+            Value::Object(members) => {
+                if members.get("type").and_then(Value::as_str) == Some("form")
+                    && let Some(done) = members.get("done")
+                {
+                    let mut entry = serde_json::Map::new();
+                    entry.insert("form".to_owned(), members["id"].clone());
+                    entry.insert("page".to_owned(), done["page"].clone());
+                    if let Some(message) = done.get("message") {
+                        entry.insert("message".to_owned(), message.clone());
+                    }
+                    out.push(Value::Object(entry));
+                }
+                members.values().for_each(|child| walk(child, out));
+            }
+            Value::Array(items) => items.iter().for_each(|child| walk(child, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(&tree["root"], &mut out);
+    out
+}
+
+/// The tree with every form's `done` left out.
+fn without_done(tree: &Value) -> Value {
+    match tree {
+        Value::Object(members) => Value::Object(
+            members
+                .iter()
+                .filter(|(key, _)| {
+                    !(key.as_str() == "done"
+                        && members.get("type").and_then(Value::as_str) == Some("form"))
+                })
+                .map(|(key, value)| (key.clone(), without_done(value)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(without_done).collect()),
+        other => other.clone(),
     }
 }
 

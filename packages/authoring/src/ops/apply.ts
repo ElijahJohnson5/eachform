@@ -80,6 +80,7 @@ function scopesOf(op: PlanOp, before: FeaturePlan): Scope[] {
     case 'removeView':
     case 'setViewFields':
     case 'setViewFilter':
+    case 'setAfterSave':
     case 'addLink':
     case 'removeLink':
     case 'addActionStep':

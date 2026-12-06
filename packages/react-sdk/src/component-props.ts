@@ -11,6 +11,7 @@ import type {
   ReferenceSelectProps,
   TextAreaProps,
 } from './kind-props.ts';
+import type { BreadcrumbsProps, NoticeProps } from './page-props.ts';
 import type {
   AlertTone,
   BadgeTone,
@@ -183,14 +184,20 @@ export interface ListItemProps {
 }
 
 /**
- * A link to another page of the same feature (page trees, ADR-0016). The host builds the URL in
- * its own page namespace from `slug` and `context` (e.g. `/custom/<slug>?jobId=…`): both are
- * untrusted plain values, so encode them as URL components and never use them as a whole URL.
- * Opening the target is authorized again by the host like any page.
+ * A link to another page of the same feature (page trees, ADR-0016). Under `EachformPageRoutes`
+ * (ADR-0039) `href` is the host's own URL for it: render it. Otherwise build the URL in the
+ * host's page namespace from `path` (or `slug`) and `context` (e.g.
+ * `/custom/equipment/equipment-checkout?jobId=…`): all are untrusted plain values, so encode them
+ * as URL components and never use one as a whole URL. Opening the target is authorized again by
+ * the host like any page.
  */
 export interface LinkProps {
   /** Target page slug (`^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters). */
   readonly slug: string;
+  /** The target's path (ADR-0039): its parents' slugs, top first, then `slug`. */
+  readonly path: readonly string[];
+  /** The host's URL of the target, from `EachformPageRoutes` `href` (absent without one). */
+  readonly href?: string;
   /** Route context of the target: the link's evaluated values that are strings, numbers or booleans. */
   readonly context: Readonly<Record<string, string | number | boolean>>;
   /** The link label, plain text. */
@@ -370,6 +377,13 @@ export interface HostComponents {
    * respects `prefers-reduced-motion`.
    */
   readonly Reveal: ComponentType<RevealProps>;
+  /**
+   * Where a feature page sits among its feature's pages (ADR-0039), above its title
+   * ({@link EachformBreadcrumbs}). The default is a plain "Equipment / Check out equipment" trail.
+   */
+  readonly Breadcrumbs: ComponentType<BreadcrumbsProps>;
+  /** The message a page shows once after a save on another page returned to it (ADR-0039). */
+  readonly Notice: ComponentType<NoticeProps>;
 }
 
 /** The props of {@link HostComponents.Reveal}. */

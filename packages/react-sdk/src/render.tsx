@@ -14,6 +14,7 @@ import { evaluate, test, toScalar } from './expressions.ts';
 import type { Scalar, Scope } from './expressions.ts';
 import { FormContext } from './form-fields.tsx';
 import { ActionButton, Field, FormView } from './forms.tsx';
+import { PageLink } from './page-routes.tsx';
 import { LIMITS } from './protocol.ts';
 import type { Expression, KeyValueItem, UiNode, UiTree } from './protocol.ts';
 import { summaryProps } from './summary-props.ts';
@@ -105,12 +106,23 @@ function rowParts(
   item: UiNode,
 ): { readonly content: UiNode; readonly links: readonly UiNode[] } | null {
   if (item.type !== 'stack') return null;
-  const first = item.children.findLastIndex((child) => child.type !== 'link') + 1;
+  const first = item.children.findLastIndex((child) => !isRowLink(child)) + 1;
   const links = item.children.slice(first);
   const rest = item.children.slice(0, first);
   if (links.length === 0 || rest.length === 0) return null;
   const content: UiNode = rest.length === 1 && rest[0] ? rest[0] : { ...item, children: rest };
   return { content, links };
+}
+
+/**
+ * A link, or a link shown only for some rows (ADR-0039: a create or edit link hidden where the
+ * host would refuse the write): either is one of a row's actions.
+ */
+function isRowLink(node: UiNode): boolean {
+  return (
+    node.type === 'link' ||
+    (node.type === 'when' && node.else === undefined && node.then.type === 'link')
+  );
 }
 
 /**
@@ -264,9 +276,9 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
       return <ActionButton key={key} button={node} components={components} />;
     case 'link':
       return (
-        <Link key={key} slug={node.page} context={linkContext(node.context, scope)}>
+        <PageLink key={key} Link={Link} slug={node.page} context={linkContext(node.context, scope)}>
           {node.label}
-        </Link>
+        </PageLink>
       );
     case 'board':
       return (
@@ -284,11 +296,16 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
                 node.links === undefined
                   ? null
                   : node.links.map((link, index) => (
-                      // Links have no identity beyond their position in the tree.
-                      // oxlint-disable-next-line react/no-array-index-key
-                      <Link key={index} slug={link.page} context={linkContext(link.context, card)}>
+                      <PageLink
+                        // Links have no identity beyond their position in the tree.
+                        // oxlint-disable-next-line react/no-array-index-key
+                        key={index}
+                        Link={Link}
+                        slug={link.page}
+                        context={linkContext(link.context, card)}
+                      >
                         {link.label}
-                      </Link>
+                      </PageLink>
                     )),
             };
           }}
@@ -304,9 +321,9 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
           if (literal !== undefined) context[name] = literal;
         }
         return (
-          <Link slug={link.page} context={context}>
+          <PageLink Link={Link} slug={link.page} context={context}>
             {link.label}
-          </Link>
+          </PageLink>
         );
       });
       return <Summary key={key} {...props} />;

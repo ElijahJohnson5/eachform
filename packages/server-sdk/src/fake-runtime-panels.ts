@@ -218,3 +218,41 @@ export function resolveInstalledPanel(
     ...nonEmpty('actions', actions),
   };
 }
+
+/**
+ * A fake page's place among the tenant's pages of its feature (ADR-0039), as the runtime serves
+ * it: the pages above it, top first, and the parent of every such page that has one.
+ */
+export function fakePagePlace(
+  pages: readonly {
+    readonly slug: string;
+    readonly title: string;
+    readonly parent?: string;
+    readonly panel: { readonly feature: string };
+  }[],
+  page: {
+    readonly slug: string;
+    readonly parent?: string;
+    readonly panel: { readonly feature: string };
+  },
+): {
+  trail?: [{ slug: string; title: string }, ...{ slug: string; title: string }[]];
+  parents?: Record<string, string>;
+} {
+  const feature = pages.filter((other) => other.panel.feature === page.panel.feature);
+  const trail: { slug: string; title: string }[] = [];
+  let up = page.parent;
+  while (up !== undefined && trail.length < 2) {
+    const above = feature.find((other) => other.slug === up);
+    if (above === undefined) break;
+    trail.unshift({ slug: above.slug, title: above.title });
+    up = above.parent;
+  }
+  const parents: Record<string, string> = {};
+  for (const other of feature) if (other.parent !== undefined) parents[other.slug] = other.parent;
+  const [first, ...rest] = trail;
+  return {
+    ...(first === undefined ? {} : { trail: [first, ...rest] }),
+    ...(Object.keys(parents).length === 0 ? {} : { parents }),
+  };
+}

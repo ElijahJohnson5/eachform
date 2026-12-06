@@ -1,5 +1,6 @@
 'use client';
 
+import type { PageTrail } from '@eachform/protocol';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -12,6 +13,9 @@ import { DraftPage } from './draft-page.tsx';
 import { Boundary } from './feature-slot.tsx';
 import { PanelRuntimeContext } from './forms.tsx';
 import type { PanelRuntime } from './forms.tsx';
+import { PageNotice } from './page-notice.tsx';
+import { pagePlace } from './page-place.ts';
+import { PageParents } from './page-routes.tsx';
 import type { JsonObject, UiNode, ValidPanel } from './protocol.ts';
 import { EachformProvider, useEachformConfig } from './provider.tsx';
 import type { EachformConfig, EachformErrorEvent, PanelErrorDisplay } from './provider.tsx';
@@ -29,6 +33,10 @@ const NO_CHANGE = (): void => {};
 export interface EachformPageData {
   readonly slug: string;
   readonly title: string;
+  /** The pages above it (ADR-0039), for {@link EachformBreadcrumbs}. */
+  readonly trail?: PageTrail;
+  /** The parent of each page of its feature that has one, for the paths of its links. */
+  readonly parents?: Readonly<Record<string, string | undefined>>;
   /** The `page-response` panel; validated here before anything renders. */
   readonly panel: unknown;
 }
@@ -205,6 +213,7 @@ export function EachformDraftPage({
   onError,
   panelErrors,
 }: EachformDraftPageProps): ReactNode {
+  const place = pagePlace(override.pages ?? [], slug);
   // Nothing a draft does is saved: the host is never told the server changed.
   return (
     <ServerStateProvider onChange={NO_CHANGE}>
@@ -224,7 +233,7 @@ export function EachformDraftPage({
           {...(onError === undefined ? {} : { onError })}
           render={(panel) => (
             <PageBody
-              page={{ slug, title, panel }}
+              page={{ slug, title, panel, ...place }}
               pageContext={pageContext}
               surface={surface}
               client={override.client}
@@ -336,34 +345,37 @@ function PageBody({
   };
 
   return (
-    <Boundary
-      resetKey={panel}
-      fallback={fallback}
-      onError={(error) => {
-        config.onError({
-          kind: 'render_failed',
-          slot: where,
-          message: error instanceof Error ? error.message : 'page failed to render',
-          feature: panel.feature,
-          panelId: panel.panelId,
-          diagnosticId: panel.diagnosticId,
-          error,
-        });
-      }}
-    >
-      <Wrapper feature={panel.feature} panelId={panel.panelId}>
-        <PageTree
-          panel={panel}
-          slug={page.slug}
-          where={where}
-          surface={surface}
-          pageContext={pageContext}
-          config={config}
-          replacePanel={(next) => replace(next, 'the refreshed page is refused')}
-          reload={reload}
-        />
-      </Wrapper>
-    </Boundary>
+    <PageParents parents={page.parents}>
+      <PageNotice slug={page.slug} components={config.components} />
+      <Boundary
+        resetKey={panel}
+        fallback={fallback}
+        onError={(error) => {
+          config.onError({
+            kind: 'render_failed',
+            slot: where,
+            message: error instanceof Error ? error.message : 'page failed to render',
+            feature: panel.feature,
+            panelId: panel.panelId,
+            diagnosticId: panel.diagnosticId,
+            error,
+          });
+        }}
+      >
+        <Wrapper feature={panel.feature} panelId={panel.panelId}>
+          <PageTree
+            panel={panel}
+            slug={page.slug}
+            where={where}
+            surface={surface}
+            pageContext={pageContext}
+            config={config}
+            replacePanel={(next) => replace(next, 'the refreshed page is refused')}
+            reload={reload}
+          />
+        </Wrapper>
+      </Boundary>
+    </PageParents>
   );
 }
 

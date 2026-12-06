@@ -71,6 +71,14 @@ export type {
   MenuRules,
 } from './menu-tree.ts';
 export { MAX_MENU_GROUPS, MAX_MENU_NAMES, checkMenuProfile } from './semantic-menu.ts';
+export {
+  MAX_PAGE_DEPTH,
+  isPageSlug,
+  messageFields,
+  pagePath,
+  parsePagePath,
+  samePagePath,
+} from './page-paths.ts';
 export { formatUtcSeconds, nowUnixSeconds, parseUtcSeconds } from './utc.ts';
 export { ProtocolError } from './errors.ts';
 export type { AggregateGroup, AggregateResult, MeasureResult } from './aggregate.ts';

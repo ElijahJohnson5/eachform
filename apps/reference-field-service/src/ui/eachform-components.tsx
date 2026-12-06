@@ -25,8 +25,10 @@ import type {
 import { DefaultReveal } from '@eachform/react';
 import NextLink from 'next/link';
 
+import { customPageHref } from './custom-page-href.ts';
 import { FieldOpsBoard } from './eachform-board.tsx';
 import { Label, fieldOpsKindComponents } from './eachform-kind-components.tsx';
+import { fieldOpsPageComponents } from './eachform-page-components.tsx';
 import { FieldOpsSummary } from './eachform-summary.tsx';
 
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
@@ -67,6 +69,7 @@ const FieldError = ({ error, errorId }: FieldProps) =>
 
 export const fieldOpsComponents: Partial<HostComponents> = {
   ...fieldOpsKindComponents,
+  ...fieldOpsPageComponents,
   // Each feature panel is a card, like the page's own sidebar cards.
   Panel: ({ children }: PanelProps) => (
     <div className="rounded-lg border border-slate-200 bg-white p-5">{children}</div>
@@ -134,28 +137,33 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       ))}
     </dl>
   ),
-  // Lists are rows in one bordered block; a row's links (its actions) sit at its end.
+  // Lists are rows in one bordered block; a row's links (its actions) sit at its end. From `sm`
+  // the rows share one grid (subgrid), so every row's fields keep the same columns whether or
+  // not its links are shown (a completed job offers no checkout); on a phone the links go under
+  // the fields.
   List: ({ count, children }: ListProps) =>
     count === 0 ? (
       <p className="rounded-md border border-dashed border-slate-300 px-4 py-5 text-center text-sm text-slate-500">
         Nothing to show yet.
       </p>
     ) : (
-      <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">{children}</ul>
+      <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6">
+        {children}
+      </ul>
     ),
   ListItem: ({ children, actions }: ListItemProps) => (
-    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-      <div className="min-w-48 flex-1">{children}</div>
-      {actions === undefined ? null : (
-        <div className="flex shrink-0 flex-wrap items-center gap-3">{actions}</div>
-      )}
+    <li className="flex flex-col gap-2 px-4 py-3 sm:col-span-full sm:grid sm:grid-cols-subgrid sm:items-center">
+      <div className="min-w-0">{children}</div>
+      <div className="flex flex-wrap items-center gap-3 empty:hidden sm:justify-end sm:empty:block">
+        {actions}
+      </div>
     </li>
   ),
   // Forms: native controls with <label for>, errors referenced by aria-describedby.
   Form: ({ id, onSubmit, pending, statusId, children }: FormProps) => (
     <form
       id={id}
-      className="space-y-3 border-t border-slate-100 pt-3"
+      className="space-y-3 not-first:border-t not-first:border-slate-100 not-first:pt-3"
       noValidate
       aria-busy={pending || undefined}
       aria-describedby={statusId}
@@ -238,15 +246,12 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       <FieldError {...props} />
     </div>
   ),
-  // Links between a feature's pages: our own /custom/<slug> URLs, the context as query
-  // parameters. The target page is authorized again when it opens.
-  Link: ({ slug, context, children }: LinkProps) => {
-    const query = new URLSearchParams(
-      Object.entries(context).map(([key, value]) => [key, String(value)]),
-    ).toString();
+  // Links between a feature's pages: our own /custom/<path> URLs (FieldOpsPageRoutes, ADR-0039),
+  // the context as query parameters. The target page is authorized again when it opens.
+  Link: ({ slug, path, href, context, children }: LinkProps) => {
     return (
       <NextLink
-        href={`/custom/${slug}${query === '' ? '' : `?${query}`}`}
+        href={href ?? customPageHref(path.length > 0 ? path : [slug], context)}
         className="text-sm font-medium text-blue-700 underline-offset-2 hover:underline"
         dir="auto"
       >

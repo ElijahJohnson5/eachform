@@ -40,7 +40,8 @@ fn nodes(root: &UiNode) -> Vec<&UiNode> {
 /// A slot tree (rule 12, as amended for panels feature plans place on host pages): a `query`
 /// source only over a collection with an access class (the host lists records in a slot only
 /// through one); links, board card links and summary tile links only to a page of the same
-/// feature; no `createRecord` form and no form with `steps` (those stay on pages).
+/// feature, and so does where a form goes after a save; no `createRecord` form and no form with
+/// `steps` (those stay on pages).
 pub(super) fn check_slot_tree(
     manifest: &FeatureManifest,
     tree: &UiTree,
@@ -75,6 +76,10 @@ pub(super) fn check_slot_tree(
                     "form `{id}`: a slot tree cannot create records (pages only)"
                 ));
             }
+            // Where a save leads (ADR-0039) follows the rule for links.
+            UiNode::Form {
+                done: Some(done), ..
+            } => opens_own_page(manifest, &done.page)?,
             UiNode::Form { id, submit, .. } if submit.steps.is_some() => {
                 return Err(format!(
                     "form `{id}`: a slot tree cannot run action sequences (pages only)"
@@ -121,7 +126,8 @@ pub(super) fn check_region_access(
 /// `createRecord`) and triggers no host action, or runs an action sequence (`steps`, rule 14,
 /// ADR-0018); every collection the tree reads, lists or
 /// writes has a page access class (`access`), so the host's rule applies to each record; every
-/// link opens a page of the same feature on the same surface.
+/// link, and where every form goes after a save (ADR-0039), opens a page of the same feature on
+/// the same surface.
 pub(super) fn check_page_tree(
     manifest: &FeatureManifest,
     page: &FeaturePage,
@@ -146,7 +152,13 @@ pub(super) fn check_page_tree(
             UiNode::Button { id, .. } => {
                 return Err(format!("button `{id}`: a page tree cannot have buttons"));
             }
-            UiNode::Form { id, submit, .. } => {
+            UiNode::Form {
+                id, submit, done, ..
+            } => {
+                // Where a save leads (ADR-0039) follows the rule for links.
+                if let Some(done) = done {
+                    opens_feature_page(manifest, page, &done.page)?;
+                }
                 if submit.then_action.is_some() {
                     return Err(format!(
                         "form `{id}`: a page form cannot trigger a host action"

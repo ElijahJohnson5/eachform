@@ -35,6 +35,7 @@ pub mod installation_rules;
 pub mod installations;
 pub mod invitations;
 pub mod members;
+pub mod page_returns;
 pub mod policy_decisions;
 pub mod previews;
 pub mod publication_approvals;

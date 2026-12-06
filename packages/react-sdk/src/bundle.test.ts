@@ -95,9 +95,11 @@ describe('client bundle', () => {
     // `@eachform/protocol` is type-only: its runtime entry carries Ajv and hashing code. Its
     // `values` subpath (field kinds, ADR-0035) is pure functions over Intl, shared with the host
     // SDK so client and server checks are the same code; checked below for what it must not hold.
-    // Its `menu` subpath (ADR-0041) is the pure menu arrangement the host SDK applies too.
+    // Its `menu` subpath (ADR-0041) is the pure menu arrangement the host SDK applies too, and
+    // its `pages` subpath (ADR-0039) the pure page paths and after-save message fields.
     expect(readable.packages).toEqual([
       '@eachform/protocol/menu',
+      '@eachform/protocol/pages',
       '@eachform/protocol/values',
       'react',
       'react/jsx-runtime',
@@ -131,7 +133,8 @@ describe('client bundle', () => {
   });
 
   it('stays small', () => {
-    // About 117 KB minified with boards (ADR-0038: their validator, runtime and the default board
+    // About 134 KB minified with page paths, breadcrumbs and the after-save notice (ADR-0039), 117
+    // KB with boards (ADR-0038: their validator, runtime and the default board
     // with pointer, keyboard and menu moves), 97 KB with conditions, computed values and their
     // exact decimal evaluator (ADR-0037), 88 KB with the field kinds' inputs, displays, checks and their pure value
     // rules (ADR-0035, `@eachform/protocol/values`) and summaries (E5-3: their validator,
@@ -139,6 +142,6 @@ describe('client bundle', () => {
     // (M3 slice 2), 53 KB with page forms, links and record queries (slice 4), 42 KB with the
     // Phase 2 form runtime, 19 KB before it. The bound catches a pulled-in dependency (Ajv
     // alone is several times this size).
-    expect(minified.minifiedBytes).toBeLessThan(128 * 1024);
+    expect(minified.minifiedBytes).toBeLessThan(144 * 1024);
   });
 });
