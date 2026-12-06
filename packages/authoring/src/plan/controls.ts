@@ -11,7 +11,23 @@
  *   an amount input in the field's currency with the schema's bounds, `reference` a choice among
  *   the entities a host resource lists (`references.ts`)
  * - anything else (`const`, numeric `enum`, `array`, `object`): not editable
+ *
+ * A host action input (no kinds) may also be a string choice declared as `oneOf` (or `anyOf`) of
+ * `const`, labelled by `title` (ADR-0035, "Host choices"): a select like an `enum`.
  */
+
+import { hostChoices } from './host-choices.ts';
+
+/** The values of a host input's `oneOf`/`anyOf` choice (not `enum`), if it is one. */
+function hostChoiceValues(property: Readonly<Record<string, unknown>>): string[] | undefined {
+  if (!Array.isArray(property['oneOf']) && !Array.isArray(property['anyOf'])) return undefined;
+  return hostChoices(property)?.map((choice) => choice.value);
+}
+
+/** `string` for a host input's untyped `oneOf`/`anyOf` choice. */
+function hostChoiceType(property: Readonly<Record<string, unknown>>): string | undefined {
+  return hostChoiceValues(property) === undefined ? undefined : 'string';
+}
 
 /** Most characters a text input accepts (`ui-tree` `maxLength`). */
 export const MAX_TEXT_INPUT = 500;
@@ -97,8 +113,9 @@ export function controlFor(
   if (Object.hasOwn(property, 'const')) return { problem: 'it has a fixed value (`const`)' };
   const kinded = kinds ? kindControl(property) : undefined;
   if (kinded !== undefined) return kinded;
-  const type = property['type'];
-  const values = property['enum'];
+  const type = kinds ? property['type'] : (property['type'] ?? hostChoiceType(property));
+  // A host input may declare its choices as `oneOf` of `const` with titles (host-choices.ts).
+  const values = property['enum'] ?? (kinds ? undefined : hostChoiceValues(property));
   switch (type) {
     case 'string': {
       if (Array.isArray(values)) {

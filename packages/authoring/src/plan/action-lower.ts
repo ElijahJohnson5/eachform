@@ -9,7 +9,9 @@
  *   `form.<input>` (a form input).
  *
  * The form's controls are the view's inputs, each typed like the action input it feeds
- * (`controls.ts`), with no initial value. Generic: nothing here knows a feature or an action.
+ * (`controls.ts`), with no initial value; a choice's options read by the plan's labels, else the
+ * provider's titles, else in words (`host-choices.ts`). Generic: nothing here knows a feature or
+ * an action.
  */
 
 import type {
@@ -21,6 +23,7 @@ import type {
 
 import { controlFor } from './controls.ts';
 import type { Control } from './controls.ts';
+import { hostChoiceLabel, hostChoices } from './host-choices.ts';
 import { schemaAt } from './schema-types.ts';
 
 /** A step input as a `ui-tree` step value. */
@@ -48,18 +51,25 @@ function inputTargets(view: CollectionView, catalog: CapabilityCatalog): Map<str
   return targets;
 }
 
-function controlNode(field: InputField, control: Control): unknown {
+function controlNode(field: InputField, control: Control, target: unknown): unknown {
   const base = { name: field.input, label: field.label };
   switch (control.kind) {
-    case 'select':
+    case 'select': {
+      // The plan's label, else the provider's title, else in words (ADR-0035, "Host choices").
+      const choices = hostChoices(target) ?? [];
+      const hostLabel = (value: string): string => {
+        const choice = choices.find((candidate) => candidate.value === value);
+        return choice === undefined ? value : hostChoiceLabel(choice);
+      };
       return {
         type: 'select',
         ...base,
         options: control.values.map((value) => ({
           value,
-          label: field.options?.[value] ?? value,
+          label: field.options?.[value] ?? hostLabel(value),
         })),
       };
+    }
     case 'text':
       return { type: 'input', inputType: 'text', ...base, maxLength: control.maxLength };
     case 'number':
@@ -80,11 +90,12 @@ export function actionForm(view: CollectionView, key: string, catalog: Capabilit
   const targets = inputTargets(view, catalog);
   const children = view.fields.flatMap((field) => {
     if (!('input' in field)) return [];
-    const control = controlFor(targets.get(field.input), false);
+    const target = targets.get(field.input);
+    const control = controlFor(target, false);
     if ('problem' in control) {
       throw new Error(`input ${field.input} cannot be a control (check the plan first)`);
     }
-    return [controlNode(field, control)];
+    return [controlNode(field, control, target)];
   });
   const steps = (view.steps ?? []).map((step) =>
     'transition' in step

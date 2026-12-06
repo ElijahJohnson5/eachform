@@ -105,6 +105,36 @@ describe('action views', () => {
     });
   });
 
+  it('a host input declared as `oneOf` choices is a select labelled by the provider, else in words', () => {
+    const labelled = structuredClone(catalog);
+    const schema = labelled.schemas['action.jobs.addInternalNote.input'];
+    if (!schema || typeof schema['properties'] !== 'object' || schema['properties'] === null) {
+      throw new Error('the catalog has jobs.addInternalNote');
+    }
+    Reflect.set(schema['properties'], 'text', {
+      type: 'string',
+      oneOf: [{ const: 'call_back', title: 'Call the customer back' }, { const: 'on_hold' }],
+    });
+    const checked = checkPlan({ plan: issuePlan(), catalog: labelled, contract });
+    expect(checked.diagnostics.filter((d) => !d.code.startsWith('plan.pin.'))).toEqual([]);
+    const file = lowerPlan(issuePlan(), labelled).files.find(
+      (f) => f.path === 'pages/issue-status.json',
+    );
+    expect(findForm(JSON.parse(file?.text ?? 'null'), 'resolve')).toMatchObject({
+      children: [
+        {
+          type: 'select',
+          name: 'note',
+          label: 'Internal note',
+          options: [
+            { value: 'call_back', label: 'Call the customer back' },
+            { value: 'on_hold', label: 'On hold' },
+          ],
+        },
+      ],
+    });
+  });
+
   it('a transition moves a state field of the record to another of its states', () => {
     expect(
       variant((view) => {
