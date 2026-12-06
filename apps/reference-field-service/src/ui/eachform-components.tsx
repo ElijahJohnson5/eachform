@@ -30,6 +30,11 @@ import { FieldOpsBoard } from './eachform-board.tsx';
 import { Label, fieldOpsKindComponents } from './eachform-kind-components.tsx';
 import { fieldOpsPageComponents } from './eachform-page-components.tsx';
 import { FieldOpsSummary } from './eachform-summary.tsx';
+import { PILL, statusColors } from './status-badge.tsx';
+
+/** The badge colours of a choice's stored value, when it is a job status. */
+const statusOf = (choice: string | undefined): string | undefined =>
+  choice === undefined ? undefined : statusColors(choice);
 
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
 const TEXT = { default: 'text-slate-900', muted: 'text-slate-600', strong: 'font-semibold' };
@@ -80,9 +85,10 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       {children}
     </p>
   ),
-  Badge: ({ tone, children }: BadgeProps) => (
+  // A job's status looks like the job page's own badge; any other value takes the tone.
+  Badge: ({ tone, children, value }: BadgeProps) => (
     <span
-      className={`mr-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[tone]}`}
+      className={`mr-2 ${PILL} ${(tone === 'neutral' && value !== undefined ? statusColors(value) : undefined) ?? BADGE[tone]}`}
       dir="auto"
     >
       {children}
@@ -122,6 +128,9 @@ export const fieldOpsComponents: Partial<HostComponents> = {
                 </span>
                 <span className="sr-only">Not set</span>
               </>
+            ) : item.kind === 'choice' && statusOf(item.choice) !== undefined ? (
+              // A job's status, shown by a feature: the job page's badge, in its words.
+              <span className={`${PILL} ${statusOf(item.choice) ?? ''}`}>{item.value}</span>
             ) : item.href === undefined ? (
               item.value
             ) : (
