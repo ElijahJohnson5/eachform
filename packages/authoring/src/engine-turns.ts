@@ -25,7 +25,7 @@ import { rebaseOps, REBASED_NOTE } from './ops/rebase.ts';
 import { MAX_BATCH_OPS, OPS_VERSION } from './ops/types.ts';
 import type { PlanOp, PlanOpBatch } from './ops/types.ts';
 import type { LoweredBundle } from './plan/lower.ts';
-import { DRAFT_KEPT, problemText } from './tenant-text.ts';
+import { DRAFT_KEPT, problemNext, problemText } from './tenant-text.ts';
 import type { TenantWords } from './tenant-text.ts';
 import { MAX_STORED_CHANGES, outcomeBody } from './turn-records.ts';
 import type { TurnOutcome } from './turn.ts';
@@ -205,7 +205,7 @@ function reapply(
   batches: readonly PlanOpBatch[],
 ):
   | { readonly ok: true; readonly plan: FeaturePlan; readonly lines: string[] }
-  | { readonly ok: false; readonly reason: string } {
+  | { readonly ok: false; readonly reason: string; readonly next?: string } {
   let plan = start.plan;
   const lines: string[] = [];
   for (const batch of batches) {
@@ -218,12 +218,16 @@ function reapply(
     if (!result.ok) {
       const conflict = result.conflicts[0]?.text;
       const problem = result.problems.find((item) => item.severity === 'error');
+      if (conflict) {
+        // A conflict is already in product words.
+        return { ok: false, reason: `${conflict.charAt(0).toUpperCase()}${conflict.slice(1)}.` };
+      }
+      // A checker problem reads as a plain sentence, with what to do instead where there is one.
+      const next = problemNext(problem?.code ?? '', context.words);
       return {
         ok: false,
-        // A conflict is already in product words; a checker problem reads as a plain sentence.
-        reason: conflict
-          ? `${conflict.charAt(0).toUpperCase()}${conflict.slice(1)}.`
-          : problemText(problem?.code ?? '', context.words),
+        reason: problemText(problem?.code ?? '', context.words),
+        ...(next === undefined ? {} : { next }),
       };
     }
     plan = result.plan;
@@ -264,7 +268,10 @@ export function editSave(
   if (!applied.ok) {
     return undo
       ? refuse('undo_refused', `That change can’t be undone any more. ${applied.reason}`)
-      : refuse('edit_refused', `Studio couldn’t make that change. ${applied.reason} ${DRAFT_KEPT}`);
+      : refuse(
+          'edit_refused',
+          `Studio couldn’t make that change. ${applied.reason} ${DRAFT_KEPT}${applied.next === undefined ? '' : ` ${applied.next}`}`,
+        );
   }
   if (applied.lines.length === 0) return refuse('no_change', 'Nothing changed.');
   const final = finalDraft(

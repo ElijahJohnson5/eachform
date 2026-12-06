@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pageTitles, problemText, tenantNotes, tenantRefusal } from './tenant-text.ts';
+import { pageTitles, problemNext, problemText, tenantNotes, tenantRefusal } from './tenant-text.ts';
 
 const fieldOps = { provider: 'FieldOps' };
 
@@ -8,6 +8,12 @@ const fieldOps = { provider: 'FieldOps' };
 function plain(text: string): void {
   expect(text).not.toMatch(/[`]|\b[a-z]+\.[a-z_]+\b|\([^)]*\(/);
 }
+
+/** A problem's sentence and what to do next, for FieldOps. */
+const advice = (code: string): [string, string | undefined] => [
+  problemText(code, fieldOps),
+  problemNext(code, fieldOps),
+];
 
 describe('the tenant-facing refusal text', () => {
   it('says a completion rule is out of reach once, what is kept and who to ask', () => {
@@ -82,6 +88,36 @@ describe('the tenant-facing refusal text', () => {
     expect(problemText('plan.pin.stale_contract')).toBe(
       'Your provider updated the app since this conversation started.',
     );
+  });
+
+  it('says why a layout of the page was refused, and what to do instead', () => {
+    expect(advice('plan.region.block_unknown')).toEqual([
+      'The layout has a card this page doesn’t have.',
+      'Arrange the page’s own cards, or choose Usual layout and start again.',
+    ]);
+    expect(advice('plan.region.unavailable')).toEqual([
+      'FieldOps doesn’t let Studio rearrange that part of the page.',
+      'Ask FieldOps whether they can offer it.',
+    ]);
+    expect(advice('plan.region.empty')[0]).toBe(
+      'The layout has to keep at least one card on the page.',
+    );
+    expect(advice('plan.region.block_twice')).toEqual([
+      'The layout shows the same card twice.',
+      undefined,
+    ]);
+    for (const code of [
+      'plan.region.mode',
+      'plan.region.view_unknown',
+      'plan.region.view_twice',
+      'plan.region.view_kind',
+      'plan.region.something_new',
+    ]) {
+      plain(problemText(code, fieldOps));
+      expect(problemText(code, fieldOps)).not.toBe(
+        'Part of the change didn’t pass Studio’s checks.',
+      );
+    }
   });
 
   it('explains turns with no checker problems by why they ended', () => {

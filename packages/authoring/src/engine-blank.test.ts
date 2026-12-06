@@ -306,6 +306,37 @@ describe('a new feature from blank', () => {
     });
     expect(page).toMatchObject({ kind: 'refuse', refusal: { code: 'no_draft' } });
   });
+
+  it('says in plain words why a layout was refused, and what to do instead', () => {
+    const authoring = engine();
+    if (!authoring.edit) throw new Error('no edits');
+    const answer = authoring.edit({
+      conversation: { ...blank, name: null },
+      expectedVersion: 0,
+      edit: {
+        ops: {
+          opsVersion: 1,
+          ops: [
+            {
+              op: 'replaceRegion',
+              region: 'job.details.main',
+              definition: {
+                layout: [{ cells: [{ block: 'jobPhotos' }] }, { cells: [{ block: 'jobInvoice' }] }],
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(answer).toEqual({
+      kind: 'refuse',
+      refusal: {
+        code: 'edit_refused',
+        message:
+          'Studio couldn’t make that change. The layout has a card this page doesn’t have. Your draft is unchanged. Arrange the page’s own cards, or choose Usual layout and start again.',
+      },
+    });
+  });
 });
 
 function manifestOf(plan: unknown): string {
