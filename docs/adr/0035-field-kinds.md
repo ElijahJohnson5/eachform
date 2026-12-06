@@ -141,3 +141,60 @@ date", "an amount in USD", "a person", "sorts by “Due date”, latest first".
 - `packages/authoring/src/plan/kinds.test.ts` (checks, lowering, unchanged digests),
   `ops/apply-kinds.test.ts`, the authoring evals (25 field kind cases in `evals/cases.json`).
 - `packages/studio/src/edit-kinds.test.tsx`; e2e `tests/e2e/src/studio-field-kinds.e2e.ts`.
+
+## Addendum (2026-12-06): host choices
+
+**Status:** implemented. The badge gap below is tentative.
+
+**Context.** Choices read as labels only for a feature's own fields. A host resource's choice
+field, such as the job status in FieldOps' `jobs.list`, was shown as its stored value. A list of
+jobs on a feature page read "in_progress" next to a job page whose own badge says "In progress".
+
+**Labels come from the provider, in standard JSON Schema.** A contract declares a labelled choice
+as `oneOf` branches of `const` with a `title`:
+`{ "type": "string", "oneOf": [{ "const": "in_progress", "title": "In progress" }, …] }`. We chose
+this over a custom `x-` keyword because every 2020-12 validator, the SDK's `FromJsonSchema` type
+inference, and the checker's union reading (`schema-types.ts`) already understand it. FieldOps
+builds its status, kind and role choices from the same words its own pages show
+(`src/server/eachform-choices.ts`, `src/ui/format.ts`), so the two cannot drift. A plain `enum`
+is still a choice, with no labels.
+
+**Lowering applies the `choice` format.** For a resource `list` or `detail` view, wherever it is
+placed (a page, a panel, a region), a shown output field whose schema is a string choice gets
+`format: { kind: "choice", labels }` (`plan/host-choices.ts`). A value is labelled by its
+`title`, or in words when it has none (`in_progress` → "In progress", the same rule Studio uses
+for a feature's unlabelled choices). Labels go into the tree, so every renderer, including host
+components and the Studio preview, shows the same words, and lowering stays deterministic. There
+is no format when the choice has more than 64 values, when a value is longer than 500 characters,
+or when a label is not a plain one-line message. A host action input declared the same way is a
+select whose options read by the plan's labels, else the titles, else in words.
+
+**Fallback in two places, for two reasons.** Lowering words every declared value, because the
+ui-tree's `choice` format needs labels and because the renderer cannot tell a choice from free
+text. The renderer also words a value the labels do not name (`humanizeEnum`), because the host
+owns its values: a status it adds after a plan was lowered reads "On hold", not `on_hold`.
+Before this, such a value showed as stored. The renderer never words text without a `choice`
+format, since a name or a code in free text must stay as written.
+
+**Badges.** A `badge` node has no `format`, and an older renderer would refuse a badge with a new
+member. So a host choice shown as a badge still reads in words, not by its provider's title. The
+renderer now passes the words to the host's `Badge` component, not only to the SDK default.
+Before this, FieldOps' own badge printed `in_progress`. The renderer also passes the stored value
+as `value`, and a `choice` key-value row passes its stored value as `choice`, so a host can style
+a status by its value. FieldOps shows its job statuses as the job page's status pill. Labelled
+badges need a renderer capability flag first. That is a known gap, and it is tentative.
+
+**Where host choices cannot appear.** Boards and summaries group only a plan's own collections
+(ADR-0036, ADR-0038), so no lane or breakdown is keyed by a host choice. A resource input bound to
+a literal, such as Scheduled jobs' `status: "scheduled"`, is a fixed filter that viewers do not
+see.
+
+**Digests.** The contract and catalog were re-exported and every reference plan was re-pinned.
+The reference plans show the job status only as a badge, so their lowered manifests are
+byte-identical (`reference-plans.test.ts`). The guard sources of the two compliance plans changed
+only in the plan digest of their provenance. The M5 rehearsal plan shows the status as text, so
+its lowering changed: the jobs list's status row has the `choice` format.
+
+**Verification.** `packages/authoring/src/plan/host-choices.test.ts`, `action-view.test.ts`,
+`packages/react-sdk/src/kind-fields.test.tsx`, `render.test.tsx`; e2e
+`tests/e2e/src/studio-nested-pages.e2e.ts` ("In progress", not "in_progress", on Equipment).
