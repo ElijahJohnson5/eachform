@@ -556,7 +556,13 @@ export async function releaseApprove(
 // --- installations --------------------------------------------------------------------------
 
 export function printInstallation(context: CommandContext, state: InstallationState): void {
-  context.stdout(`${state.tenant} ${state.feature}: ${state.state}`);
+  const by =
+    state.turnedOffBy === 'tenant'
+      ? ' (turned off by the tenant in Studio)'
+      : state.turnedOffBy === 'provider'
+        ? ' (turned off by the provider)'
+        : '';
+  context.stdout(`${state.tenant} ${state.feature}: ${state.state}${by}`);
   context.stdout(`  desired: ${state.artifact} (${state.version})`);
   context.stdout(`  grants: ${state.grants.join(', ') || 'none'}`);
   context.stdout(`  collections: ${state.collections.join(', ') || 'none'}`);

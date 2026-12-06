@@ -241,6 +241,38 @@ describe('rollback and disable', () => {
   });
 });
 
+describe('enable (ADR-0042)', () => {
+  const off = { ...observed, state: 'disabled', turnedOffBy: 'provider' };
+
+  it('turns an installation the provider turned off on again, bound to what it showed', async () => {
+    routes.set(`GET ${installations}`, { status: 200, body: { installations: [off] } });
+    routes.set(`POST ${tenantPath}/enable`, { status: 200, body: observed });
+    const result = await cli(['enable', 'installation-compliance', '--reason', 'fixed', '--yes']);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('Turn installation-compliance 1.1.0 (sha256:cccc');
+    const post = requests.find((request) => request.method === 'POST');
+    expect(post?.path).toBe(`${tenantPath}/enable`);
+    expect(JSON.parse(post?.body ?? '{}')).toEqual({ reason: 'fixed' });
+  });
+
+  it('says when the tenant turned it off in Studio, and what disabling it then does', async () => {
+    const byTenant = { ...off, turnedOffBy: 'tenant' };
+    routes.set(`GET ${installations}`, { status: 200, body: { installations: [byTenant] } });
+    routes.set(`POST ${tenantPath}/disable`, { status: 200, body: { ...off } });
+    const kept = await cli(['disable', 'installation-compliance', '--reason', 'incident', '--yes']);
+    expect(kept.code).toBe(0);
+    expect(kept.stdout).toContain(
+      'they turned it off in Studio; after this only you can turn it on',
+    );
+    expect(kept.stdout).toContain('disabled (turned off by the provider)');
+    const asked = await cli(['enable', 'installation-compliance', '--reason', 'x'], {
+      confirm: false,
+    });
+    expect(asked.asked).toEqual(['Turn on now?']);
+    expect(asked.stdout).toContain('they turn it on again there');
+  });
+});
+
 describe('aliases', () => {
   it('runs installations list as before and prints the new form', async () => {
     routes.set(`GET ${installations}`, { status: 200, body: { installations: [observed] } });
