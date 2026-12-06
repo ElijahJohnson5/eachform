@@ -1,0 +1,125 @@
+{
+  "pins": {
+    "catalog": "sha256:641d552c7876ef144b4dab84a4ce022a578fb8b54b4d62b633234ce8ab43ff6c",
+    "contract": "sha256:bda8dd94a26f0ba094bd0392a880357e025c74a0b374f5ea1b704e4ff3f2789c"
+  },
+  "pages": {
+    "equipment": {
+      "slug": "equipment",
+      "title": "Equipment",
+      "views": [
+        {
+          "id": "loans",
+          "kind": "board",
+          "sort": { "field": "due", "direction": "asc" },
+          "links": [
+            {
+              "page": "checkout-status",
+              "label": "Update status",
+              "context": { "recordId": { "record": "id" } }
+            }
+          ],
+          "title": "Equipment checkouts",
+          "fields": [
+            { "label": "Equipment", "value": { "field": "equipment" } },
+            { "label": "Checked out to", "value": { "field": "borrower" } },
+            { "label": "Job", "value": { "field": "jobId" } },
+            { "label": "Due back", "value": { "field": "due" } }
+          ],
+          "groupBy": "status",
+          "options": { "out": "Checked out", "returned": "Returned" },
+          "collection": "checkouts"
+        },
+        {
+          "id": "jobs",
+          "kind": "list",
+          "items": "items",
+          "links": [
+            {
+              "page": "equipment-checkout",
+              "label": "Check out equipment",
+              "context": { "jobId": { "field": "id" } }
+            }
+          ],
+          "title": "Choose a job for a new checkout",
+          "fields": [
+            { "label": "Job", "value": { "field": "title" } },
+            { "label": "Status", "value": { "field": "status" } }
+          ],
+          "source": { "input": {}, "resource": "jobs.list" }
+        }
+      ],
+      "surface": "custom.page",
+      "navigation": { "label": "Equipment", "order": 50 }
+    },
+    "checkout-status": {
+      "slug": "checkout-status",
+      "title": "Update checkout status",
+      "views": [
+        {
+          "id": "view",
+          "kind": "edit",
+          "fields": [
+            {
+              "field": "status",
+              "label": "Checkout status",
+              "options": { "out": "Checked out", "returned": "Returned" }
+            }
+          ],
+          "record": { "context": "recordId" },
+          "collection": "checkouts",
+          "submitLabel": "Save status"
+        }
+      ],
+      "surface": "custom.page"
+    },
+    "equipment-checkout": {
+      "slug": "equipment-checkout",
+      "title": "Check out equipment",
+      "views": [
+        {
+          "id": "view",
+          "set": { "status": { "const": "out" } },
+          "kind": "create",
+          "anchor": { "context": "jobId" },
+          "fields": [
+            { "field": "equipment", "label": "Equipment name or asset tag" },
+            { "field": "borrower", "label": "Checked out to" },
+            { "field": "due", "label": "Due back (optional)" }
+          ],
+          "collection": "checkouts",
+          "submitLabel": "Check out equipment"
+        }
+      ],
+      "surface": "custom.page"
+    }
+  },
+  "feature": {
+    "id": "studio-tenant-01a24959a97a781a9196e319973c5746",
+    "version": "0.1.0",
+    "description": "Track equipment checked out to people for jobs and record returns."
+  },
+  "collections": {
+    "checkouts": {
+      "access": "job-anchored",
+      "anchor": { "field": "jobId", "entity": "job" },
+      "record": {
+        "type": "object",
+        "required": ["jobId", "equipment", "borrower", "status"],
+        "properties": {
+          "due": { "kind": "date", "type": "string" },
+          "jobId": { "kind": "reference", "type": "string", "entity": "job" },
+          "status": { "enum": ["out", "returned"], "type": "string" },
+          "borrower": { "type": "string", "maxLength": 120, "minLength": 1 },
+          "equipment": { "type": "string", "maxLength": 120, "minLength": 1 }
+        },
+        "additionalProperties": false
+      },
+      "indexes": ["jobId", "status"],
+      "maxRecordBytes": 4096,
+      "maxRecordsPerTenant": 100000
+    }
+  },
+  "permissions": ["jobs.read"],
+  "planVersion": 1
+}
