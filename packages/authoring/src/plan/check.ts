@@ -69,7 +69,7 @@
  * Regions (ADR-0031), `check-regions.ts`: `plan.region.unavailable`, `plan.region.mode`,
  * `plan.region.block_unknown`, `plan.region.block_twice`, `plan.region.view_unknown`,
  * `plan.region.view_twice`, `plan.region.view_unused` (warning), `plan.region.view_kind`,
- * `plan.region.empty`, `plan.region.with_guards`.
+ * `plan.region.empty`.
  *
  * Menus (ADR-0041), `check-navigation.ts`: `plan.navigation.unavailable`,
  * `plan.navigation.entry_unknown`, `plan.navigation.entry_reserved`, `plan.navigation.pages`,

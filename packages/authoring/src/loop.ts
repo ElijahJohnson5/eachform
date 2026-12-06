@@ -24,6 +24,7 @@
 import type { AuthoringConversation, ConversationState } from '@eachform/server/studio';
 
 import { baseLabel, describeChange } from './base.ts';
+import { featureLabel, featureLabelFirst } from './feature-label.ts';
 
 /** What one admitted turn produced. */
 export type OutcomeKind = 'clarification' | 'draft' | 'unsupported' | 'invalid';
@@ -64,7 +65,7 @@ export function refusal(
   baseRefusal: LoopRefusal | undefined,
   options: { readonly edit?: boolean } = {},
 ): LoopRefusal | undefined {
-  const { feature, base, installed } = conversation;
+  const { base, installed } = conversation;
   // An edit is re-applied onto the latest saved draft (stable ids); a request is not.
   const later = (): LoopRefusal | undefined => {
     if (!options.edit && expectedVersion !== conversation.version) {
@@ -79,13 +80,13 @@ export function refusal(
   if (installed === null) {
     return {
       code: 'not_installed',
-      message: `${feature} is no longer installed for your organization, so Studio does not change this draft. ${KEPT}`,
+      message: `${featureLabelFirst(conversation)} is no longer installed for your organization, so Studio does not change this draft. ${KEPT}`,
     };
   }
   if (installed.artifactDigest !== base.artifactDigest) {
     return {
       code: 'stale_base',
-      message: `Your organization's installed ${feature} changed after this conversation started from revision ${baseLabel(base)}: ${describeChange(installed)}. Studio does not move a draft onto a different revision: nothing was changed and ${KEPT.charAt(0).toLowerCase()}${KEPT.slice(1)} Start a new conversation from the installed revision to continue.`,
+      message: `Your organization's installed ${featureLabel(conversation)} changed after this conversation started from revision ${baseLabel(base)}: ${describeChange(installed)}. Studio does not move a draft onto a different revision: nothing was changed and ${KEPT.charAt(0).toLowerCase()}${KEPT.slice(1)} Start a new conversation from the installed revision to continue.`,
     };
   }
   return later();

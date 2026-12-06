@@ -15,6 +15,7 @@ import type {
 } from '@eachform/server/studio';
 
 import { baseLabel, describeChange } from './base.ts';
+import { featureLabel } from './feature-label.ts';
 import type { PreviewFixtures } from './fixtures.ts';
 import type { LoweredBundle } from './plan/lower.ts';
 import { loweredSource } from './plan/lowered-bundle.ts';
@@ -43,7 +44,7 @@ const refuse = (code: string, message: string): AuthoringCandidateResponse => ({
 /** The pinned build input of draft `draftVersion`, or why it cannot be built now. */
 export function prepareCandidate(input: CandidateInput): AuthoringCandidateResponse {
   const { conversation, draftVersion, pins } = input;
-  const { feature, base, installed, draft } = conversation;
+  const { base, installed, draft } = conversation;
   if (draft === null) return refuse('no_draft', 'This conversation has no draft to build yet.');
   if (draft.version !== draftVersion) {
     return refuse(
@@ -55,7 +56,7 @@ export function prepareCandidate(input: CandidateInput): AuthoringCandidateRespo
   if (!input.blank && installed?.artifactDigest !== base.artifactDigest) {
     return refuse(
       'stale_base',
-      `Your organization's installed ${feature} changed after this draft was written from revision ${baseLabel(base)}: ${describeChange(installed)}. Nothing was built; start a new conversation from the installed revision.`,
+      `Your organization's installed ${featureLabel(conversation)} changed after this draft was written from revision ${baseLabel(base)}: ${describeChange(installed)}. Nothing was built; start a new conversation from the installed revision.`,
     );
   }
   if (conversation.pins.catalog !== pins.catalog || conversation.pins.contract !== pins.contract) {
@@ -67,7 +68,7 @@ export function prepareCandidate(input: CandidateInput): AuthoringCandidateRespo
   if (!input.fixtures) {
     return refuse(
       'no_fixtures',
-      `FieldOps has no sample data for ${feature}, so a build of it cannot be reviewed.`,
+      `FieldOps has no sample data for ${featureLabel(conversation)}, so a build of it cannot be reviewed.`,
     );
   }
   const evaluation = input.evaluate(draft.plan);

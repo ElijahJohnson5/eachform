@@ -132,6 +132,29 @@ Points 1–5 hold as written. Point 6 was built with these differences and detai
   built from the stored `region.replace` facts.
 - **Navigation profile (§11.2)**: not built (out of scope for E6-p).
 
+## Follow-ups (`wp/e6-region-followups`)
+
+- **A layout and guards in one plan.** E6-p refused it (`plan.region.with_guards`), blaming the
+  compiled build for not carrying region trees. The build carries whatever the manifest template
+  names; the guard lowering dropped the layout before the build saw it. A plan with only a
+  layout and guards never ran the page lowering (it ran for pages or collections), the mixed
+  template always wrote `ui: {}`, and the build worker's template accepted `ui` trees only under
+  `ui/`. Now the guard lowering lowers layouts with the rest of the declarative part and names
+  each `ui` tree by path, the worker pins `regions/<name>.json` beside the compiled guard, and
+  the runtime (unchanged: it already loaded a feature with both) serves the layout and runs the
+  guard. Plans without a layout keep their bytes (pinned source digests). The check code is gone.
+  Studio still cannot author guards (`authoring.guards_unavailable`), so this is the provider's
+  path (`eachform plan build`, push, build, approve, install); there is no authoring eval for it.
+- **Refusals name features as people see them.** The one-layout refusal printed the other
+  feature's id ("equipment-management"). It now uses the name Studio Home and the Console show
+  (the organization's name for its own feature, else one made from the provider's id: "Equipment
+  management"), says when the feature comes from the provider, and tells each reader what they
+  can do: a tenant admin changes the layout in that feature or gives the page its usual layout
+  there; the provider installs a version without that layout. The same naming now applies to
+  Studio's other refusals that named a feature (stale base, base missing or mismatched, pins
+  changed, not installed). The runtime's own refusal of a second occupant still uses ids: it is
+  an operator log line, and management refuses first.
+
 ## Alternatives considered
 
 - **Client-fetched region (`<EachformRegion name context>` loading like `FeatureSlot`).** Rejected:
@@ -181,6 +204,12 @@ Points 1–5 hold as written. Point 6 was built with these differences and detai
 - Authoring and Studio: `packages/authoring/src/ops/apply-regions.test.ts`,
   `outline-regions.test.ts`, `plan/region-plans.test.ts`, the region evals;
   `packages/studio/src/region-arrange.test.ts`, `region-editor.test.tsx`.
+- Layout and guards: `packages/authoring/src/plan/region-guard-plans.test.ts`,
+  `packages/cli/src/plan/reference-builds.test.ts`, `crates/build-worker/src/template.rs` (unit)
+  and `crates/build-worker/tests/region_guards.rs` (Docker), `crates/runtime/tests/regions.rs`,
+  and `tests/e2e/src/studio-region-guards.e2e.ts` (managed stack: one plan built with the CLI,
+  the layout shown and the guard enforced; the refusal by name in the CLI, the Console's install
+  and rollback, and Studio's History).
 - Management: `apps/management/tests/region_occupancy.rs`, and
   `resources/js/components/review/region-layout.test.tsx`.
 - End to end: `tests/e2e/src/regions.e2e.ts` (layouts built from plans, on the real runtime:

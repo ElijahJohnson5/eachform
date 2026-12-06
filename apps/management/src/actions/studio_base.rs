@@ -15,7 +15,7 @@ use eachform_protocol::Document;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 
-use crate::actions::{installation_history, studio_supply};
+use crate::actions::{console_audit, installation_history, studio_supply};
 use crate::models::{
     Artifact, CandidateState, DesiredState, Feature, Installation, PublicationKind, PublicationRequest,
     StudioCandidate, StudioConversation, StudioConversationDraft,
@@ -350,10 +350,25 @@ pub async fn base_label(conversation: &StudioConversation) -> laravel::Result<St
     Ok(format!("revision {}", label(version, candidate.as_ref())))
 }
 
-/// How people name a feature in a refusal: a tenant's own feature by its display name, a provider
-/// feature by its slug.
+/// How people name a feature in a refusal, as Studio Home and the Console show it: the name its
+/// organization gave it, else one made from the provider's id (`equipment-management` becomes
+/// "Equipment management"), else (a tenant's own feature without a name) "your own feature".
 pub fn feature_label(feature: &Feature) -> String {
-    feature.display_name.clone().unwrap_or_else(|| feature.slug.clone())
+    feature_name(feature).unwrap_or_else(|| "your own feature".to_owned())
+}
+
+/// A feature's name for people, or `None` for a tenant's own feature that has none yet.
+pub fn feature_name(feature: &Feature) -> Option<String> {
+    let given = feature
+        .display_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    match given {
+        Some(name) => Some(name.to_owned()),
+        None if feature.owner_tenant_id.is_some() || Feature::is_studio_slug(&feature.slug) => None,
+        None => Some(console_audit::humanize(&feature.slug)),
+    }
 }
 
 /// The refusal for a conversation whose base is no longer what the tenant runs (for a new

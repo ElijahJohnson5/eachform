@@ -116,7 +116,15 @@ pub async fn prepare(
                 ),
             )
         })?;
-    if let Some(message) = region_occupancy::conflict(environment, tenant.id, feature.id, &target).await? {
+    if let Some(message) = region_occupancy::conflict(
+        environment,
+        tenant.id,
+        feature.id,
+        &target,
+        region_occupancy::Reader::Tenant,
+    )
+    .await?
+    {
         return Err(Refusal::plain("region_occupied", message));
     }
     let issues = installation_history::storage_issues(&target, &history).await?;

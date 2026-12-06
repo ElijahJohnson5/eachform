@@ -16,8 +16,9 @@
  *   declared view no cell places
  * - `plan.region.view_kind`: a view that writes, links or moves (a region only shows)
  * - `plan.region.empty`: the layout places nothing (it would blank the region)
- * - `plan.region.with_guards`: regions and guards in one plan (for now: a guard's compiled build
- *   does not carry region trees yet; put them in two features)
+ *
+ * A plan may rearrange a region and add guards: the guard lowering carries the layout into the
+ * source bundle's template, and the build pins it beside the compiled guard (`guard-lower.ts`).
  */
 
 import type { FeaturePlan, PlanRegion, PlanView, RegionDefinition } from '@eachform/protocol';
@@ -59,14 +60,6 @@ function readOnly(view: PlanView): boolean {
 /** Every region the plan reshapes, in name order. */
 export function checkRegions(ctx: CheckContext): void {
   const regions: NonNullable<FeaturePlan['regions']> = ctx.plan.regions ?? {};
-  if (ctx.plan.regions !== undefined && ctx.plan.guards !== undefined) {
-    ctx.report(
-      'plan.region.with_guards',
-      '/regions',
-      'a plan cannot rearrange a region and add guards yet',
-      'Put the layout and the guards in two features.',
-    );
-  }
   for (const [name, region] of Object.entries(regions).toSorted(([a], [b]) => (a < b ? -1 : 1))) {
     if (region !== undefined) checkRegion(ctx, name, region);
   }

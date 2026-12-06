@@ -120,6 +120,10 @@ export async function planBuild(
     const pages = Object.entries(bundle.pages?.manifest.pages ?? {}).map(
       ([id, page]) => `page ${id} ${page?.ui.digest ?? ''}`,
     );
+    // Panels and region layouts (ADR-0031), each as the build will pin it.
+    const trees = Object.entries(bundle.pages?.manifest.ui ?? {}).map(
+      ([slot, file]) => `ui ${slot} ${file?.digest ?? ''}`,
+    );
     const storage = bundle.pages?.manifest.storage;
     built = {
       files: bundle.files,
@@ -127,6 +131,7 @@ export async function planBuild(
         `plan ${bundle.planDigest}`,
         ...Object.entries(bundle.rules).map(([hook, digest]) => `rules ${hook} ${digest}`),
         ...pages,
+        ...trees,
         ...(storage === undefined ? [] : [`storage ${storage.digest}`]),
         `source ${bundle.sourceDigest} (eachform feature push ${files.out}, then build)`,
       ],

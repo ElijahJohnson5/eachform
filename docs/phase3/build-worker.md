@@ -216,7 +216,8 @@ container starts (`crates/build-worker/src/source/`).
   root. The SDK's bundler enforces this in the bundle step.
 - **Manifest template** (`feature.json`): a `feature-manifest` whose file members name source
   files:
-  - `ui`: slot → `ui/<name>.json`;
+  - `ui`: slot → `ui/<name>.json`, or `regions/<name>.json` for a region layout (ADR-0031: a
+    plan with a layout and guards lowers it there);
   - `logic`: hook → `hooks/<name>.ts`, one source per hook, built to `hooks/<name>.wasm`;
   - `storage`: `"storage.json"`, required if and only if the file exists;
   - `tests`: optional, `"tests/acceptance.json"`; the manifest references the fixtures whenever
