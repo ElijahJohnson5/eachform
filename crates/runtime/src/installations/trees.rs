@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use eachform_protocol::{
-    FeatureManifest, FeaturePage, FeatureStorage, FieldSchema, InputType, UiNode, UiTree,
+    ContractBundle, FeatureManifest, FeaturePage, FeatureStorage, FieldSchema, InputType, UiNode,
+    UiTree,
 };
 
 use super::{ConfigError, Installation, fail};
@@ -14,7 +15,9 @@ fn nodes(root: &UiNode) -> Vec<&UiNode> {
     fn walk<'a>(node: &'a UiNode, out: &mut Vec<&'a UiNode>) {
         out.push(node);
         match node {
-            UiNode::Stack { children, .. } | UiNode::Form { children, .. } => {
+            UiNode::Stack { children, .. }
+            | UiNode::Columns { children }
+            | UiNode::Form { children, .. } => {
                 children.iter().for_each(|child| walk(child, out));
             }
             UiNode::When {
@@ -59,6 +62,37 @@ pub(super) fn check_slot_tree(tree: &UiTree) -> Result<(), String> {
                 ));
             }
             _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// A replaceable region's tree (ADR-0031): it reads feature records like a page, so every
+/// collection it reads or queries has an access class (`access`) on the region; it writes
+/// nothing ([`eachform_protocol::check_region_tree`] refused forms, buttons and links).
+pub(super) fn check_region_access(
+    tree: &UiTree,
+    storage: Option<&FeatureStorage>,
+) -> Result<(), String> {
+    let has_access = |name: &str| {
+        storage
+            .and_then(|storage| storage.collections.get(name))
+            .is_none_or(|collection| collection.access.is_some())
+    };
+    let read = tree
+        .records
+        .iter()
+        .map(|(key, locator)| (key, &locator.collection))
+        .chain(
+            tree.queries
+                .iter()
+                .map(|(key, query)| (key, &query.collection)),
+        );
+    for (key, collection) in read {
+        if !has_access(collection) {
+            return Err(format!(
+                "data `{key}`: collection `{collection}` has no access class; a region reads records only through one"
+            ));
         }
     }
     Ok(())
@@ -188,6 +222,35 @@ pub(super) fn check_page_slugs(at: &str, installs: &[Installation]) -> Result<()
     }
     Ok(())
 }
+
+/// Per tenant, at most one installed feature replaces a region (ADR-0031): two layouts of one
+/// region cannot both be shown, and which one won must never depend on install order.
+pub(super) fn check_region_occupants(
+    at: &str,
+    installs: &[Installation],
+    contract: &ContractBundle,
+) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+    for install in installs {
+        let regions = install.manifest().ui.keys().filter(|slot| {
+            contract
+                .slots
+                .get(slot.as_str())
+                .is_some_and(|definition| definition.region.is_some())
+        });
+        for region in regions {
+            if let Some(other) = seen.insert(region, install.feature_id())
+                && other != install.feature_id()
+            {
+                return fail(format!(
+                    "{at}: region `{region}` is replaced by both `{other}` and `{}`; a region has one replacement per tenant",
+                    install.feature_id()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
 /// Most code points a text input accepts without its own `maxLength` (`protocol/README.md`).
 const DEFAULT_TEXT_MAX_LENGTH: u32 = 500;
 /// Most code points a text area accepts without its own `maxLength` (ADR-0035).
@@ -217,7 +280,9 @@ pub(super) fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Resu
                     max_length.unwrap_or(DEFAULT_TEXT_AREA_MAX_LENGTH),
                     "text area",
                 )),
-                UiNode::Stack { children, .. } => inputs(children, out),
+                UiNode::Stack { children, .. } | UiNode::Columns { children } => {
+                    inputs(children, out);
+                }
                 UiNode::When {
                     then, otherwise, ..
                 } => {
@@ -277,7 +342,7 @@ pub(super) fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Resu
             }
             Ok(())
         }
-        UiNode::Stack { children, .. } => children
+        UiNode::Stack { children, .. } | UiNode::Columns { children } => children
             .iter()
             .try_for_each(|child| check_text_inputs(child, storage)),
         UiNode::When {
