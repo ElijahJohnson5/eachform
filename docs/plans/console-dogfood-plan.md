@@ -46,13 +46,14 @@ Console (DF-0 and DF-1).
 
 ### Taken (user, 2026-12-06)
 
-| #   | Topic                         | Decision                                                                                                                                                                                                                                                                                                                                                                   |
-| --- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Host SDK language             | **A real Rust SDK**, not a Node companion process (alternatives in §8). It amends the spec's locked stack ("Host SDK: TypeScript, Node-first"), so it needs ADR-0044 _Host SDKs beyond TypeScript_                                                                                                                                                                         |
-| D4  | Recovery paths are unhookable | Suspend, disable, rollback, the kill switch, membership and credential management **never** get guard hooks or replaceable regions. A broken Console feature must never block the action that removes it                                                                                                                                                                   |
-| D5  | Read-only to start            | v1 exposes **one** low-risk action (`features.addNote`, internal notes). Everything else in the Console is read-only to features. It starts as "review" in the Console's own publish policy                                                                                                                                                                                |
-| D2  | Topology                      | **One control plane in every environment, production included.** The Eachform organization owns an app `console`, and each customer organization is a mapped tenant. It's safe under the conditions in §5.3, and a second control plane would add a dependency rather than remove one                                                                                      |
-| D3  | Studio for non-TS hosts       | **Run `@eachform/authoring` as a small Node process beside the host** (`eachform authoring serve`). The Rust SDK's Studio relay calls it with the same HMAC scheme as the runtime. The engine stays host-side, as it is for TS hosts. A hosted engine in the control plane is the likely long-term answer for every non-TS host, and ADR-0044 records it as an open option |
+| #   | Topic                         | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Host SDK language             | **A real Rust SDK**, not a Node companion process (alternatives in §8). It amends the spec's locked stack ("Host SDK: TypeScript, Node-first"), so it needs ADR-0044 _Host SDKs beyond TypeScript_                                                                                                                                                                                                                                                                                                                               |
+| D4  | Recovery paths are unhookable | Suspend, disable, rollback, the kill switch, membership and credential management **never** get guard hooks or replaceable regions. A broken Console feature must never block the action that removes it                                                                                                                                                                                                                                                                                                                         |
+| D5  | Read-only to start            | v1 exposes **one** low-risk action (`features.addNote`, internal notes). Everything else in the Console is read-only to features. It starts as "review" in the Console's own publish policy                                                                                                                                                                                                                                                                                                                                      |
+| D2  | Topology                      | **One control plane in every environment, production included.** The Eachform organization owns an app `console`, and each customer organization is a mapped tenant. It's safe under the conditions in §5.3, and a second control plane would add a dependency rather than remove one                                                                                                                                                                                                                                            |
+| D3  | Studio for non-TS hosts       | **Run `@eachform/authoring` as a small Node process beside the host** (`eachform authoring serve`). The Rust SDK's Studio relay calls it with the same HMAC scheme as the runtime. The engine stays host-side, as it is for TS hosts. A hosted engine in the control plane is the likely long-term answer for every non-TS host, and ADR-0044 records it as an open option                                                                                                                                                       |
+| D7  | Off for self-hosters          | **The Console's own features are off unless an operator turns them on.** With `EACHFORM_CONSOLE_FEATURES` unset, the Console is exactly today's product: no SDK, no runtime calls, no Customize button, no new processes, no model key. Turning it on is one explicit step (`console:setup`, then the variable and a runtime), and a half-configured setup fails at startup with what's missing. Default migrations need no new database privileges. A self-hosted Console never contacts Eachform's hosted control plane (§5.4) |
 
 D2 and D3 were proposed in the first draft. The user accepted the plan as a whole ("I like the
 plan", "let's start") on 2026-12-06, which takes them.
@@ -182,12 +183,13 @@ CLI and a host in any language.
 - Guards fail closed, so a runtime outage blocks approvals that have a guard installed. Hooks are
   limited to `publication.approve` and `installation.install` (D4), and the signed installation
   index bypass applies.
-- `EACHFORM_CONSOLE_FEATURES=off` starts the Console without the SDK: defaults everywhere and no
-  guards. Management logs and audits that it started that way.
+- Without `EACHFORM_CONSOLE_FEATURES=on` the Console starts without the SDK: defaults everywhere
+  and no guards. Off is the default (D7). Setting it to `off` in a deployment that had it on is the
+  break-glass, and management logs and audits that it started that way.
 
 ### 5.3 One control plane, production included (D2)
 
-Self-hosting means the control plane serves the features that customize itself. The circularity
+The control plane customizing itself means it serves the features that change its own Console. The circularity
 is smaller than it looks:
 
 - **No new outage mode.** The Console already depends on management being up, because it _is_
@@ -207,7 +209,7 @@ The conditions that make it safe:
    touch control-plane tables.
 2. **The Console's runtime is a separate process with its own credential**, scoped to the
    `console` app, as for any provider.
-3. **Break-glass works without a deploy.** `EACHFORM_CONSOLE_FEATURES=off` is read at startup, so a
+3. **Break-glass works without a deploy.** `EACHFORM_CONSOLE_FEATURES` is read at startup, so a
    restart with the variable set is enough.
 4. **Console features are no exception to the rules.** Eachform's operators review Console guards
    in the same Reviews inbox, under the same floors, as any provider would.
@@ -215,6 +217,25 @@ The conditions that make it safe:
 A separate control plane stays possible later: it's a deployment change, since the runtime only
 needs a different pull URL. Revisit it only for a concrete reason, such as an incident, a
 compliance requirement or a need for a different release cadence.
+
+### 5.4 Self-hosters (D7)
+
+Someone running their own Eachform control plane gets today's Console and nothing more, with no
+extra setup:
+
+- **Off unless turned on.** Unset `EACHFORM_CONSOLE_FEATURES` means no SDK is built, no route is
+  mounted (the catch-all answers a plain 404), no runtime is called and no Studio launcher is shown.
+- **One explicit step to turn on.** `console:setup` creates the provider organization, the
+  `console` app, the storage role and the runtime credential. The operator then sets the variable
+  and the runtime URL. If any part is missing, startup fails with a message naming it. It never
+  half-works.
+- **Default migrations need no new privileges.** Creating the `eachform_storage` role needs
+  `CREATEROLE`, which a self-hoster's database user may not have, so it lives in `console:setup`,
+  not in migrations.
+- **Never phones home.** A self-hosted Console's features come from that instance. Nothing points at
+  Eachform's hosted control plane.
+- **Proved by a test** (DF-7): the Console starts with the variable unset and no runtime, every
+  page works, and no request reaches a runtime.
 
 ---
 
@@ -229,7 +250,7 @@ compliance requirement or a need for a different release cadence.
 | DF-4 | `wp/df-4-cli-probe`        | `packages/cli`: command probe in `eachform.json`, used by `check`, `contracts sync`, `doctor`                                                                                                                                                                                                 | DF-3                  | 2–3  |
 | DF-5 | `wp/df-5-rust-sdk-pages`   | `crates/server-sdk`: pages, `page-submit`, `submit`, Postgres storage, values evaluator port, navigation, regions, blocks                                                                                                                                                                     | DF-3                  | 8–12 |
 | DF-6 | `wp/df-6-rust-sdk-guards`  | `crates/server-sdk`: actions (idempotency, audit), hooks with `evaluate_guard`/`assert_allowed` inside the host's transaction, guard fleet attestation                                                                                                                                        | DF-5                  | 5–8  |
-| DF-7 | `wp/df-7-console-host`     | `apps/management`: the Laravel Rust adapter, the Console's contract (§4.1), `eachform-describe`, `console:setup`, `console:dev`, break-glass, `EachformProvider` and slots in the Inertia layout, the `eachform.feature_storage` migration and storage role                                   | DF-5 (DF-6 for hooks) | 5–7  |
+| DF-7 | `wp/df-7-console-host`     | `apps/management`: the Laravel Rust adapter, the Console's contract (§4.1), `eachform-describe`, `console:setup`, `console:dev`, break-glass, the D7 default-off test, `EachformProvider` and slots in the Inertia layout, the `eachform.feature_storage` migration and storage role          | DF-5 (DF-6 for hooks) | 5–7  |
 | DF-8 | `wp/df-8-console-studio`   | `crates/server-sdk` Studio relay, `eachform authoring serve` in `packages/authoring`, the Studio drawer in the Console layout                                                                                                                                                                 | DF-7, E3-b            | 5–8  |
 | DF-9 | `wp/df-9-dogfood-proof`    | `tests/e2e` and `docs/dogfood/`: Priya's story (§3) from a blank Studio in the Console, another organization unaffected, break-glass on and off                                                                                                                                               | DF-6, DF-8            | 3–4  |
 
@@ -259,6 +280,8 @@ agents with Rust builds at once), pair DF-2 or DF-4 (TypeScript) with a Rust pac
 - An e2e of §3 in the Console: a slot with a feature-owned collection, a menu arrangement, a guard on
   approval that needs Eachform's review, another organization unaffected, break-glass restores the
   defaults.
+- With `EACHFORM_CONSOLE_FEATURES` unset and no runtime, the Console works and sends nothing to a
+  runtime (D7).
 - `docs/dogfood/report.md` with what was awkward as a customer (the point of dogfooding), and the
   Laravel Rust findings added to `docs/phase3/management.md`'s gap list.
 - ADR-0044 accepted.
@@ -285,7 +308,7 @@ calls from a handler, and it's a pattern some non-TS customers may want anyway.
 | The two SDKs drift                                                                           | The conformance suite is part of `mise run check`. A new SDK behavior lands with a case                         |
 | Laravel Rust 0.1.4 can't do something the adapter needs                                      | DF-1 spike first; verify every API against the bundled skills; record and stop                                  |
 | A Console feature locks operators out                                                        | D4 (no hooks on recovery paths), defaults on failure, the installation-index bypass, break-glass                |
-| Self-hosting circularity in production                                                       | §5.3 conditions: separate schema and database role, scoped runtime credential, break-glass by restart, D4       |
+| The control plane customizing itself in production                                           | §5.3 conditions: separate schema and database role, scoped runtime credential, break-glass by restart, D4       |
 | The work collides with the M5′ freeze                                                        | D6 resolved: the freeze is past; DF work leaves `docs/m5/` alone                                                |
 | `arbitrary_precision` in workspace builds with management changes number handling in the SDK | The SDK uses the protocol crate's integer normalization; conformance cases include large and fractional numbers |
 

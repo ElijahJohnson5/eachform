@@ -81,16 +81,21 @@ SDK's code, is the contract between a host and Eachform.
      membership and credential management never get guard hooks or replaceable regions.
    - **Read-only to start (D5).** One action, `features.addNote`. Everything else is read-only to
      features, and the Console's own publish policy starts at "review".
-   - **Self-hosting conditions (plan §5.3):**
+   - **The control plane customizing itself (plan §5.3):**
      1. Feature records live in the `eachform` schema, written through a second pool under a
-        role that may use only `eachform.feature_storage`. _Tentative_ until DF-1 shows that
-        management can open that pool beside Laravel Rust's own.
+        role that may use only `eachform.feature_storage`. DF-1 showed management can open that
+        pool beside Laravel Rust's own (`docs/dogfood/spike.md`); transactions on it are
+        _tentative_ until DF-5.
      2. The Console's runtime is a separate process with its own credential, scoped to the
         `console` app.
-     3. Break-glass without a deploy: `EACHFORM_CONSOLE_FEATURES=off` at startup gives the
-        defaults everywhere and no guards. Off is the default until DF-7.
+     3. Break-glass without a deploy: `EACHFORM_CONSOLE_FEATURES` is read at startup, and off
+        gives the defaults everywhere and no guards.
      4. Console features follow the same rules as any provider's: Eachform's operators review
         Console guards in the same Reviews inbox, under the same floors.
+   - **Off for self-hosters (D7, plan §5.4).** Off is the permanent default: unset means today's
+     Console with no SDK, runtime or Studio. Turning it on is one explicit step (`console:setup`),
+     a half-configured setup fails at startup, default migrations need no new database
+     privileges, and a self-hosted Console never contacts Eachform's hosted control plane.
 
 ## Alternatives considered
 
