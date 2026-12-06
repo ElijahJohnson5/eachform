@@ -16,6 +16,7 @@
   "references": [
     { "path": "../../apps/reference-field-service" },
     { "path": "../../packages/server-sdk" },
+    { "path": "../../packages/authoring" },
     { "path": "../../packages/react-sdk/tsconfig.lib.json" }
   ]
 }
