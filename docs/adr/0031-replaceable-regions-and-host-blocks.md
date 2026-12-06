@@ -1,6 +1,6 @@
 # ADR-0031: Replaceable regions and host blocks
 
-- **Status:** tentative (E6-x experiment done; productization is E6-p)
+- **Status:** accepted (E6-x experiment, then E6-p productization; see "What E6-p built")
 - **Date:** 2026-12-05
 - **Spec refs:** experience plan §11 (`docs/plans/adaptive-experience-plan.md`), §13, §14 (M5′);
   ADR-0007, ADR-0012, ADR-0015, ADR-0027, ADR-0028, ADR-0030; experiment report
@@ -16,7 +16,9 @@ one region on the reference app's job page, two or more host blocks, one trusted
 another tenant unaffected, a denied actor, disable → default.
 
 The experiment (E6-x) could not touch the protocol, the runtime or management. That shaped
-one choice below (where the layout lives) and is why this record stays tentative.
+one choice below (where the layout lives) and is why this record was tentative until E6-p built
+the product version; "What E6-p built" records where it followed the decision and where it
+changed it.
 
 ## Decision
 
@@ -73,6 +75,59 @@ Proceed **with changes** to the §11.1 sketch. E6-p builds on these points:
    - **Navigation profile (§11.2):** same principle: hiding is presentation, never
      authorization; entries still enforce access server-side.
 
+## What E6-p built
+
+Points 1–5 hold as written. Point 6 was built with these differences and details:
+
+- **Protocol** (`ce7a2d8`): `hostBlock` and `columns` (1–3 cells; never the root, never
+  nested) ui-tree nodes, valid only in a tree for a slot the contract declares
+  `region: { modes: ['replace'], blocks }`; the root of a layout is a stack of rows, a row is a
+  `columns` node or a single cell, a cell is a `hostBlock` or read-only feature content. Every
+  placed block must be in `requires.components` and the region's list, at most once. Plans gain
+  `regions: { "<region>": { layout: [{ cells: [{ block } | { view }] }], views? } }`; the
+  manifest's `ui[<region>]` points at `regions/<kebab>.json`. The capability catalog marks a
+  region slot and its blocks (`places` edges, labels), and change facts gain `region.replace`
+  (added / changed / removed, rows and hidden blocks by label). Rust and TS fixtures for each.
+- **Signing and serving** (`656f136`): the layout is the region's UI tree inside the signed,
+  digest-bound artifact; nothing about a layout lives in the host. The runtime refuses at load
+  a layout outside a region, a block the region does not offer or the manifest does not require,
+  and a second feature laying out the same region for one tenant (the snapshot does not load;
+  the page shows the default meanwhile). A layout may read the feature's own records through
+  the region's access classes, like a page; it never writes.
+- **Occupancy** (`41972ef`): management refuses a second layout of a region for a tenant at
+  install, rollback, Studio publish (binding) and Studio restore, with `region_occupied` and a
+  plain message naming the customization that holds the page. Disabled installations count:
+  re-enabling one must never create two layouts.
+- **Latency and skip** (`4658a02`): `eachform.region()` / `eachform.block()` /
+  `eachform.resolveRegion()` replace the experimental exports, which are gone. When the signed
+  installation index proves the tenant has no UI in the region, the runtime is not asked; the
+  index now lists each tenant's UI slots for that. Otherwise the call has the region's own
+  timeout (default 450 ms, 100–5000). Anything other than one clean layout is the host default.
+- **Hiding**: non-admins get only the placed blocks (`regionBlocks(resolution, cards)`), so a
+  hidden card is neither rendered nor sent. Admins get every card, so a Studio draft can place
+  any of them in place. Hiding is still presentation: the same people see the same data
+  wherever the host shows it, and nothing treats it as access control.
+- **Renderer** (`8fe428c`, `5048770`, `8a9ad3d`): `columns` maps to a host-mappable `Columns`
+  component (not `RegionRow`). Feature content in a cell sits in the host's `Panel`, so it looks
+  like the host's cards. Each cell of a layout carries `data-region-cell` (`block:<name>` or
+  `content`) on a `display: contents` wrapper, for host styles and tests; the default is
+  unmarked.
+- **Authoring and policy** (`1d49acd`, `053a664`, `367ae8e`, `06f409c`): `replaceRegion` (set,
+  change or remove a region's layout; its inverse restores the previous one), the region outline
+  Studio's editor needs, the changelog line ("Rearranges the job page: checklist first,
+  equipment beside it, summary hidden"), tool docs and seven evals. `region.replace` is
+  reviewed under every preset.
+- **Studio** (`2da55af`): not "Customize this page" but "Rearrange this page"
+  (`<StudioLauncher rearrange="job.details.main">`, route `rearrange`). It asks which
+  customization keeps the layout (remembered), then opens the Editor with a Layout tab: a page
+  map with drag and keyboard moves, hide and show, "Beside the card above" / "Own row", the
+  organization's lists to place beside a card, 1–3 columns, and the chat beside it.
+  `draftOverride` learned regions: the host page previews the draft layout in place with the
+  organization's data, and an unsaved arrangement too.
+- **Console** (`9136b98`): the review shows "How the page changes", a sentence and a sketch
+  built from the stored `region.replace` facts.
+- **Navigation profile (§11.2)**: not built (out of scope for E6-p).
+
 ## Alternatives considered
 
 - **Client-fetched region (`<EachformRegion name context>` loading like `FeatureSlot`).** Rejected:
@@ -95,30 +150,37 @@ Proceed **with changes** to the §11.1 sketch. E6-p builds on these points:
 
 - Reshaping a host screen is feasible with the host keeping data, permissions and operations: the
   experiment proved replacement, tenant isolation, a denied actor, disable and outage fallback,
-  and exclusive occupancy end to end on the real runtime (see the report).
+  and exclusive occupancy end to end on the real runtime (see the report), and E6-p proved the
+  same for a layout a tenant admin authored in Studio, reviewed and published.
 - A region puts the runtime on the **critical path of the host's main content** (one signed call
-  per page render, up to `runtimeTimeoutMs`, default 1 s, before the default renders when the
-  runtime hangs). Slots never did. E6-p should skip the call via the installation index and keep
-  the region timeout short.
-- **Hiding is presentation, not withholding.** The page sends the default children with a
-  replacement (the fallback for a render failure), so a hidden block's data is in the page
-  payload, though not drawn. It is data the same user sees on the default page, so nothing new is
-  exposed; but no one may use "hide" as an access control. E6-p may stream the fallback lazily if
-  this matters.
-- Feature panels in a region cannot style themselves as host cards (no title node); they render
-  through the host's `Panel` adapter like sidebar panels. Acceptable; a `title` on panels is an
-  E6-p or later option.
+  per page render). Slots never did. E6-p skips the call when the signed installation index shows
+  no layout for the tenant, and bounds it at 450 ms otherwise.
+- **Hiding is presentation, not withholding.** In the experiment the page sent the default
+  children with a replacement. E6-p sends non-admins only the placed blocks, but an admin's page
+  (for Studio's in-place preview) carries every card, and the same user sees the same data
+  elsewhere: no one may use "hide" as an access control.
+- Feature content in a region has no title node of its own; the reference app's region `Panel`
+  styles a leading strong line like its cards' titles, but it is not a heading for a screen
+  reader. A panel `title` remains a later option.
 - The experimental exports (`@eachform/server/regions-experimental`,
-  `@eachform/react/regions-experimental`) are not a stable API; E6-p replaces them.
+  `@eachform/react/regions-experimental`) are removed.
 
 ## Verification
 
-- `packages/server-sdk/src/regions-experimental.test.ts` (registration refusals, contract export,
-  resolution for none/one/two occupants, withheld panel, outage, impostor, bad context, signed
-  out, placed blocks only) and `packages/react-sdk/src/eachform-region.test.tsx` (layout render,
-  every invalid case and a throwing block fall back to the default).
-- `tests/e2e/src/regions.e2e.ts` on the real runtime and the built reference app: (a)–(f) as listed
-  in the report. Result: see `docs/phase4/e6x-region-experiment.md`.
-- Still unverified (E6-p): the layout in a signed artifact (protocol, build worker, runtime),
-  publish-time exclusive occupancy, the policy floor, Studio's "Customize this page", the managed
-  disable path (the experiment removed the local installation and reloaded the runtime).
+- Protocol: `crates/protocol/tests/change_facts_regions.rs` and the region fixtures under
+  `protocol/fixtures/{valid,invalid}/` (ui-tree, contract-bundle, feature-plan,
+  capability-catalog, installation-index), run by the Rust and TS conformance suites.
+- Runtime: `crates/runtime/tests/regions.rs` (a layout loads and resolves with its query;
+  unsafe or misplaced layouts are refused; one layout per region per tenant).
+- Server and React SDKs: `packages/server-sdk/src/region.test.ts`, `region-index.test.ts`,
+  `studio-preview-region.test.ts`; `packages/react-sdk/src/eachform-region.test.tsx`.
+- Authoring and Studio: `packages/authoring/src/ops/apply-regions.test.ts`,
+  `outline-regions.test.ts`, `plan/region-plans.test.ts`, the region evals;
+  `packages/studio/src/region-arrange.test.ts`, `region-editor.test.tsx`.
+- Management: `apps/management/tests/region_occupancy.rs`, and
+  `resources/js/components/review/region-layout.test.tsx`.
+- End to end: `tests/e2e/src/regions.e2e.ts` (layouts built from plans, on the real runtime:
+  tenant isolation, a denied actor, uninstall and outage fallback, two layouts refused) and
+  `tests/e2e/src/studio-regions.e2e.ts` (managed stack: Studio's region editor and chat,
+  in-place preview, review in the Console, publish, another tenant, a denied actor, a second
+  layout refused at publish, disable).
