@@ -13,6 +13,8 @@ import {
   StateLabel,
 } from '@/components/common.tsx';
 import { DraftUpload } from '@/components/draft-upload.tsx';
+import { ConsoleSlot } from '@/components/eachform-slot.tsx';
+import type { EachformHost } from '@/components/eachform-slot.tsx';
 import { TechnicalDetails } from '@/components/status.tsx';
 import { TenantStatusList } from '@/components/tenant-status.tsx';
 import type { TenantStatus } from '@/components/tenant-status.tsx';
@@ -87,6 +89,8 @@ interface Props {
   tenants: TenantStatus[];
   /** The tenant that made the feature in Studio (ADR-0033); `null` for yours. */
   madeBy: TenantRef | null;
+  /** The Console's own Eachform slot route (DF-1 spike); `null` while features are off. */
+  eachform: EachformHost | null;
 }
 
 export default function Show({
@@ -99,6 +103,7 @@ export default function Show({
   environments,
   tenants,
   madeBy: maker,
+  eachform,
 }: Props) {
   const previewEnv = environments.find((environment) => environment.hasActiveContract)?.name;
   // A tenant's own feature is published from Studio through the publish policy, not approved here.
@@ -129,6 +134,12 @@ export default function Show({
             )}
           </>
         }
+      />
+
+      <ConsoleSlot
+        host={eachform}
+        name="feature.details.sidebar"
+        context={{ feature: feature.slug }}
       />
 
       <Section

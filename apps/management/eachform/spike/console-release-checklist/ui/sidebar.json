@@ -1,0 +1,15 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "gap": "sm",
+    "children": [
+      { "type": "text", "value": "Release checklist", "tone": "strong" },
+      {
+        "type": "text",
+        "value": "QA sign-off, docs updated, support briefed: check all three before you approve a publication."
+      }
+    ]
+  }
+}

@@ -25,6 +25,7 @@ pub mod contracts;
 pub mod credentials;
 pub mod decision_log;
 pub mod drafts;
+pub mod eachform_host;
 pub mod environments;
 pub mod feature_status;
 pub mod guard_evidence;

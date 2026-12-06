@@ -2,11 +2,12 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
 use laravel::{Application, inertia, model};
 
+use crate::config::console_features::ConsoleFeatures;
 use crate::config::registry::Registry;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
-use crate::services::signer;
+use crate::services::{console_runtime, signer};
 use crate::support::errors::{PreconditionFailed, Refusal, RegistryError, not_found_body};
 
 pub fn configure() -> ApplicationBuilder {
@@ -17,12 +18,17 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_services(|app| {
             app.singleton(async |app| signer::from_config(app.config().section::<Registry>()));
+            app.singleton(async |app| console_runtime::from_config(app.config().section::<ConsoleFeatures>()));
         })
         // Anything that signs checks its key, certificate and trust root at startup: a broken
         // signing configuration stops the app instead of failing the first approval.
         .booted(async |app| {
             if signer::is_configured(app.config().section::<Registry>()) {
                 app.resolve::<signer::OnlineSigner>().await?;
+            }
+            // Features in the Console are on: a broken runtime setting stops the app at startup.
+            if app.config().section::<ConsoleFeatures>().enabled {
+                app.resolve::<console_runtime::ConsoleRuntime>().await?;
             }
             laravel::Result::Ok(())
         })

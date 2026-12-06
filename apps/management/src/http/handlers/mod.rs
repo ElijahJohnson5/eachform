@@ -14,6 +14,7 @@ pub mod decisions;
 pub mod draft_diffs;
 pub mod draft_previews;
 pub mod drafts;
+pub mod eachform_host;
 pub mod environment_leases;
 pub mod environments;
 pub mod features;
