@@ -702,7 +702,7 @@ describe('slot allowlist', () => {
     );
   });
 
-  it('rejects unknown, duplicate or over-privileged actions', () => {
+  it('rejects unknown or duplicate actions, and accepts any registered one', () => {
     const { server } = build();
     expect(() => server.slot('job.a', { ...slot, actions: ['jobs.unknown'] })).toThrow(
       /action jobs.unknown is not registered/,
@@ -714,9 +714,11 @@ describe('slot allowlist', () => {
         actions: ['jobs.recordInspection', 'jobs.recordInspection'],
       }),
     ).toThrow(/listed twice/);
-    expect(() => server.slot('job.c', { ...slot, actions: ['jobs.recordInspection'] })).toThrow(
-      /needs permissions the slot does not require \(inspections.write\)/,
-    );
+    // An action keeps its own permissions: the runtime withholds a panel whose installation
+    // was not granted them.
+    expect(() =>
+      server.slot('job.c', { ...slot, actions: ['jobs.recordInspection'] }),
+    ).not.toThrow();
     const notAnArray: unknown = 'jobs.x';
     expect(() =>
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- misuse on purpose

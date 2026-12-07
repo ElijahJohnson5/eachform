@@ -280,6 +280,11 @@ Things the cases pin that are easy to get wrong:
   member. Never an outage: any 4xx (401 included) and every MACed 200, including the runtime's
   own `unavailable` outcomes.
 - Registration order matters: a slot refuses a resource that is not registered yet.
+- A slot's or page surface's allowlisted resources and actions need only be registered: each
+  keeps its own permissions, which need not be among the surface's (the runtime withholds a
+  panel or page whose installation was not granted them). A surface's own `permissions` may be
+  empty, and the catalog still offers it to authoring; only resources and actions need
+  permissions to be authorable (`surface-permissions`).
 - The catalog's `renderer.nodes` and `pageNodes` lists derive from the protocol's UI-tree schema;
   they change when the protocol adds a node.
 - Values: text orders by UTF-16 code unit, not code point or locale; text length limits count code
@@ -306,7 +311,7 @@ Things the cases pin that are easy to get wrong:
 
 | Case kind                                                              | Status                                   |
 | ---------------------------------------------------------------------- | ---------------------------------------- |
-| Contract bundle and catalog, bytes and digests                         | done (2 cases), Rust digest cross-check  |
+| Contract bundle and catalog, bytes and digests                         | done (3 cases), Rust digest cross-check  |
 | Refused registrations                                                  | done (3 cases)                           |
 | Signed slot request per trusted context                                | done                                     |
 | Signed guard request (fixed and fresh trace id, `$ref`, big numbers)   | done                                     |

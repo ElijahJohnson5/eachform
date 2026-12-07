@@ -9,9 +9,10 @@
  * to the contract by digest and has its own canonical digest, which a feature plan pins.
  *
  * A capability is `authorable` only when the provider opted it in, its permissions are known (a
- * non-empty list) and its schemas converted without warnings (their meaning is what the schema
- * says). Slots and components are never authorable; guard hooks need no permission (a guard only
- * denies; ADR-0022). Every capability left out of the authorable surface gets a diagnostic with a
+ * non-empty list, for resources and actions) and its schemas converted without warnings (their
+ * meaning is what the schema says). Components are never authorable; guard hooks need no
+ * permission (a guard only denies; ADR-0022), and neither does a surface of its own (a slot, page
+ * surface or menu: what is placed on it carries the permissions of what it reads and calls). Every capability left out of the authorable surface gets a diagnostic with a
  * fix; the provider never has to guess why.
  */
 
@@ -380,9 +381,10 @@ export function exportCatalog(
         fix(entry.kind, entry.name, 'describe its effect in catalog.effect.description'),
       );
     }
-    // A menu profile reads nothing, so a menu needs no permission (ADR-0041).
-    const needsPermissions =
-      entry.kind !== 'navigation' && entry.kind !== 'hook' && entry.menu === undefined;
+    // A menu profile reads nothing, so a menu needs no permission (ADR-0041). A slot's or page
+    // surface's own permissions may be empty: what a panel or page reads or calls carries its
+    // own, and an installer sees those on the resources and actions it is granted.
+    const needsPermissions = entry.kind === 'resource' || entry.kind === 'action';
     if (authorable && needsPermissions && entry.permissions.length === 0) {
       authorable = false;
       diagnose(

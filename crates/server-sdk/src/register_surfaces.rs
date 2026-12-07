@@ -41,20 +41,12 @@ pub(crate) fn register_page_surface<H>(
     }
     let context = compile_schema(&options.context, &format!("{label} context"))?;
     let permissions = options.permissions.clone();
-    let resources = allowlist(
-        &label,
-        "resource",
-        &options.resources,
-        &|n| registry.resource(n).map(|r| r.permissions.clone()),
-        Some(&permissions),
-    )?;
-    let actions = allowlist(
-        &label,
-        "action",
-        &options.actions,
-        &|n| registry.action(n).map(|a| a.permissions.clone()),
-        None,
-    )?;
+    let resources = allowlist(&label, "resource", &options.resources, &|n| {
+        registry.resource(n).is_some()
+    })?;
+    let actions = allowlist(&label, "action", &options.actions, &|n| {
+        registry.action(n).is_some()
+    })?;
     let records = slot_records(&label, options.records.as_ref())?;
     let fields = context_properties(&context.json);
     if let Some(record_context) = &options.record_context

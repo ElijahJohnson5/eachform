@@ -394,15 +394,16 @@ can widen what a slot exposes. Rules, checked at registration:
 
 - The default is no resources: only panels without data render.
 - Each listed resource must already be registered (register resources before slots).
-- Each listed resource's `permissions` must be a subset of the slot's `permissions`. The slot's
-  permissions are exported in the contract, so they state every permission that guards data the
-  slot can show; an installation the runtime admits to the slot holds all of them. If one
-  resource needs a scope that not every feature in the slot should need, put it in its own slot.
+- Each listed resource keeps its own `permissions`; they need not be among the slot's. The
+  contract states them on the resource, an installation is granted them separately, and the
+  runtime withholds a panel that reads a resource whose permissions its installation was not
+  granted. The slot's own `permissions` are what any panel in it needs, whatever it reads, and may
+  be empty. A page surface's `resources` and `actions` follow the same rules.
 - The allowlist is host configuration, not part of the contract or its digest.
 
 `slot(name, { actions: [...] })` is the same allowlist for actions (a form's `thenAction`, a
-`button`), with the same rules (registered first, permissions a subset of the slot's, default
-none, not in the contract). A panel whose tree names any other action is dropped
+`button`), with the same rules (registered first, each with its own permissions, default none,
+not in the contract). A panel whose tree names any other action is dropped
 (`action_not_allowed_in_slot`) and the submit route refuses it.
 
 What it cannot do: the SDK still has no view of installations, so within the allowed resources it

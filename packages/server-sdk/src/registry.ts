@@ -295,23 +295,27 @@ export interface SlotOptions<C extends SchemaSource, THost = undefined> {
   readonly description: string;
   /** Schema of the slot context hint the page passes (e.g. `{ jobId }`). Never a credential. */
   readonly context: C;
-  /** Permission scopes an installation needs to render into this slot. */
+  /**
+   * Permission scopes an installation needs to render into this slot at all, whatever its panel
+   * reads or calls. May be empty: each allowlisted resource and action keeps its own permissions.
+   */
   readonly permissions?: readonly string[];
   /**
    * Host allowlist: the registered resources that panels in this slot may request data from.
    * The slot route runs a resource for a panel only if it is listed here, whatever the runtime
    * says, so a compromised or impersonated runtime cannot widen what a slot exposes. Each must
-   * be registered before the slot, and its `permissions` must be a subset of this slot's
-   * `permissions` (so the exported contract states every permission guarding data the slot can
-   * show). Default: none, so only panels without data render. Not part of the contract.
+   * be registered before the slot. Its permissions need not be among the slot's: the contract
+   * states them on the resource, an installation is granted them separately, and the runtime
+   * withholds a panel reading a resource whose permissions its installation was not granted.
+   * Default: none, so only panels without data render. Not part of the contract.
    */
   readonly resources?: readonly string[];
   /**
    * Host allowlist: the registered actions that panels in this slot may trigger (a form's
    * `thenAction`, a `button`). Same rules as {@link resources}: each registered before the
-   * slot, its permissions a subset of the slot's, default none. A panel that references any
-   * other action is dropped, and the submit route refuses it, whatever the runtime says. Not
-   * part of the contract.
+   * slot, its permissions its own (the runtime withholds a panel whose actions its installation
+   * was not granted), default none. A panel that references any other action is dropped, and
+   * the submit route refuses it, whatever the runtime says. Not part of the contract.
    */
   readonly actions?: readonly string[];
   /**
@@ -438,13 +442,20 @@ export interface PageSurfaceOptions<C extends SchemaSource, THost = undefined> {
   readonly description: string;
   /** Schema of the page's route context (e.g. `{ jobId? }`). A hint, never a credential. */
   readonly context: C;
-  /** Permission scopes an installation needs to place pages on this surface. */
+  /**
+   * Permission scopes an installation needs to place any page on this surface, whatever the page
+   * reads or calls. May be empty: each allowlisted resource and action keeps its own permissions.
+   */
   readonly permissions?: readonly string[];
-  /** Host allowlist of the resources pages on this surface may read (as for slots). */
+  /**
+   * Host allowlist of the resources pages on this surface may read (as for slots): each keeps its
+   * own permissions, and the runtime withholds a page reading a resource whose permissions its
+   * installation was not granted.
+   */
   readonly resources?: readonly string[];
   /**
    * Host allowlist of the actions action-sequence steps on this surface's pages may call
-   * (ADR-0018). Unlike a slot's, an action may need permissions the surface does not: each
+   * (ADR-0018). As for resources, an action may need permissions the surface does not: each
    * installation is granted an action's permissions separately, and the runtime withholds a
    * page whose actions its installation was not granted. Default none.
    */

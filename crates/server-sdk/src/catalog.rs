@@ -310,8 +310,10 @@ fn capability<H>(
             ),
         ));
     }
-    // A menu profile reads nothing, so a menu needs no permission (ADR-0041).
-    let needs_permissions = kind != "navigation" && kind != "hook" && entry.menu.is_none();
+    // A menu profile reads nothing, so a menu needs no permission (ADR-0041). A slot's or page
+    // surface's own permissions may be empty: what a panel or page reads or calls carries its
+    // own, and an installer sees those on the resources and actions it is granted.
+    let needs_permissions = kind == "resource" || kind == "action";
     if authorable && needs_permissions && entry.permissions.is_empty() {
         authorable = false;
         diagnostics.push(diagnostic(

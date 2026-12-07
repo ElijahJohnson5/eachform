@@ -19,16 +19,16 @@ import { contextProperties, registerAccessClasses, slotRecords } from './server-
 import { warmUpSlotValidators } from './slot-handler.ts';
 
 /**
- * Validates a slot's resource or action allowlist: an array of distinct names of primitives
- * registered already, each needing only permissions the slot itself requires (unless
- * `slotPermissions` is `null`: a page surface's actions).
+ * Validates a slot's or page surface's resource or action allowlist: an array of distinct names
+ * of primitives registered already. Each keeps its own permissions, which need not be among the
+ * surface's: an installation is granted them separately, and the runtime withholds a panel or
+ * page whose resources or actions its installation was not granted.
  */
 function slotAllowlist(
   label: string,
   kind: 'resource' | 'action',
   names: readonly string[] | undefined,
-  registered: ReadonlyMap<string, { readonly permissions: readonly string[] }>,
-  slotPermissions: readonly string[] | null,
+  registered: ReadonlyMap<string, unknown>,
 ): ReadonlySet<string> {
   if (names === undefined) return new Set();
   const plural = `${kind}s`;
@@ -43,19 +43,9 @@ function slotAllowlist(
     if (allowed.has(name)) {
       throw new EachformConfigError(`${label}: ${kind} ${name} is listed twice`);
     }
-    const primitive = registered.get(name);
-    if (!primitive) {
+    if (!registered.has(name)) {
       throw new EachformConfigError(
         `${label}: ${kind} ${name} is not registered (register ${plural} before the slots that use them)`,
-      );
-    }
-    const missing =
-      slotPermissions === null
-        ? []
-        : primitive.permissions.filter((p) => !slotPermissions.includes(p));
-    if (missing.length > 0) {
-      throw new EachformConfigError(
-        `${label}: ${kind} ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
       );
     }
     allowed.add(name);
@@ -75,14 +65,8 @@ export function registerSlot<C extends SchemaSource, THost>(
   assertNew(state.slots, name, label);
   const context = registrationSchema(state, options.context, 'input', 'slot', name, 'context');
   const permissions = [...(options.permissions ?? [])];
-  const resources = slotAllowlist(
-    label,
-    'resource',
-    options.resources,
-    state.resources,
-    permissions,
-  );
-  const actions = slotAllowlist(label, 'action', options.actions, state.actions, permissions);
+  const resources = slotAllowlist(label, 'resource', options.resources, state.resources);
+  const actions = slotAllowlist(label, 'action', options.actions, state.actions);
   // THost only types the host's own hook; the SDK passes the host object through untouched.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
   const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
@@ -148,15 +132,8 @@ export function registerPageSurface<C extends SchemaSource, THost>(
     'context',
   );
   const permissions = [...(options.permissions ?? [])];
-  const resources = slotAllowlist(
-    label,
-    'resource',
-    options.resources,
-    state.resources,
-    permissions,
-  );
-  // Granted per installation, so not bound to the surface's own permissions (ADR-0018).
-  const actions = slotAllowlist(label, 'action', options.actions, state.actions, null);
+  const resources = slotAllowlist(label, 'resource', options.resources, state.resources);
+  const actions = slotAllowlist(label, 'action', options.actions, state.actions);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as for slots
   const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
   const slot: RegisteredSlot = {
