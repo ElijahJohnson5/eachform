@@ -4,6 +4,7 @@
 
 use eachform_protocol::{Document, validate_value};
 
+use crate::actions::{ActionRunner, MAX_ACTION_TIMEOUT_MS};
 use crate::contract::build_bundle;
 use crate::error::ConfigError;
 use crate::names::{is_error_code, is_role};
@@ -138,9 +139,17 @@ pub(crate) fn register_action<H>(
     registry: &mut Registry<H>,
     name: &str,
     options: ActionOptions,
+    runner: Option<ActionRunner<H>>,
 ) -> Result<(), ConfigError> {
     let label = format!("action {name}");
     assert_new(registry.action(name).is_some(), &label)?;
+    if let Some(runner) = &runner
+        && !(1..=MAX_ACTION_TIMEOUT_MS).contains(&runner.timeout_ms)
+    {
+        return fail(format!(
+            "{label}: timeoutMs must be an integer from 1 to {MAX_ACTION_TIMEOUT_MS}"
+        ));
+    }
     let record = RegisteredAction {
         name: name.to_owned(),
         version: options.version,
@@ -149,6 +158,7 @@ pub(crate) fn register_action<H>(
         output: compile_schema(&options.output, &format!("{label} output"))?,
         permissions: options.permissions,
         catalog: check_catalog(&label, options.catalog.as_ref())?,
+        runner,
     };
     commit(registry, &label, record, |r| &mut r.actions)
 }

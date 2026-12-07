@@ -1,11 +1,13 @@
 //! The server: built once at startup from its registrations and settings, then shared (it is a
 //! cheap `Clone`) by every request handler and guarded operation.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bytes::Bytes;
 use serde_json::Value;
 
+use crate::actions::ActionsState;
 use crate::builder::EachformServerBuilder;
 use crate::catalog::{ExportedCatalog, export_catalog};
 use crate::context::{ResolveContext, Resolved, TrustedContext};
@@ -35,6 +37,8 @@ pub(crate) struct Inner<H> {
     pub(crate) environment: String,
     pub(crate) registry: Registry<H>,
     pub(crate) runtime: Option<Arc<ResolvedRuntime>>,
+    /// The guard fleet (ADR-0021), by member name.
+    pub(crate) fleet: BTreeMap<String, Arc<ResolvedRuntime>>,
     pub(crate) index: Option<Arc<IndexCache>>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) ids: Arc<dyn Ids>,
@@ -42,6 +46,7 @@ pub(crate) struct Inner<H> {
     pub(crate) base_path: String,
     pub(crate) storage: Option<StorageService>,
     pub(crate) audit: Option<AuditSink>,
+    pub(crate) actions: ActionsState,
 }
 
 /// The Eachform host SDK for one app and environment. `H` is the host's own session or actor

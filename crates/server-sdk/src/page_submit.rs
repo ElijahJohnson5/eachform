@@ -11,7 +11,8 @@
 //! body merged with the values, cleared fields removed) → a compare-and-set write → 200 with the
 //! refreshed panel.
 //!
-//! Board moves and step sequences are not in the Rust SDK yet (DF-6): refused, nothing written.
+//! A board move goes to `page_move.rs`, a form with `steps` (an action sequence) to
+//! `sequence/`. Other page forms never trigger host actions.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -23,9 +24,12 @@ use sha2::{Digest, Sha256};
 
 use crate::browser::{RouteError, authenticate, read_browser_post, route_error};
 use crate::context::ResolveContext;
+use crate::page_move::{MoveRequest, run_move};
 use crate::pages::{admit_page, look_up_surface};
+use crate::panel_boards::find_board;
 use crate::panel_checks::{PageAccess, anchor_of, authorize_access};
 use crate::panels::{Scope, typed_panel};
+use crate::sequence::{SequenceContext, prepare_sequence, run_sequence};
 use crate::server::Inner;
 use crate::storage::{CollectionStore, StorageErrorCode};
 use crate::submit::{
@@ -145,12 +149,22 @@ async fn page_submit<H: Send + Sync>(
     let scope = Scope::page(inner, surface, &resolved, trace_id);
     let checked = checked_panel(&scope, &panel, value)?;
     let form_id = text(&body, "formId");
+    // A board move (ADR-0038): the board by id, never a form.
     if body.contains_key("move") {
-        trail.trigger = Some(("board", form_id.to_owned()));
-        return Err(route_error(
-            "unavailable",
-            "board moves are not supported yet",
-        ));
+        let board = find_board(&panel.tree, form_id)
+            .ok_or_else(|| route_error("not_found", "no such board on the page"))?;
+        trail.trigger = Some(("board", board.id.to_owned()));
+        let request = MoveRequest {
+            inner,
+            scope: &scope,
+            value,
+            panel: &panel,
+            checked: &checked,
+            body: &body,
+            board,
+            trace_id,
+        };
+        return run_move(&request, trail).await;
     }
     let form = find_form(&panel.tree.root, form_id)
         .ok_or_else(|| route_error("not_found", "no such form on the page"))?;
@@ -162,11 +176,23 @@ async fn page_submit<H: Send + Sync>(
                 "page forms cannot trigger actions",
             ));
         }
-        if submit.steps.is_some() {
-            return Err(route_error(
-                "unavailable",
-                "step sequences are not supported yet",
-            ));
+        if let Some(steps) = &submit.steps {
+            let context = SequenceContext {
+                inner,
+                scope: &scope,
+                value,
+                panel: &panel,
+                checked: &checked,
+                body: &body,
+                form,
+                form_id,
+                trace_id,
+                values: Map::new(),
+                data: Map::new(),
+                execution: String::new(),
+            };
+            let request = prepare_sequence(context, steps).await?;
+            return run_sequence(&request, trail).await;
         }
     }
 

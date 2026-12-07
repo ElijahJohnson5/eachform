@@ -158,6 +158,15 @@
           "description": "`path`: runtime requests are compared sorted by path, for a call that sends several at once. Default `arrival`.",
           "enum": ["arrival", "path"]
         },
+        "guardFleet": {
+          "description": "Guard fleet members by name, each a runtime connection to the scripted runtime with the suite's key.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9-]{1,32}$" }
+        },
+        "warmUp": {
+          "description": "Turns on the runtime warm-up probe at start (default off).",
+          "type": "boolean"
+        },
         "runtime": {
           "description": "The scripted runtime's answers, one per request in arrival order (an answer with a `path` only for a request to that path). A request beyond the script gets a 500 and fails the case.",
           "type": "array",
@@ -206,6 +215,11 @@
           "type": "integer",
           "minimum": 1,
           "description": "Pads the body with trailing spaces (the same JSON) to this many bytes: an answer over a size limit."
+        },
+        "headers": {
+          "description": "Extra response headers, sent as they are (e.g. x-eachform-guard-attestation).",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
         }
       }
     },
@@ -234,7 +248,57 @@
           "properties": {
             "hook": { "type": "string" },
             "input": true,
+            "traceId": { "type": "string" },
+            "member": {
+              "description": "Evaluate on this guard fleet member instead of the runtime.",
+              "type": "string"
+            },
+            "cancel": {
+              "description": "Cancel the evaluation `before` it starts or `during` its runtime call (with a `never` answer).",
+              "enum": ["before", "during"]
+            }
+          }
+        },
+        "invokeAction": {
+          "description": "A host action invoked from host code with the case's context. Result: `{output}` or `{error}` (the action error's problem details).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "input", "idempotencyKey"],
+          "properties": {
+            "action": { "type": "string" },
+            "input": true,
+            "idempotencyKey": { "type": "string" },
             "traceId": { "type": "string" }
+          }
+        },
+        "sweepActionResults": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tenantId"],
+          "properties": {
+            "tenantId": { "type": "string" },
+            "maxPages": { "type": "integer" }
+          }
+        },
+        "attestGuardReadiness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["member", "tenant", "hook", "challenge"],
+          "properties": {
+            "member": { "type": "string" },
+            "tenant": { "type": "string" },
+            "hook": { "type": "string" },
+            "challenge": { "type": "string" }
+          }
+        },
+        "openGuardAttestation": {
+          "description": "Result: `{claims}`, the verified claims or null.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["member", "token"],
+          "properties": {
+            "member": { "type": "string" },
+            "token": { "type": "string" }
           }
         },
         "health": { "type": "object", "maxProperties": 0 },
@@ -293,6 +357,10 @@
                 "additionalProperties": { "type": "string" }
               },
               "json": { "description": "The body; the bytes are its RFC 8785 canonical form." },
+              "text": {
+                "description": "The exact body, for a body that is not the canonical form of `json`.",
+                "type": "string"
+              },
               "signature": {
                 "description": "v1=<hex> computed with the suite's signatureVector in place of the fresh timestamp, nonce and trace id.",
                 "type": "string"
@@ -320,6 +388,11 @@
         },
         "audit": {
           "description": "The submit-audit-events the host's sink received, in order.",
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "actionAudit": {
+          "description": "The action-audit-events the host's onAudit received, in order (only when there were any).",
           "type": "array",
           "items": { "type": "object" }
         }

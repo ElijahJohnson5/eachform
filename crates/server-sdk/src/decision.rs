@@ -6,6 +6,8 @@ use eachform_protocol::{DenialReason, EvaluationOutcome};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::guard_fleet::GuardReceipt;
+
 /// Why the SDK has no valid decision from the runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SdkUnavailableKind {
@@ -63,7 +65,13 @@ pub struct Outage {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuardDecision {
     /// The runtime's verified outcome (allowed, denied or its own unavailable).
-    Runtime(EvaluationOutcome),
+    Runtime {
+        /// The outcome.
+        outcome: EvaluationOutcome,
+        /// A guard fleet member's evidence of an allowed evaluation (ADR-0021), when it attested
+        /// it.
+        receipt: Option<GuardReceipt>,
+    },
     /// No valid outcome from the runtime: blocks like a denial.
     Unavailable {
         /// Why.
@@ -91,7 +99,10 @@ impl GuardDecision {
     pub const fn is_allowed(&self) -> bool {
         matches!(
             self,
-            Self::Runtime(EvaluationOutcome::Allowed { .. }) | Self::OutageBypass { .. }
+            Self::Runtime {
+                outcome: EvaluationOutcome::Allowed { .. },
+                ..
+            } | Self::OutageBypass { .. }
         )
     }
 
@@ -99,13 +110,20 @@ impl GuardDecision {
     #[must_use]
     pub const fn outcome(&self) -> &'static str {
         match self {
-            Self::Runtime(EvaluationOutcome::Allowed { .. }) | Self::OutageBypass { .. } => {
-                "allowed"
+            Self::Runtime {
+                outcome: EvaluationOutcome::Allowed { .. },
+                ..
             }
-            Self::Runtime(EvaluationOutcome::Denied { .. }) => "denied",
-            Self::Runtime(EvaluationOutcome::Unavailable { .. }) | Self::Unavailable { .. } => {
-                "unavailable"
+            | Self::OutageBypass { .. } => "allowed",
+            Self::Runtime {
+                outcome: EvaluationOutcome::Denied { .. },
+                ..
+            } => "denied",
+            Self::Runtime {
+                outcome: EvaluationOutcome::Unavailable { .. },
+                ..
             }
+            | Self::Unavailable { .. } => "unavailable",
         }
     }
 
@@ -114,11 +132,13 @@ impl GuardDecision {
     #[must_use]
     pub fn reasons(&self) -> &[DenialReason] {
         match self {
-            Self::Runtime(
-                EvaluationOutcome::Allowed { reasons, .. }
-                | EvaluationOutcome::Denied { reasons, .. }
-                | EvaluationOutcome::Unavailable { reasons, .. },
-            ) => reasons,
+            Self::Runtime {
+                outcome:
+                    EvaluationOutcome::Allowed { reasons, .. }
+                    | EvaluationOutcome::Denied { reasons, .. }
+                    | EvaluationOutcome::Unavailable { reasons, .. },
+                ..
+            } => reasons,
             _ => &[],
         }
     }
@@ -127,11 +147,13 @@ impl GuardDecision {
     #[must_use]
     pub fn trace_id(&self) -> &str {
         match self {
-            Self::Runtime(
-                EvaluationOutcome::Allowed { trace_id, .. }
-                | EvaluationOutcome::Denied { trace_id, .. }
-                | EvaluationOutcome::Unavailable { trace_id, .. },
-            )
+            Self::Runtime {
+                outcome:
+                    EvaluationOutcome::Allowed { trace_id, .. }
+                    | EvaluationOutcome::Denied { trace_id, .. }
+                    | EvaluationOutcome::Unavailable { trace_id, .. },
+                ..
+            }
             | Self::Unavailable { trace_id, .. }
             | Self::OutageBypass { trace_id, .. } => trace_id,
         }
@@ -141,11 +163,13 @@ impl GuardDecision {
     #[must_use]
     pub const fn generation(&self) -> Option<u64> {
         match self {
-            Self::Runtime(
-                EvaluationOutcome::Allowed { generation, .. }
-                | EvaluationOutcome::Denied { generation, .. }
-                | EvaluationOutcome::Unavailable { generation, .. },
-            )
+            Self::Runtime {
+                outcome:
+                    EvaluationOutcome::Allowed { generation, .. }
+                    | EvaluationOutcome::Denied { generation, .. }
+                    | EvaluationOutcome::Unavailable { generation, .. },
+                ..
+            }
             | Self::OutageBypass { generation, .. } => Some(*generation),
             Self::Unavailable { .. } => None,
         }
@@ -155,10 +179,13 @@ impl GuardDecision {
     #[must_use]
     pub fn to_json(&self) -> Value {
         match self {
-            Self::Runtime(outcome) => {
+            Self::Runtime { outcome, receipt } => {
                 let mut value = serde_json::to_value(outcome).unwrap_or(Value::Null);
                 value["allowed"] = json!(self.is_allowed());
                 value["source"] = json!("runtime");
+                if let Some(receipt) = receipt {
+                    value["receipt"] = serde_json::to_value(receipt).unwrap_or(Value::Null);
+                }
                 value
             }
             Self::Unavailable {

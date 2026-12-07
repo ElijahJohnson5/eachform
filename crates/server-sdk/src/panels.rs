@@ -6,10 +6,9 @@
 //! deadline): resources run `authorize` then `resolve`, and record reads and queries go through
 //! the feature store for the trusted tenant and the panel's feature. A panel any of whose calls
 //! is refused, fails, finds nothing or returns invalid output is dropped (and logged under its
-//! diagnostic id), never the page.
-//!
-//! Fail closed where the Rust SDK has no port yet: aggregate queries and board moves drop the
-//! panel.
+//! diagnostic id), never the page. An aggregate query (`panel_aggregates.rs`) counts exactly the
+//! records the same list query would show; a board with moves tells the browser whether the
+//! viewer may move its cards (`boards`, `panel_boards.rs`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,6 +20,8 @@ use tokio::sync::Semaphore;
 use crate::context::{Resolved, TrustedContext};
 use crate::effects::{BoxFuture, Either, join_all, race};
 use crate::json::{MAX_JSON_DEPTH, to_json_data};
+use crate::panel_aggregates::run_aggregate;
+use crate::panel_boards::board_access;
 use crate::panel_checks::{CheckedPanel, Entry, check_panel};
 use crate::panel_records::{read_record, run_query};
 use crate::registry::{
@@ -306,8 +307,19 @@ async fn fill<H: Sync>(
             key,
             collection,
             filter,
+            aggregate: Some(aggregate),
+            ..
+        } => Ok((
+            key.clone(),
+            run_aggregate(scope, checked, feature, collection, filter, aggregate).await?,
+        )),
+        Entry::Query {
+            key,
+            collection,
+            filter,
             limit,
             order,
+            aggregate: None,
         } => Ok((
             key.clone(),
             run_query(
@@ -373,6 +385,9 @@ pub(crate) async fn run_panel<H: Sync>(
         "tree": plan.value["tree"],
         "data": data,
     });
+    if let Some(boards) = board_access(scope, &plan.panel.tree, &plan.checked) {
+        served["boards"] = boards;
+    }
     if binds_today(&plan.value["tree"]["root"]) {
         let now_ms = i64::try_from(scope.inner.clock.unix_ms()).unwrap_or(i64::MAX);
         let Some(now) = request_day(now_ms, scope.context.time_zone.as_deref()) else {

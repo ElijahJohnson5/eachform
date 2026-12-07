@@ -24,6 +24,9 @@ server. It does not pin log wording, timing or internal structure.
 | `submit.json`                       | operation | Submit and page-submit routes: field checks, writes, conflicts, replays, audit     |
 | `storage.json`                      | operation | The stored layout itself: keys, escaped and hashed indexes, envelopes, registry    |
 | `regions.json`                      | operation | `resolveRegion` and `resolveNavigation`: layouts, menu profiles, preview           |
+| `actions.json`                      | operation | Buttons, `thenAction`, host `invoke`: authorize, run, idempotency, audit, sweep    |
+| `sequences.json`                    | operation | Board moves and step sequences on page forms: journal, partial outcomes, retries   |
+| `guard-fleet.json`                  | operation | Guards on fleet members, receipts, readiness attestations, cancellation, warm-up   |
 | `values/*.json`                     | values    | `@eachform/protocol/values` functions the SDK runs server-side                     |
 | `schemas/cases.schema.json`         | schema    | Every case file (contract, operation and values suites)                            |
 | `schemas/registrations.schema.json` | schema    | Registrations documents                                                            |
@@ -45,8 +48,11 @@ matters: a slot refuses a resource that is not registered yet). The TS driver is
 Behaviour is declared, not coded:
 
 - `authorize`: `allow` (returns exactly true), `deny` (false) or `throw` (throws). Absent: allow.
+  An action's `authorize` may also be `never`: it never settles (the runner then advances the
+  SDK's deadline clock past the action's `timeoutMs`).
 - A resource's `resolve`: the value it resolves to; `null` means not found. Default `{}`.
-- An action's `run`: the value it returns. Default `{}`.
+- An action's `run`: the value it returns. Default `{}`. `runs`: `return` (default), `throw`
+  (throws) or `never` (never settles, like `authorize: never`).
 - A schema position holds JSON Schema as it is, or `{"$protocolSchema": "<document>"}` for the
   SDK's bundled protocol schema of that name (TS: `protocolSchema(name)`).
 - Navigation `pages.href` is a string with `{slug}` standing for the page's slug.
@@ -64,7 +70,7 @@ recorded value **byte for byte**, and its digest the recorded `sha256:` digest.
 `crates/protocol/tests/host_sdk_contract.rs` recomputes those digests with the Rust
 canonicalizer, validates both documents and round-trips them through the typed Rust documents.
 
-### Operation cases (runtime calls, fail closed, installation index, handlers, pages, submit, storage, regions)
+### Operation cases (runtime calls, fail closed, installation index, handlers, pages, submit, storage, regions, actions, sequences, guard fleet)
 
 Each file has `server` (the runtime key id and secret the SDK signs with; the origins the browser
 routes allow), a `signatureVector` and `cases`. A case gives:
@@ -83,10 +89,23 @@ routes allow), a `signatureVector` and `cases`. A case gives:
   (`eachform/v1/…`). Only a case with `store` configures storage and a submit audit sink.
 - `requestOrder` (optional): `"path"` sorts the observed runtime requests by path (stably)
   before comparing: for calls that send several requests at once.
+- `guardFleet` (optional): guard fleet member names. Each member is a runtime connection to the
+  same scripted runtime with the suite's key and secret (so a member's requests look like the
+  default runtime's), its own warm-up off.
+- `warmUp` (optional): turns on the SDK's runtime warm-up probe (an unsigned `GET /v1/health` at
+  start, 1 s). Such a case uses `requestOrder: "path"`: the probe and the call race.
 - `call`: one of
   - `handler`: a browser request `{method, path, headers, json | text}` to the SDK's same-origin
     handler (origin `https://app.example.test`);
-  - `guard`: `{hook, input, traceId?}` evaluated with the case's context;
+  - `guard`: `{hook, input, traceId?, member?, cancel?}` evaluated with the case's context;
+    `member` names a guard fleet member, `cancel` cancels the evaluation `before` it starts or
+    `during` it (once the runtime got the request, which is scripted `never`);
+  - `invokeAction`: `{action, input, idempotencyKey, traceId?}`: host code invokes a registered
+    action with the case's context; the result is `{output}` or `{error}` (the problem details of
+    the action error);
+  - `sweepActionResults`: `{tenantId, maxPages?}`;
+  - `attestGuardReadiness`: `{member, tenant, hook, challenge}`;
+  - `openGuardAttestation`: `{member, token}`; the result is `{claims}` (`null`: not valid);
   - `health`: the runtime health probe;
   - `refreshInstallationIndex`: one index refresh;
   - `resolvePage`: `{surface, path | slug, pageContext}` for the case's context (`null`: signed out);
@@ -100,22 +119,28 @@ routes allow), a `signatureVector` and `cases`. A case gives:
     of that JSON. The request signature must verify under the suite's key, and `signature` is the
     signature with `signatureVector`'s timestamp, nonce and trace id in place of the fresh ones:
     an SDK with a test seam for its clock and nonce can compare it byte for byte; one without
-    still has to match everything else.
+    still has to match everything else. A request whose body is not canonical JSON (the TS SDK's
+    `guard-readiness` body is `{"tenant","hook","challenge"}` in that order) also records its
+    exact body as `text`.
   - `response`: the handler's status, the listed headers, and its JSON body.
   - `decision`: the guard decision (`allowed`, `source`, `outcome`, `unavailable.kind`, `reasons`,
     `generation`, `traceId`, `outage`).
   - `health`: the health result.
   - `refresh`: the refresh result (`stored`, `rejected` with the verification error code as
     `detail`, `not_found` or `failed`).
-  - `result`: what a `resolvePage`, `listNavigation`, `resolveRegion` or `resolveNavigation` call
+  - `result`: what a `resolvePage`, `listNavigation`, `resolveRegion`, `resolveNavigation`,
+    `invokeAction`, `sweepActionResults`, `attestGuardReadiness` or `openGuardAttestation` call
     returned, as plain JSON.
   - `store` (cases with `store`): every entry after the call, in the seeding format; a value is
     `json` when its UTF-8 text parses as a JSON object (compared as parsed JSON, so member order
     is not pinned), else `text`.
   - `audit` (cases with `store`): the `submit-audit-event`s the sink received, in order.
+  - `actionAudit` (cases with `store`, when any): the `action-audit-event`s the action audit sink
+    (`onAudit`) received, in order; `durationMs` is `<any>`.
 
-Run the server with the runtime `warmUp` probe off and nothing else configured (storage and the
-audit sink only for a case with `store`). The runner settings in
+Run the server with the runtime `warmUp` probe off (unless the case turns it on) and nothing else
+configured (storage, the submit audit sink and the action audit sink only for a case with
+`store`, guard fleet members only for a case with `guardFleet`). The runner settings in
 `tests/host-conformance/src/operations.ts` are the reference.
 
 #### The scripted runtime
@@ -135,6 +160,7 @@ what it got. An answer has:
 | `behavior` | `answer` (default), `never` (no answer; the runner advances the SDK's deadline clock), `close` (drop) |
 | `path`     | Answer only a request to this path (e.g. `/v1/resolve-navigation`)                                    |
 | `padTo`    | Pad the body with spaces to this many bytes (a body over a size limit), before the MAC                |
+| `headers`  | Extra response headers (e.g. `x-eachform-guard-attestation`), sent before the MAC headers             |
 
 The response MAC is the one the runtime sends (`x-eachform-response-signature`, HKDF-derived key,
 see `packages/server-sdk/src/fake-runtime-auth.ts`). A request beyond the script gets a 500 and
@@ -144,7 +170,10 @@ The scripted runtime reuses its request verification and response MAC.
 
 `never`: the TS runner uses the SDK's manual deadline clock (`useManualDeadlines()` from
 `@eachform/server/testing`) and advances it 60 s once the request arrived. Another SDK needs some
-way to make its deadline elapse without waiting; that is the one test seam the suite expects.
+way to make its deadline elapse without waiting; that is the one test seam the suite expects. A
+host callback that never settles (`authorize: never`, `runs: never`) is handled the same way: the
+driver signals that it stalled and the runner advances the clock. With `cancel: during` the runner
+cancels the call instead of advancing the clock.
 
 ### Values cases (`values/*.json`)
 
@@ -170,6 +199,9 @@ value: `<traceId>` (32 lowercase hex; binds, so every `<traceId>` of one case is
 `<traceId2>` and `<traceId3>` bind like `<traceId>`, for a call that uses several trace ids (a
 menu's own call, a page's second resolution). `<instant>` (`YYYY-MM-DDTHH:MM:SS.mmmZ`) and `<day>`
 (`YYYY-MM-DD`) stand for times the SDK took from its clock (record timestamps, `now.today`).
+`<epochMs>` stands for a time in milliseconds since the epoch that the SDK took from its own
+clock and stored (an idempotency entry's `expiresAt`, a sequence journal's `createdAt`): any safe
+integer of at least 10^12. Times a case seeded are kept literally.
 A case that passes a `traceId` gets it back literally. Objects match by exact key set; numbers by
 value.
 
@@ -239,40 +271,51 @@ Things the cases pin that are easy to get wrong:
 
 ## Checklist
 
-| Case kind                                                             | Status                                   |
-| --------------------------------------------------------------------- | ---------------------------------------- |
-| Contract bundle and catalog, bytes and digests                        | done (2 cases), Rust digest cross-check  |
-| Refused registrations                                                 | done (3 cases)                           |
-| Signed slot request per trusted context                               | done                                     |
-| Signed guard request (fixed and fresh trace id, `$ref`, big numbers)  | done                                     |
-| Guard input refused before the runtime                                | done                                     |
-| Health probe                                                          | done                                     |
-| Fail closed: missing, wrong-key, wrong-key-id MAC                     | done (slot and guard)                    |
-| Fail closed: timeout, dropped connection                              | done (slot and guard)                    |
-| Fail closed: 4xx, 5xx, authenticated and not                          | done (slot and guard)                    |
-| Fail closed: malformed, BOM, duplicate members, schema, trace id      | done (slot and guard)                    |
-| Runtime `unavailable` outcomes                                        | done                                     |
-| Installation index: stored, every rejection, not found, failed        | done                                     |
-| Outage bypass and its limits                                          | done                                     |
-| Slot route protections (CSRF, origin, type, size, parse, method)      | done                                     |
-| Per-panel host authorization and allowlists                           | done                                     |
-| Values: evaluate/test, field values, stored values, order, day, dates | done; Rust: all 158 in `crates/protocol` |
-| Page, page-submit and submit routes                                   | done; Rust passes all                    |
-| Feature storage (layout, CAS, replays, registry, limits)              | done; Rust passes all, also on Postgres  |
-| Regions and navigation resolution                                     | done; Rust passes all                    |
-| Submit audit events                                                   | done                                     |
-| Response and input size limits                                        | done                                     |
-| Actions (buttons, `thenAction`), guard fleet, log events              | TODO (DF-6)                              |
+| Case kind                                                              | Status                                   |
+| ---------------------------------------------------------------------- | ---------------------------------------- |
+| Contract bundle and catalog, bytes and digests                         | done (2 cases), Rust digest cross-check  |
+| Refused registrations                                                  | done (3 cases)                           |
+| Signed slot request per trusted context                                | done                                     |
+| Signed guard request (fixed and fresh trace id, `$ref`, big numbers)   | done                                     |
+| Guard input refused before the runtime                                 | done                                     |
+| Health probe                                                           | done                                     |
+| Fail closed: missing, wrong-key, wrong-key-id MAC                      | done (slot and guard)                    |
+| Fail closed: timeout, dropped connection                               | done (slot and guard)                    |
+| Fail closed: 4xx, 5xx, authenticated and not                           | done (slot and guard)                    |
+| Fail closed: malformed, BOM, duplicate members, schema, trace id       | done (slot and guard)                    |
+| Runtime `unavailable` outcomes                                         | done                                     |
+| Installation index: stored, every rejection, not found, failed         | done                                     |
+| Outage bypass and its limits                                           | done                                     |
+| Slot route protections (CSRF, origin, type, size, parse, method)       | done                                     |
+| Per-panel host authorization and allowlists                            | done                                     |
+| Values: evaluate/test, field values, stored values, order, day, dates  | done; Rust: all 158 in `crates/protocol` |
+| Page, page-submit and submit routes                                    | done; Rust passes all                    |
+| Feature storage (layout, CAS, replays, registry, limits)               | done; Rust passes all, also on Postgres  |
+| Regions and navigation resolution                                      | done; Rust passes all                    |
+| Submit audit events                                                    | done                                     |
+| Response and input size limits                                         | done                                     |
+| Aggregates in query panels (bounded scan, `truncated`, grouping)       | done; Rust passes all                    |
+| Actions: buttons, `thenAction`, allowlist, `invoke`, timeout, audit    | done (29 cases); Rust passes all         |
+| Action idempotency: replays, `unknown`, quota, sweep                   | done; Rust passes all, also on Postgres  |
+| Board moves and step sequences (journal, partial outcomes, retries)    | done (24 cases); Rust passes all         |
+| Guard fleet: member guards, receipts, readiness, cancellation, warm-up | done (19 cases); Rust passes all         |
 
-## TODO for DF-6
+Pass counts (DF-6): the TS runner passes all 475 tests (every case in every file). The Rust
+runner (`crates/server-sdk/tests/conformance`) passes every operation case: runtime-calls 12,
+fail-closed 39, installation-index 25, handlers 16, pages 44, submit 39, storage 16, regions 21,
+actions 29, sequences 24, guard-fleet 19, plus the 5 contract cases; the cases with a `store` also
+on Postgres. The values files run in `crates/protocol` (all 158).
 
-Cases not written yet, each with what it needs:
+## Out of scope
 
-1. **Actions called from panels**: buttons and a form's `thenAction` on submit; the `actions`
-   allowlist, action `authorize` and `run` failures, `timeoutMs`, and the action audit event.
-   The Rust SDK refuses these submits `unavailable` today.
-2. **Board moves and step sequences** on page forms (the Rust SDK refuses them `unavailable`).
-3. **Aggregates** in query panels (the Rust SDK drops such a panel, `aggregates_unsupported`).
-4. **Guard fleet**: several hooks and runtimes, retries if any, cancellation (`cancelled`).
-5. **Log events**: if the event names and fields become part of the contract, an expectation
-   member for them (the TS runner already records them: `Observed.logs`).
+Nothing is left to do for host SDKs. These are deliberately not pinned:
+
+- **Log events.** Event names and fields are not part of the contract (the TS runner records
+  them as `Observed.logs`, and nothing compares them). If they ever are, add an expectation
+  member for them.
+- **Timing and retries.** Latency budgets are the timing suite's (`mise run test:timing`), not
+  this one's; the SDKs do not retry guard calls, so there is nothing to pin.
+- **`visible` callbacks on menu entries.** A TS-only host callback (arbitrary host code, not
+  data); the Rust SDK filters entries by roles only.
+- **Waiting for a pending warm-up.** TS guards wait for it (at most 1 s, before their deadline);
+  the Rust SDK's guards do not. The cases pin the probe's request, not the wait.
