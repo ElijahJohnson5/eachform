@@ -4,7 +4,10 @@
 //! - `POST sessions` needs the broker token; it answers a session token bound to the tenant and
 //!   actor in the exchange, and records the exchange.
 //! - With that token: `GET capabilities` (for the bound tenant and actor), `GET features`,
-//!   `POST offers/{id}/publication`, `POST drafts`; `GET conversations/{id}` is a 404.
+//!   `POST offers/{id}/publication`, `POST drafts`; `GET conversations/{id}` is a 404, except
+//!   for [`SAVED_CONVERSATION`]: a conversation with saved draft 2 that [`saved_by`]'s actor
+//!   started, listed by `GET conversations` and checked by `POST conversations/{id}/candidates`
+//!   (DF-8d).
 //! - Anything else, or a bad token, is a 401.
 
 use std::collections::HashMap;
@@ -18,6 +21,13 @@ use tokio::net::{TcpListener, TcpStream};
 pub const BROKER_TOKEN: &str = "efm_broker_console_studio_test";
 pub const ENVIRONMENT_ID: &str = "01980000-0000-7000-8000-00000000c0de";
 pub const PUBLICATION_ID: &str = "01980000-0000-7000-8000-0000000000aa";
+pub const SAVED_CONVERSATION: &str = "01980000-0000-7000-8000-0000000000c2";
+pub const SAVED_DRAFT: u64 = 2;
+
+/// Who started [`SAVED_CONVERSATION`] (the actor id the relay exchanges for, a user id).
+static DRAFTER: Mutex<String> = Mutex::new(String::new());
+/// Every build input the relay sent for the saved conversation.
+static BUILDS: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
 static LISTENER: OnceLock<Mutex<Option<StdListener>>> = OnceLock::new();
 /// Every session exchange (its JSON body), in order.
@@ -53,6 +63,57 @@ pub fn exchanges() -> Vec<Value> {
 
 pub fn calls() -> Vec<(String, String)> {
     CALLS.lock().unwrap().clone()
+}
+
+/// Says who started the saved conversation.
+pub fn saved_by(actor: &str) {
+    *DRAFTER.lock().unwrap() = actor.to_owned();
+}
+
+pub fn builds() -> Vec<Value> {
+    BUILDS.lock().unwrap().clone()
+}
+
+fn digest(c: char) -> String {
+    format!("sha256:{}", c.to_string().repeat(64))
+}
+
+/// The saved conversation, as the control plane shows it to `tenant`.
+fn saved_conversation(tenant: &str, candidates: &Value) -> Value {
+    json!({
+        "id": SAVED_CONVERSATION,
+        "tenant": tenant,
+        "feature": "app-directory",
+        "version": 4,
+        "state": "previewing",
+        "base": {
+            "version": "1.0.0",
+            "artifactDigest": digest('a'),
+            "manifestDigest": digest('b'),
+            "installedAt": null,
+            "origin": { "kind": "provider" },
+            "plan": null,
+            "problem": null,
+        },
+        "installed": {
+            "artifactDigest": digest('a'),
+            "version": "1.0.0",
+            "origin": { "kind": "provider" },
+            "cause": "provider_installed",
+        },
+        "pins": { "catalog": digest('c'), "contract": digest('d') },
+        "authorTurns": 2,
+        "maxAuthorTurns": 20,
+        "turns": [],
+        "draft": {
+            "version": SAVED_DRAFT,
+            "plan": { "pages": {} },
+            "planDigest": digest('e'),
+            "manifestDigest": digest('f'),
+            "briefDigest": digest('1'),
+        },
+        "candidates": candidates,
+    })
 }
 
 fn sessions() -> &'static Mutex<HashMap<String, (String, String)>> {
@@ -146,6 +207,33 @@ async fn answer(mut stream: TcpStream) {
             }),
         ),
         ("GET", "features") => (200, json!({ "features": [] })),
+        ("GET", "conversations") => (
+            200,
+            json!({
+                "tenant": tenant,
+                "drafts": [{
+                    "conversation": SAVED_CONVERSATION, "feature": "app-directory",
+                    "name": "Application directory", "draftVersion": SAVED_DRAFT,
+                    "savedAt": "2026-12-06T09:30:00.123456Z",
+                    "yours": *DRAFTER.lock().unwrap() == actor,
+                }],
+            }),
+        ),
+        ("GET", p) if p == format!("conversations/{SAVED_CONVERSATION}") => {
+            (200, saved_conversation(&tenant, &json!([])))
+        }
+        ("POST", p) if p == format!("conversations/{SAVED_CONVERSATION}/candidates") => {
+            let build: Value = serde_json::from_slice(&request.body).unwrap_or_default();
+            BUILDS.lock().unwrap().push(build);
+            let candidate = json!({
+                "id": "01980000-0000-7000-8000-0000000000dd", "draftVersion": SAVED_DRAFT,
+                "planDigest": digest('e'), "manifestDigest": digest('f'), "state": "building",
+                "build": { "id": "01980000-0000-7000-8000-0000000000bb", "state": "queued" },
+                "artifactDigest": null, "reportDigest": null, "offer": null, "code": null,
+                "reason": null, "publication": null,
+            });
+            (201, saved_conversation(&tenant, &json!([candidate])))
+        }
         ("POST", p) if p.starts_with("offers/") && p.ends_with("/publication") => {
             (201, json!({ "id": PUBLICATION_ID, "state": "pending_review" }))
         }

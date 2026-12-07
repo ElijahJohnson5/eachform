@@ -32,6 +32,7 @@ pub const FEATURE: &str = "installation-compliance";
 pub mod blank;
 pub mod candidates;
 pub mod console;
+pub mod fake_engine;
 pub mod fake_guards;
 pub mod fake_pages;
 pub mod fake_plane;
