@@ -33,7 +33,7 @@ import type { ProbeResult, ProbeUserRequest } from './probe.ts';
 import { requireProject } from './project.ts';
 import type { Project } from './project.ts';
 import { clientFor, whoAmI } from './session.ts';
-import { grantFlags, installedWarnings } from './unreachable-ui.ts';
+import { grantFlags, installedWarnings, recordOperations } from './unreachable-ui.ts';
 import type { TenantWarning } from './unreachable-ui.ts';
 
 const LABEL = { ok: 'ok  ', warn: 'warn', fail: 'FAIL', skip: '--  ' } as const;
@@ -205,8 +205,9 @@ async function controlPlaneChecks(invocation: Invocation, project: Project): Pro
 }
 
 /**
- * Installed features with UI the runtime always withholds for a permission (DF-1): one warning
- * each, with the control plane's remedy as the fix. Never a failure: grants can change later.
+ * Installed features with UI the runtime always withholds for a permission (DF-1) or for records
+ * the installation does not grant (DF-7c): one warning each, with the control plane's remedy as
+ * the fix. Never a failure: grants can change later.
  */
 export async function unreachableFindings(
   client: ManagementClient,
@@ -225,7 +226,12 @@ export async function unreachableFindings(
     return [ok(id, 1, `no installed feature in ${app}/${environment} has UI that never shows`)];
   }
   return warnings.map((warning) => {
-    const flags = grantFlags(warning);
+    // `--operations` sets a collection's operations exactly: one value for every warning of
+    // this installation.
+    const installation = warnings.filter(
+      (other) => other.tenant === warning.tenant && other.feature === warning.feature,
+    );
+    const flags = grantFlags(warning, recordOperations(installation));
     return problem(
       'warn',
       id,

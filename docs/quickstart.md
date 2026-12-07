@@ -357,7 +357,8 @@ Changes are shown before they are made and asked on a terminal; `--yes` skips th
 `--digest` pins the artifact in CI (without a terminal and without `--yes` nothing changes).
 
 `ship` warns, before it asks, about a panel or page that would never show: its slot or page
-surface needs a permission the feature does not request, or that you did not `--grant`. It still
+surface needs a permission the feature does not request, or that you did not `--grant`, or it
+reads or writes records you did not grant with `--collection` and `--operations`. It still
 installs (grants can change later); the warning says what to do, for example
 `fix: Grant jobs.read. (--grant jobs.read)`. `eachform doctor` lists installed features in that
 state (`EF0165`).
