@@ -11,6 +11,7 @@ pub mod host;
 pub mod resources;
 pub mod schemas;
 pub mod storage;
+pub mod submit_audit;
 
 use crate::actions::access::Member;
 use crate::models::Organization;

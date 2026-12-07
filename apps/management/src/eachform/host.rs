@@ -5,16 +5,20 @@
 //! The switch itself is logged at startup and audited when it changes: turning features off
 //! where they were on is the break-glass (plan §5.2), and the audit log says when it happened.
 
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::{Arc, OnceLock};
 
-use eachform_server::{EachformServer, EachformServerBuilder, RuntimeConfig};
+use eachform_server::protocol::signature::TrustRoot;
+use eachform_server::{EachformServer, EachformServerBuilder, InstallationIndexOptions, RuntimeConfig};
 use laravel::container::Inject;
 use serde_json::json;
 
 use crate::actions::access::{Actor, Trace};
 use crate::actions::audit;
 use crate::config::console_features::{ConsoleFeatures, Switch};
+use crate::config::registry::Registry;
 use crate::eachform::ConsoleSession;
+use crate::eachform::submit_audit::ConsoleSubmitAudit;
 use crate::eachform::{contract, storage};
 use crate::models::{AuditEvent, Organization};
 use crate::support::errors::RegistryError;
@@ -31,6 +35,28 @@ const SWITCH_ACTION: &str = "console.features.";
 #[derive(Debug, Clone)]
 pub struct ConsoleHost {
     pub server: EachformServer<ConsoleSession>,
+    /// The installation index refresh, started by the first request that uses the SDK (not at
+    /// startup: `migrate` and `console:setup` boot the app too and never serve).
+    index_refresh: Arc<OnceLock<()>>,
+}
+
+impl ConsoleHost {
+    pub fn new(server: EachformServer<ConsoleSession>) -> Self {
+        Self {
+            server,
+            index_refresh: Arc::new(OnceLock::new()),
+        }
+    }
+
+    /// Starts the background refresh of the installation index once per process (nothing when
+    /// no index is configured).
+    fn start_index_refresh(&self) {
+        self.index_refresh.get_or_init(|| {
+            if self.server.spawn_installation_index_refresh().is_some() {
+                tracing::info!(target: "eachform.console", "refreshing the installation index");
+            }
+        });
+    }
 }
 
 /// The Console's registrations for `app_id`/`environment`, mounted at [`BASE_PATH`] and
@@ -87,16 +113,46 @@ pub fn from_config(config: &ConsoleFeatures) -> laravel::Result<ConsoleHost> {
         .filter(|path| !path.is_empty())
         .map(Into::into);
     let storage = storage::connect(config.storage_database_url.as_deref().unwrap_or_default()).map_err(fail)?;
-    let builder = builder(&config.app_id, &config.environment, &origins)
+    let mut builder = builder(&config.app_id, &config.environment, &origins)
         .runtime(runtime)
-        .storage(Arc::new(storage));
+        .storage(Arc::new(storage))
+        .on_submit_audit(ConsoleSubmitAudit);
+    if let Some(index) = installation_index(config).map_err(fail)? {
+        builder = builder.installation_index(index);
+    }
     let server = build(builder).map_err(fail)?;
-    Ok(ConsoleHost { server })
+    Ok(ConsoleHost::new(server))
 }
 
-/// The shared instance (features on only).
+/// The installation index settings, when `EACHFORM_CONSOLE_ENVIRONMENT_ID` names the
+/// environment; it then needs the trust root the index's signatures chain to.
+fn installation_index(config: &ConsoleFeatures) -> Result<Option<InstallationIndexOptions>, String> {
+    let Some(environment_id) = config
+        .environment_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    else {
+        return Ok(None);
+    };
+    let Some(path) = laravel::config().section::<Registry>().trust_root_file.clone() else {
+        return Err(
+            "EACHFORM_CONSOLE_ENVIRONMENT_ID is set, so the installation index needs EACHFORM_TRUST_ROOT_FILE"
+                .to_owned(),
+        );
+    };
+    let trust_root = TrustRoot::read(Path::new(&path)).map_err(|_| format!("the trust root {path} cannot be read"))?;
+    Ok(Some(InstallationIndexOptions::new(
+        trust_root,
+        environment_id.to_ascii_lowercase(),
+    )))
+}
+
+/// The shared instance (features on only). The first call starts the index refresh.
 pub async fn resolve() -> laravel::Result<Inject<ConsoleHost>> {
-    laravel::resolve::<ConsoleHost>().await
+    let host = laravel::resolve::<ConsoleHost>().await?;
+    host.start_index_refresh();
+    Ok(host)
 }
 
 /// Logs the switch at startup and audits it when it changed since the last start. Never fails
