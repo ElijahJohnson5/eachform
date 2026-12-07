@@ -18,6 +18,7 @@ use crate::actions::audit;
 use crate::config::console_features::{ConsoleFeatures, Switch};
 use crate::config::registry::Registry;
 use crate::eachform::ConsoleSession;
+use crate::eachform::action_audit::ConsoleActionAudit;
 use crate::eachform::submit_audit::ConsoleSubmitAudit;
 use crate::eachform::{contract, storage};
 use crate::models::{AuditEvent, Organization};
@@ -116,7 +117,8 @@ pub fn from_config(config: &ConsoleFeatures) -> laravel::Result<ConsoleHost> {
     let mut builder = builder(&config.app_id, &config.environment, &origins)
         .runtime(runtime)
         .storage(Arc::new(storage))
-        .on_submit_audit(ConsoleSubmitAudit);
+        .on_submit_audit(ConsoleSubmitAudit)
+        .on_audit(ConsoleActionAudit);
     if let Some(index) = installation_index(config).map_err(fail)? {
         builder = builder.installation_index(index);
     }

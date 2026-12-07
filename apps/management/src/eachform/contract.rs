@@ -4,24 +4,25 @@
 //! one the Console serves.
 //!
 //! - **Read-only** (D5): seven list resources, each authorized with the member's own
-//!   abilities and scoped to their organization; one action, `features.addNote`, declared in
-//!   the contract only (invoking it is DF-6).
+//!   abilities and scoped to their organization; one action, `features.addNote`
+//!   (`notes.rs`), which pages of `custom.page` may call.
 //! - **Slots** on the feature page, the review page and the overview; the `custom.page`
 //!   surface; the main menu; the overview's `overview.main` region.
-//! - **Guard hooks** only on `publication.approve` and `installation.install` (wiring them
-//!   into their transactions is DF-6/DF-7b).
+//! - **Guard hooks** only on `publication.approve` and `installation.install`, evaluated inside
+//!   those writes' transactions (`guards.rs`).
 //! - **D4**: no hook and no region ever sits on a recovery path ([`RECOVERY_PATHS`]); the
 //!   check runs on every build, so such a registration stops the Console at startup.
 
 use std::sync::Arc;
 
 use eachform_server::{
-    AccessClassOptions, ActionOptions, Anchor, CatalogOptions, ComponentOptions, EachformServerBuilder, HookOptions,
-    NavEntry, NavPages, NavigationOptions, PageNavigation, PageSurfaceOptions, RegionOptions, ResourceOptions,
-    SlotOptions,
+    AccessClassOptions, ActionOptions, ActionRunner, Anchor, CatalogOptions, ComponentOptions, EachformServerBuilder,
+    HookOptions, NavEntry, NavPages, NavigationOptions, PageNavigation, PageSurfaceOptions, RegionOptions,
+    ResourceOptions, SlotOptions,
 };
 use serde_json::Value;
 
+use crate::eachform::notes::{self, AddNote};
 use crate::eachform::resources::{ConsoleResource, Kind};
 use crate::eachform::schemas;
 use crate::eachform::{ConsoleSession, access};
@@ -118,7 +119,11 @@ pub fn register(builder: EachformServerBuilder<ConsoleSession>) -> EachformServe
         builder = builder.resource(kind.name(), resource(kind));
     }
     builder
-        .action("features.addNote", add_note())
+        .action_with(
+            notes::ACTION,
+            add_note(),
+            ActionRunner::new(AddNote).timeout_ms(notes::TIMEOUT_MS),
+        )
         .hook("publication.approve", approve())
         .hook("installation.install", install())
         .slot(
@@ -181,9 +186,15 @@ fn add_note() -> ActionOptions {
         input: schemas::add_note_input(),
         output: schemas::add_note_output(),
         permissions: vec!["features.notes.write".to_owned()],
+        // Authorable, but the Console's own publish policy reviews every page that uses it: no
+        // rule lets an action go live unreviewed until a provider switches it on.
         catalog: Some(CatalogOptions {
+            authorable: Some(true),
+            meaning: Some(
+                "Adds a note, visible to every member of the organization, to one of an application's features, named by the application's and the feature's slugs. Owners, engineers and publishers may add notes; viewers may not.".to_owned(),
+            ),
             effect: Some("Adds one note to the feature; nothing else changes.".to_owned()),
-            roles: Some(vec!["owner".to_owned(), "engineer".to_owned(), "publisher".to_owned()]),
+            roles: Some(access::WRITERS.iter().map(|&role| role.to_owned()).collect()),
             ..CatalogOptions::default()
         }),
     }
@@ -195,6 +206,10 @@ fn hook(description: &str, input: Value) -> HookOptions {
         description: description.to_owned(),
         input,
         deadline_ms: 100,
+        catalog: Some(CatalogOptions {
+            authorable: Some(true),
+            ..CatalogOptions::default()
+        }),
         ..HookOptions::default()
     }
 }
@@ -227,10 +242,11 @@ fn slot(description: &str, context: Value) -> SlotOptions<ConsoleSession> {
 fn custom_page() -> PageSurfaceOptions<ConsoleSession> {
     PageSurfaceOptions {
         version: VERSION.to_owned(),
-        description: "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, and read and write feature records only through the app-records access class.".to_owned(),
+        description: "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, read and write feature records only through the app-records access class, and may add notes to a feature (features.addNote).".to_owned(),
         context: schemas::optional_app(),
         permissions: read_only(),
         resources: resource_names(),
+        actions: vec![notes::ACTION.to_owned()],
         navigation: Some(PageNavigation {
             placement: "main".to_owned(),
             description: "An entry in the Console's main menu".to_owned(),

@@ -39,7 +39,7 @@ pub use environment::{
     MIN_TEST_LEASE_SECONDS,
 };
 pub use external_tenant::{ExternalTenant, ExternalTenantFactory};
-pub use feature::{Feature, FeatureDraft, FeatureFactory};
+pub use feature::{Feature, FeatureDraft, FeatureFactory, FeatureNote};
 pub use guard::{EvidenceOutcome, GuardEvidence, GuardRollout, GuardSuite, RolloutState};
 pub use installation::{DesiredState, Installation, TurnedOffBy};
 pub use invitation::Invitation;

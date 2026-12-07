@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::actions::console_reviews::TenantRef;
 use crate::actions::feature_status::{self, FeatureSummary, TenantStatus};
 use crate::actions::{builds, drafts, environments, releases};
+use crate::eachform::notes::{self, NoteView};
 use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, OrgContext};
 use crate::models::{BuildRun, BuildStatus, Environment, Feature, FeatureDraft, User};
@@ -93,6 +94,8 @@ pub struct ShowProps {
     pub tenants: Vec<TenantStatus>,
     /// The tenant that made the feature in Studio (ADR-0033); `None` for the provider's.
     pub made_by: Option<TenantRef>,
+    /// Internal notes the organization's own Console features added (`features.addNote`).
+    pub notes: Vec<NoteView>,
 }
 
 #[derive(Debug, Serialize)]
@@ -205,6 +208,7 @@ pub async fn show(
             environments: environments.iter().map(build_target).collect(),
             tenants,
             made_by: feature_status::made_by(&feature).await?,
+            notes: notes::of_feature(organization.id, &feature).await?,
             feature,
         },
     ))
