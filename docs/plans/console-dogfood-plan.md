@@ -277,6 +277,15 @@ and hiding drafting in Studio, so a publisher sees no prompt (D8); authoring nam
 FieldOps; `console:setup` sets **Recommended** with no action switched on (D5) and never changes a
 policy a person saved; `.env.example` lists the Console's settings.
 
+**DF-9** (`wp/df-9-dogfood-proof`, done, `docs/dogfood/report.md`): `console-dogfood.e2e.ts` runs
+§3 in Chromium from the Console's own UI on its own stack: a release checklist drafted, previewed
+and live under Recommended, ticked through the storage role; Studio refusing a guard; Eachform's
+release guard as a template, reviewed in the Console with its evidence; the guard refusing
+Northwind's approval in plain words; switching unguarded; break-glass off and on; Birch unchanged.
+Two parts of §3 do not hold yet: no guard can read the checklist, so the guard is a stand-in that
+refuses major releases, and the feature page's sidebar is not authorable, so the checklist is a
+page in the menu (report, rough edges 1 and 3).
+
 **Order.**
 
 ```
@@ -302,12 +311,14 @@ agents with Rust builds at once), pair DF-2 or DF-4 (TypeScript) with a Rust pac
   hook.
 - An e2e of §3 in the Console: a slot with a feature-owned collection, a menu arrangement, a guard on
   approval that needs Eachform's review, another organization unaffected, break-glass restores the
-  defaults.
+  defaults. **Done in DF-9** (`tests/e2e/src/console-dogfood.e2e.ts`), with a page in the menu
+  instead of a slot panel and a guard that cannot read the checklist (`docs/dogfood/report.md`).
 - With `EACHFORM_CONSOLE_FEATURES` unset and no runtime, the Console works and sends nothing to a
-  runtime (D7).
+  runtime (D7). **Done:** `apps/management/tests/console_features_off.rs`.
 - `docs/dogfood/report.md` with what was awkward as a customer (the point of dogfooding), and the
-  Laravel Rust findings added to `docs/phase3/management.md`'s gap list.
-- ADR-0044 accepted.
+  Laravel Rust findings added to `docs/phase3/management.md`'s gap list. **Done** (DF-9 found no
+  new framework gap).
+- ADR-0044 accepted. **Proposed** after DF-9; the status is the user's call.
 
 ---
 
