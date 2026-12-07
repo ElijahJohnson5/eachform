@@ -1,4 +1,4 @@
-# The Console as an Eachform host (DF-7a, DF-7b)
+# The Console as an Eachform host (DF-7a, DF-7b, DF-7c)
 
 **Plan:** `docs/plans/console-dogfood-plan.md` §4–§6 (DF-7) · **Before:** the DF-1 spike
 (`spike.md`), whose hand-written client and handler this replaces.
@@ -10,20 +10,22 @@ product without features.
 
 ## How it fits together
 
-| Piece              | Where                                                                     | What it does                                                                                                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contract           | `src/eachform/contract.rs`, `resources.rs`                                | Every registration, once: roles, permissions, seven read-only resources, three slots, `custom.page`, the main menu, `overview.main`, `features.addNote` (contract only), hooks on `publication.approve` and `installation.install` |
-| Context            | `src/eachform/context.rs`                                                 | The trusted context from the session and the membership only: tenant = organization UUID, actor = user id with the membership role                                                                                                 |
-| Adapter            | `src/http/handlers/eachform_host.rs`                                      | One route, `/api/eachform/{*rest}`: converts the request for the SDK and back; CSRF middleware lifted here only; body ≤ 16 KiB                                                                                                     |
-| Startup and switch | `src/eachform/host.rs`, `src/app.rs`                                      | Builds and checks the SDK at startup when on; logs the switch; audits it when it changes                                                                                                                                           |
-| Probe              | `src/bin/eachform-describe.rs`, `eachform.json`                           | Prints the probe answer for `eachform check`, `contracts sync` and `doctor`, without a database, runtime or running app                                                                                                            |
-| Setup              | `src/console/console_setup.rs`                                            | `console:setup`: provider organization, `console` app and environment, tenants, contract, runtime credential                                                                                                                       |
-| Browser            | `resources/js/components/eachform/`                                       | One `EachformProvider` per page with the Console's component map; `ConsoleSlot` on the feature, review and overview pages                                                                                                          |
-| Feature storage    | `src/eachform/storage.rs`, migration `2026_12_15`                         | `eachform.feature_storage` (the SDK's DDL) in the control database; the SDK's `PostgresStorage` on its own pool as the storage role (below)                                                                                        |
-| Pages              | `src/http/handlers/custom_pages.rs`, `resources/js/pages/custom/Show.tsx` | `GET /orgs/{org}/custom/{*path}`: every feature page, resolved server-side for the member, rendered with `EachformPage`                                                                                                            |
-| Access             | `src/eachform/access.rs`                                                  | `custom.page`'s rule (members of the organization) and the `app-records` access class for feature records                                                                                                                          |
-| Menu and region    | `src/eachform/layout.rs`, `resources/js/layouts/console-menu.ts`          | `console.main` in the shared props, rendered by the rail; `overview.main` on the application overview                                                                                                                              |
-| Submit audit       | `src/eachform/submit_audit.rs`                                            | Every feature form submit is `console.feature_submit.<written\|replayed\|refused>` in the audit log                                                                                                                                |
+| Piece              | Where                                                                     | What it does                                                                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contract           | `src/eachform/contract.rs`, `resources.rs`                                | Every registration, once: roles, permissions, seven read-only resources, three slots, `custom.page`, the main menu, `overview.main`, `features.addNote`, hooks on `publication.approve` and `installation.install` |
+| Context            | `src/eachform/context.rs`                                                 | The trusted context from the session and the membership only: tenant = organization UUID, actor = user id with the membership role                                                                                 |
+| Adapter            | `src/http/handlers/eachform_host.rs`                                      | One route, `/api/eachform/{*rest}`: converts the request for the SDK and back; CSRF middleware lifted here only; body ≤ 16 KiB                                                                                     |
+| Startup and switch | `src/eachform/host.rs`, `src/app.rs`                                      | Builds and checks the SDK at startup when on; logs the switch; audits it when it changes                                                                                                                           |
+| Probe              | `src/bin/eachform-describe.rs`, `eachform.json`                           | Prints the probe answer for `eachform check`, `contracts sync` and `doctor`, without a database, runtime or running app                                                                                            |
+| Setup              | `src/console/console_setup.rs`                                            | `console:setup`: provider organization, `console` app and environment, tenants, contract, runtime credential                                                                                                       |
+| Browser            | `resources/js/components/eachform/`                                       | One `EachformProvider` per page with the Console's component map; `ConsoleSlot` on the feature, review and overview pages                                                                                          |
+| Feature storage    | `src/eachform/storage.rs`, migration `2026_12_15`                         | `eachform.feature_storage` (the SDK's DDL) in the control database; the SDK's `PostgresStorage` on its own pool as the storage role (below)                                                                        |
+| Pages              | `src/http/handlers/custom_pages.rs`, `resources/js/pages/custom/Show.tsx` | `GET /orgs/{org}/custom/{*path}`: every feature page, resolved server-side for the member, rendered with `EachformPage`                                                                                            |
+| Access             | `src/eachform/access.rs`                                                  | `custom.page`'s rule (members of the organization) and the `app-records` access class for feature records                                                                                                          |
+| Menu and region    | `src/eachform/layout.rs`, `resources/js/layouts/console-menu.ts`          | `console.main` in the shared props, rendered by the rail; `overview.main` on the application overview                                                                                                              |
+| Submit audit       | `src/eachform/submit_audit.rs`                                            | Every feature form submit is `console.feature_submit.<written\|replayed\|refused>` in the audit log                                                                                                                |
+| Action             | `src/eachform/notes.rs`, `action_audit.rs`, migration `2026_12_16`        | `features.addNote`: a note on a feature, in `feature_notes`; every call is `console.feature_action.<outcome>` in the audit log                                                                                     |
+| Guard hooks        | `src/eachform/guards.rs`, migration `2026_12_16_000100`                   | `publication.approve` and `installation.install`, evaluated inside those writes' transactions; a fleet member's receipts in `console_guard_receipts`                                                               |
 
 **Routes and base path.** The SDK's base path is `/api/eachform`. A browser request names its
 organization right below it, `POST /api/eachform/orgs/{org}/slots`; the adapter strips
@@ -126,9 +128,93 @@ root (`EACHFORM_TRUST_ROOT_FILE`), the SDK keeps the runtime's signed installati
 and menus of organizations with nothing installed skip the runtime. The refresh starts with the
 first request that uses the SDK, not at boot (`migrate` and `console:setup` boot the app too).
 
-**Authoring.** `custom.page`, `overview.main` and `console.main` are offered to feature authoring
-(catalog `authorable`), with what they mean. `features.addNote` and the two hooks are not, until
-DF-7c wires them into their transactions.
+**Authoring.** `custom.page`, `overview.main`, `console.main`, `features.addNote` and the two
+hooks are offered to feature authoring (catalog `authorable`), with what they mean.
+
+## The action and the guard hooks (DF-7c)
+
+**`features.addNote`** (`src/eachform/notes.rs`) adds an internal note to a feature: input
+`{ app, feature, note }` (slugs, 1 to 2,000 characters), output `{ id }`. Only `custom.page`
+allowlists it, so a page's button, a form's `thenAction` or a page form's action step can call it;
+a page that does needs `features.notes.write` granted (`--grant features.notes.write`), and pages
+that do not are unaffected. No slot allowlists it: a slot's permissions must include those of
+every action it allows, and the runtime shows a slot's panels only when every slot permission is
+granted, so it would hide every sidebar panel of installations without that grant.
+
+- **Who**: owners, engineers and publishers of the session's organization (`access::WRITERS`, the
+  roles that write the organization's feature records, and the catalog's roles for the action).
+  Viewers are refused (`action_denied`), as is an application or feature the organization does not
+  have, the same way, so the answer says nothing about other organizations.
+- **How**: the SDK runs one idempotency key at most once and keeps its outcome in feature
+  storage; the run is one Console transaction that first looks for a note with the same key, so a
+  retry after an unknown outcome finds the note instead of adding another (one note per
+  organization and key, enforced by a unique index).
+- **Audit**: every call, refused ones included, is `console.feature_action.<succeeded|replayed|
+  denied|invalid_input|blocked|failed>` in the audit log, with the member as actor and the SDK's
+  event (input digest, never the note) in `current`.
+- **Where it shows**: the feature's page lists the newest 20 notes with their authors, for every
+  member; the section appears once there is a note.
+- **Review**: authorable, but the Console's environment starts on "Review everything", and
+  "Recommended" lets an action go live unreviewed only once a provider switches it on; until then a
+  tenant change that uses it waits for review (`tests/console_contract.rs`).
+
+**Guard hooks** (`src/eachform/guards.rs`). Only two writes wait for a guard:
+
+| Hook                   | Called in                                                                   | Input                                                          |
+| ---------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `publication.approve`  | approving a tenant's publish request (Console review page, API, CLI)        | `app`, `environment`, `review`, `tenant`, `feature`, `version` |
+| `installation.install` | installing or changing an installation (Console form, API, `eachform ship`) | `app`, `environment`, `tenant`, `feature`, `version`, `grants` |
+
+The check runs inside the write's transaction, after the Console's own checks and before anything
+is written, with the member's trusted context (tenant = their organization). Only an allowed
+decision lets the write go on; it fails closed:
+
+- **denied**: `422` with `code: guard_denied` and the guards' reasons as the message (API:
+  `{message, code, details: {hook, reasons, traceId}}`); the review page shows it as its decision,
+  the install form under the artifact. The Console, the API and the CLI get the same words.
+- **no decision** (runtime down, past the hook's 100 ms deadline, a bad answer): `503`,
+  `guard_unavailable`, unless the verified installation index (`EACHFORM_CONSOLE_ENVIRONMENT_ID`
+  and `EACHFORM_TRUST_ROOT_FILE`) proves the organization has no guard on the hook; then the SDK's
+  outage bypass allows it.
+- **guard fleet** (`EACHFORM_CONSOLE_GUARD_FLEET=name=url,…`, the Console's runtime key): the first
+  member evaluates, its outage is never bypassed, and its receipt is verified and stored with the
+  write in `console_guard_receipts`. An allowed answer without a verifiable receipt blocks like no
+  decision.
+
+Never guarded (D4): approving a tenant's rollback request, rolling back, turning off and on, the
+kill switch, guard rollout reports (suspending), members, invitations and credentials. An
+install that changes nothing writes nothing and asks nothing; the publish policy's own install of a
+tenant's change is not a provider install. With features `off`, no guard runs (the break-glass).
+`tests/console_guards.rs` and `tests/console_guard_evidence.rs` cover each case against the fake
+runtime (`tests/support/fake_guards.rs`).
+
+**Try a release-checklist guard locally** (not run end to end in DF-7c: the tests script the
+runtime). A guard is feature source with logic, built by the build worker; a guard-bearing release
+also needs a provider suite for its hook (ADR-0026) before it can be approved:
+
+1. A feature `console-release-guard` with `requires.hooks: { "installation.install": "^1.0.0" }`,
+   `logic: { "installation.install": "hooks/before-install.ts" }` and a guard written like
+   `examples/features/installation-compliance/hooks/before-complete.ts`:
+
+   ```ts
+   import { defineGuard } from '@eachform/guest';
+
+   export const guard = defineGuard((envelope: { input: { feature: string; version: string } }) =>
+     envelope.input.version.endsWith('.0.0')
+       ? {
+           allowed: false,
+           reasonCode: 'release.checklist',
+           message: 'Finish the release checklist before a major release.',
+         }
+       : { allowed: true },
+   );
+   ```
+
+2. Push a suite for `installation.install` (`eachform suites`), then
+   `eachform ship <dir> --to <the organization's UUID> --app console --env development`.
+3. As a member of that organization, install a `x.0.0` release of any feature from the Console:
+   the form says the guard's message, and `PUT …/installations/…` answers `422` with the same.
+   Stop the runtime and try again: `503`, unless the installation index proves no guard.
 
 ## Run it locally
 
@@ -217,8 +303,10 @@ scheduler, and management (`:8000`) with features on until Ctrl+C. The steps by 
 
    A page on `custom.page` must request every permission the surface lists (all seven read
    permissions), and the installation must grant the collection's operations: without
-   `--operations` the runtime withholds the pages ("collection operation not granted") and `ship`
-   says nothing. Within one sync the organization's rail shows **Release notes** first; a note
+   `--operations` the runtime withholds the pages ("collection operation not granted"). `ship`
+   warns about that before it asks, with the flags that fix it (`--collection notes --operations
+   notes=read,list,create`), and `eachform doctor` (`EF0165`) and the tenant's status on the
+   feature page say it for what is installed. Within one sync the organization's rail shows **Release notes** first; a note
    added on an application's page is in the list, in `eachform.feature_storage` (as the storage
    role) and in the audit log as `console.feature_submit.written`.
 
@@ -243,8 +331,13 @@ which the top page listed; the database had the records and two
 hand on the same database (role creation, then a second run), the runtime activating the latest
 generation.
 
-## What is not here yet (DF-7c and later)
+## What is not here yet (DF-9 and later)
 
-- `features.addNote` invocation and the two guard hooks (`publication.approve`,
-  `installation.install`) wired into their transactions, and their catalog opt-in.
+- `custom.page` still lists all seven read permissions, so every page needs all seven grants.
+  Narrowing it needs an SDK change first: both host SDKs refuse a page surface whose allowlisted
+  resources need permissions the surface does not list (they already allow that for actions), the
+  runtime admits a page only when every surface permission is granted, and authoring makes a page
+  request every surface permission. Each page's own reads are already checked per page (the
+  runtime withholds a page reading a resource whose permission is not granted), so the surface's
+  list could be empty. The slots have the same floor.
 - The time zone in the trusted context (the Console stores none for users).
