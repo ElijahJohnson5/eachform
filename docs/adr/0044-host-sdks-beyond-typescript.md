@@ -151,4 +151,12 @@ SDK's code, is the contract between a host and Eachform.
   blank feature to a saved draft through a real `eachform authoring serve`, streamed.
 - DF-9: the plan's §3 story end to end in the Console, another organization unaffected,
   break-glass restores the defaults.
-- Current result: not yet verified.
+- Current result (2026-12-07): verified through DF-9. `tests/e2e/src/console-dogfood.e2e.ts`
+  runs the Console as a Rust host on `eachform-server` in Chromium: a Studio feature drafted,
+  previewed and published live from the Console's drawer through the Rust relay and a real
+  engine; its page rendered and submitted through the Rust SDK into `eachform.feature_storage`
+  under the storage role; a provider guard on `publication.approve` evaluated inside the
+  approval's transaction and refusing with its message (`422 guard_denied`); another
+  organization unaffected; break-glass off and on, audited (`docs/dogfood/report.md`). The gaps
+  it found are product gaps above the SDK (guards cannot read a tenant's records; the Console has
+  no guard fleet to report rollouts), not reasons to revisit this decision.

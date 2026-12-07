@@ -461,6 +461,16 @@ env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASS
 env.E2E_CONTROL_ADMIN_URL = "postgres://eachform_control_test:{{env.EACHFORM_CONTROL_TEST_DB_PASSWORD | default(value='eachform_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.NEXT_TELEMETRY_DISABLED = "1"
 
+[tasks."e2e:console"]
+description = "DF-9 Console dogfood: an organization customizes the Console from its own Studio (auto-publish under Recommended, another organization unaffected), a provider-template guard on publication.approve through Eachform's review, and break-glass (needs infra:up, e2e:browsers, Docker)"
+depends = ["ts:management", "keys:dev", "stack:binaries", "build-worker:image"]
+run = "pnpm -C tests/e2e exec vitest run --config vitest.console.config.ts"
+# Its own control database eachform_control_e2e_console_dogfood, storage role
+# eachform_storage_e2e_console_dogfood (created and dropped by the run through Docker's psql) and
+# ports 8393/7393/8893, so it runs beside other suites. E2E_SCREENS=<dir> saves screenshots;
+# E2E_KEEP=1 keeps the database.
+env.E2E_CONTROL_ADMIN_URL = "postgres://eachform_control_test:{{env.EACHFORM_CONTROL_TEST_DB_PASSWORD | default(value='eachform_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
+
 # --- Protocol ---------------------------------------------------------------
 [tasks."protocol:generate"]
 description = "Regenerate TS protocol types and schema registry from protocol/"

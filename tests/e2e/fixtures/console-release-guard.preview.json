@@ -1,0 +1,51 @@
+{
+  "fixtures": 1,
+  "feature": "console-release-guard",
+  "description": "Synthetic Console data for previewing the release guard template: it has no pages, so Studio shows what it guards. No organization's data.",
+  "pageContext": {
+    "app": "sample-storefront"
+  },
+  "resources": {
+    "apps.list": {
+      "items": [
+        {
+          "slug": "sample-storefront",
+          "name": "Sample Storefront"
+        },
+        {
+          "slug": "sample-field-app",
+          "name": "Sample Field App"
+        }
+      ]
+    }
+  },
+  "records": {},
+  "samples": [
+    {
+      "id": "owner",
+      "label": "An owner of your organization",
+      "roles": ["owner"]
+    },
+    {
+      "id": "engineer",
+      "label": "An engineer of your organization",
+      "roles": ["engineer"]
+    },
+    {
+      "id": "publisher",
+      "label": "A publisher of your organization",
+      "roles": ["publisher"]
+    },
+    {
+      "id": "viewer",
+      "label": "A viewer of your organization",
+      "roles": ["viewer"]
+    },
+    {
+      "id": "other-organization",
+      "label": "An owner of another organization",
+      "roles": ["owner"],
+      "otherOrganization": true
+    }
+  ]
+}
