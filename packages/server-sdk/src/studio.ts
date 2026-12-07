@@ -79,13 +79,15 @@ export interface StudioCapabilities {
 /**
  * What the relay's `capabilities` operation answers: the control plane's capabilities, plus what
  * only the host knows. `instance` binds the browser to this tenant and actor (send it back in
- * `STUDIO_INSTANCE_HEADER`); `canPublish` sets the Publish button (the relay re-checks it on every
- * publish and restore); `authoring` says whether conversational drafts are on and for which
+ * `STUDIO_INSTANCE_HEADER`); `canDraft` says whether this person may draft changes (Studio hides
+ * drafting without it; the relay refuses every drafting request); `canPublish` sets the Publish
+ * button (the relay re-checks it on every publish and restore); `authoring` says whether conversational drafts are on and for which
  * features (`null` features: any installed feature, the engine refuses one it cannot refine), and
  * whether the engine also starts new features from blank (ADR-0033).
  */
 export interface StudioBootstrap extends StudioCapabilities {
   readonly instance: string;
+  readonly canDraft: boolean;
   readonly canPublish: boolean;
   readonly authoring: {
     readonly features: readonly string[] | null;
@@ -118,8 +120,8 @@ export interface StudioOptions {
   };
   /**
    * Resolve a currently authorized administrator from the host's verified browser session: their
-   * trusted context, or `{ context, canPublish }` to say whether they may also publish and restore
-   * (default: yes). `null` refuses Studio.
+   * trusted context, or `{ context, canDraft, canPublish }` to say whether they may also draft
+   * changes, and publish and restore (default: yes to both). `null` refuses Studio.
    */
   readonly resolveAuthor: (request: Request) => Promise<TrustedContext | StudioAuthor | null>;
   /**
@@ -160,7 +162,12 @@ type Operation = {
   readonly method: 'GET' | 'POST';
   readonly path: string;
   readonly publishing?: PublishingOperation;
+  /** Drafting: only for an author the host lets draft (`canDraft`). */
+  readonly drafts?: true;
 };
+
+/** What a request needs of its author beyond using Studio at all. */
+type Need = 'author' | 'drafter' | 'publisher';
 
 function operation(method: string, segments: readonly string[]): Operation | undefined {
   const [surface, id] = segments;
@@ -168,10 +175,10 @@ function operation(method: string, segments: readonly string[]): Operation | und
     return { method, path: 'capabilities' };
   }
   if (method === 'POST' && segments.length === 1 && surface === 'drafts') {
-    return { method, path: 'drafts' };
+    return { method, path: 'drafts', drafts: true };
   }
   if (method === 'GET' && segments.length === 2 && surface === 'drafts' && id && UUID.test(id)) {
-    return { method, path: `drafts/${id}` };
+    return { method, path: `drafts/${id}`, drafts: true };
   }
   const publishing = publishingOperation(method, segments);
   return publishing && { method: publishing.method, path: publishing.path, publishing };
@@ -318,10 +325,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
    * response that refuses it (not an administrator, a page rendered for another tenant or actor,
    * the tenant not enabled).
    */
-  async function open(
-    request: Request,
-    requirePublisher = false,
-  ): Promise<StudioSession | Response> {
+  async function open(request: Request, need: Need = 'author'): Promise<StudioSession | Response> {
     const author = resolvedAuthor(await options.resolveAuthor(request));
     const context = author?.context;
     if (
@@ -339,8 +343,12 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
     if (instance !== null && instance !== studioInstanceFor(context)) {
       return studioResponse(409, { code: 'studio_context_changed' });
     }
-    // Publishing and restoring re-check the host's eligibility now, whatever the page showed.
-    if (requirePublisher && !author.canPublish) {
+    // Drafting, publishing and restoring re-check the host's eligibility now, whatever the page
+    // showed.
+    if (need === 'drafter' && !author.canDraft) {
+      return studioResponse(403, { code: 'studio_drafter_required' });
+    }
+    if (need === 'publisher' && !author.canPublish) {
       return studioResponse(403, { code: 'studio_publisher_required' });
     }
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
@@ -360,7 +368,13 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
     if (typeof token !== 'string' || !BEARER.test(token)) {
       return studioResponse(503, { code: 'studio_unavailable' });
     }
-    return { context, canPublish: author.canPublish, token, signal };
+    return {
+      context,
+      canDraft: author.canDraft,
+      canPublish: author.canPublish,
+      token,
+      signal,
+    };
   }
 
   const streams = createTurnStreams();
@@ -385,7 +399,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
           request,
           operation: authoring,
           engine: options.authoring,
-          open,
+          open: (opening) => open(opening, 'drafter'),
           send,
           respond: studioResponse,
           streams,
@@ -402,7 +416,13 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
       }
 
       try {
-        const session = await open(request, target.publishing?.publishes === true);
+        const need: Need =
+          target.publishing?.publishes === true
+            ? 'publisher'
+            : target.drafts
+              ? 'drafter'
+              : 'author';
+        const session = await open(request, need);
         if (session instanceof Response) return session;
         const { context, token, signal } = session;
 
@@ -434,6 +454,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
           const bootstrap: StudioBootstrap = {
             ...found,
             instance: studioInstanceFor(context),
+            canDraft: session.canDraft,
             canPublish: session.canPublish,
             authoring: authoringOn,
             preview: { data: live ? 'live-read-only' : 'synthetic' },

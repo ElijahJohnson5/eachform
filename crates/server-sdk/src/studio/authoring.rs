@@ -139,7 +139,7 @@ pub(crate) async fn handle(
     if bare && !bytes.is_empty() {
         return bad_request();
     }
-    let session = match session::open(relay, request, false).await {
+    let session = match session::open(relay, request, session::Need::Drafter).await {
         Ok(session) => session,
         Err(failure) => return failure.reply(),
     };

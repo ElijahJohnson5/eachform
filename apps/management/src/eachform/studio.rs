@@ -146,6 +146,7 @@ impl ConsoleAuthor {
         };
         Ok(allowed.then(|| StudioAuthor {
             context: author_context(&member),
+            can_draft: can_author(member.role),
             can_publish: can_publish(member.role),
         }))
     }

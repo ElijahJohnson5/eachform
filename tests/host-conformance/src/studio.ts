@@ -47,6 +47,8 @@ export interface StudioCase {
   readonly context: SessionContext;
   readonly studio: {
     readonly canPublish: boolean;
+    /** Whether the author may draft (default: yes). */
+    readonly canDraft?: boolean;
     /** Authoring on, with this engine. */
     readonly engine?: ScriptedEngine;
     readonly features?: readonly string[] | null;
@@ -259,7 +261,13 @@ export async function runStudio(suite: StudioSuite, test: StudioCase): Promise<S
             resolveAuthor: async () =>
               test.context === null
                 ? null
-                : { context: test.context, canPublish: test.studio.canPublish },
+                : {
+                    context: test.context,
+                    canPublish: test.studio.canPublish,
+                    ...(test.studio.canDraft === undefined
+                      ? {}
+                      : { canDraft: test.studio.canDraft }),
+                  },
             ...(engine ? { authoring: scriptedEngine(engine, pins, engineCalls) } : {}),
             ...(features ? { authoringFeatures: features } : {}),
             ...(blank ? { authoringBlank: true } : {}),

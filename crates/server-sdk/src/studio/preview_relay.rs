@@ -163,7 +163,7 @@ pub(crate) async fn preview_page(
         return not_found();
     };
     // Sessions are single-use: one for the policy, a fresh one for the conversation.
-    let first = match session::open(relay, request, false).await {
+    let first = match session::open(relay, request, session::Need::Drafter).await {
         Ok(session) => session,
         Err(failure) => return failure.reply(),
     };
@@ -177,7 +177,7 @@ pub(crate) async fn preview_page(
     if capabilities.object().as_ref().and_then(read_preview_data) != Some("live-read-only") {
         return refuse("preview_not_live");
     }
-    let second = match session::open(relay, request, false).await {
+    let second = match session::open(relay, request, session::Need::Drafter).await {
         Ok(session) => session,
         Err(failure) => return failure.reply(),
     };

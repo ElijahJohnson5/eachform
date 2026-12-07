@@ -266,8 +266,12 @@ pub(crate) async fn handle(
         None if is_empty_body(request.headers(), request.body()) => None,
         None => return bad_request(),
     };
-    let publishes = publishing.is_some_and(|operation| operation.publishes);
-    let session = match session::open(relay, request, publishes).await {
+    let need = match &target {
+        Target::Publishing(operation) if operation.publishes => session::Need::Publisher,
+        Target::CreateDraft | Target::Draft(_) => session::Need::Drafter,
+        _ => session::Need::Author,
+    };
+    let session = match session::open(relay, request, need).await {
         Ok(session) => session,
         Err(failure) => return failure.reply(),
     };
@@ -357,6 +361,7 @@ pub(crate) async fn handle(
                 && relay.preview
                 && read_preview_data(&body) == Some("live-read-only");
             found.insert("instance".to_owned(), json!(studio_instance_for(context)));
+            found.insert("canDraft".to_owned(), json!(session.can_draft));
             found.insert("canPublish".to_owned(), json!(session.can_publish));
             found.insert("authoring".to_owned(), authoring.unwrap_or(Value::Null));
             found.insert(

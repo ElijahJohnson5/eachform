@@ -61,6 +61,7 @@ describe('Studio host relay', () => {
     expect(await response.json()).toEqual({
       ...capabilities,
       instance: studioInstanceFor(author),
+      canDraft: true,
       canPublish: true,
       authoring: null,
       preview: { data: 'synthetic' },
