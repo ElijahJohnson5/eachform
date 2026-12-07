@@ -6,10 +6,12 @@
 //!   relay a [`StudioCaller`] extension (user, organization, the request's Laravel context); a
 //!   turn that outlives its request resolves the author again from it before each control-plane
 //!   call, against the membership as it is then.
-//! - **Authoring** (`authoring/…`, `drafts…`): owners and engineers. **Everything else**
-//!   (capabilities, features, offers, publications, restore, turn off/on, rename): owners,
-//!   engineers and publishers. `can_publish` is owners, engineers and publishers too, and the
-//!   relay re-checks it on every publish, restore and turn off/on. Viewers get nothing.
+//! - **Studio** (capabilities, features, offers, publications, restore, turn off/on, rename):
+//!   owners, engineers and publishers. **Drafting** (`can_draft`: authoring conversations and
+//!   drafts): owners and engineers; `can_publish`: owners, engineers and publishers. The relay
+//!   re-checks `can_draft` on every authoring and draft request (a publisher's is a `403
+//!   studio_drafter_required`, and their Studio shows no prompt) and `can_publish` on every
+//!   publish, restore and turn off/on. Viewers get nothing.
 //! - The relay needs the role `admin`; the context carries it **after** the membership role,
 //!   which the Console's own authorizers keep checking (live preview reads as the member).
 //! - A signed-in non-member, or an organization that does not exist, is marked an outsider so
@@ -66,16 +68,6 @@ pub fn is_studio_path(path: &str) -> bool {
     path.strip_prefix(BASE_PATH)
         .and_then(|rest| rest.strip_prefix("/studio"))
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-}
-
-/// Whether a Studio path drafts (authoring conversations and drafts) rather than publishes.
-fn is_authoring_path(path: &str) -> bool {
-    let rest = path
-        .strip_prefix(BASE_PATH)
-        .and_then(|rest| rest.strip_prefix("/studio/"))
-        .unwrap_or_default();
-    let first = rest.split('/').next().unwrap_or_default();
-    first == "authoring" || first == "drafts"
 }
 
 /// What the adapter knows of a Studio request's caller, as a request extension (a browser
@@ -135,15 +127,11 @@ impl StudioCaller {
 pub struct ConsoleAuthor;
 
 impl ConsoleAuthor {
-    async fn author(caller: &StudioCaller, authoring: bool) -> laravel::Result<Option<StudioAuthor>> {
+    async fn author(caller: &StudioCaller) -> laravel::Result<Option<StudioAuthor>> {
         let Some(member) = caller.member().await? else {
             return Ok(None);
         };
-        let allowed = if authoring {
-            can_author(member.role)
-        } else {
-            can_publish(member.role)
-        };
+        let allowed = can_author(member.role) || can_publish(member.role);
         Ok(allowed.then(|| StudioAuthor {
             context: author_context(&member),
             can_draft: can_author(member.role),
@@ -161,10 +149,9 @@ impl ResolveAuthor for ConsoleAuthor {
             let Some(caller) = request.extensions().get::<StudioCaller>() else {
                 return Ok(None);
             };
-            let authoring = is_authoring_path(request.uri().path());
             let found = match (Context::current(), caller.context.clone()) {
-                (Some(_), _) => Self::author(caller, authoring).await,
-                (None, Some(context)) => context.scope(Self::author(caller, authoring)).await,
+                (Some(_), _) => Self::author(caller).await,
+                (None, Some(context)) => context.scope(Self::author(caller)).await,
                 (None, None) => return Ok(None),
             };
             found.map_err(|error| HostError::from(error.to_string()))
@@ -220,15 +207,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn studio_paths_and_what_they_need() {
+    fn studio_paths() {
         assert!(is_studio_path("/api/eachform/studio/capabilities"));
         assert!(is_studio_path("/api/eachform/studio"));
         assert!(!is_studio_path("/api/eachform/studios"));
         assert!(!is_studio_path("/api/eachform/slots"));
-        assert!(is_authoring_path("/api/eachform/studio/authoring/conversations"));
-        assert!(is_authoring_path("/api/eachform/studio/drafts"));
-        assert!(!is_authoring_path("/api/eachform/studio/capabilities"));
-        assert!(!is_authoring_path("/api/eachform/studio/offers/x/publication"));
     }
 
     #[test]
