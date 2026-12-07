@@ -38,3 +38,4 @@ workspace = true
 # The Console host route's tests run a real loopback fake runtime.
 [dev-dependencies]
 tokio = { workspace = true, features = ["net", "time", "rt"] }
+tempfile.workspace = true
