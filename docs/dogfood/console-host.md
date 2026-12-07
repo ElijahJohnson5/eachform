@@ -136,8 +136,8 @@ From the repo root, with `mise run infra:up` and `mise run keys:dev` (it writes
 `target/dev-keys/`). Commands marked _app_ run from `apps/management` inside `mise x --`, with the
 environment `management:serve` sets (`DATABASE_URL`, `AWS_*`, the dev signing keys).
 
-**One command:** `apps/management/scripts/console-dev.sh` does steps 1–3 (a `console:dev` mise
-task runs it with `management:serve`'s environment). It mints the runtime key and storage
+**One command:** `mise run console:dev` runs `apps/management/scripts/console-dev.sh`, which does
+steps 1–3 with `management:serve`'s environment. It mints the runtime key and storage
 password into `target/console-dev/` (0700), migrates, runs `console:setup` for `$CONSOLE_OWNER`
 (default `owner@eachform.test`), creates the storage role through the compose Postgres as
 `$POSTGRES_SUPERUSER` when setup cannot, and runs the runtime (`:7272`), the queue worker and
@@ -248,4 +248,3 @@ generation.
 - `features.addNote` invocation and the two guard hooks (`publication.approve`,
   `installation.install`) wired into their transactions, and their catalog opt-in.
 - The time zone in the trusted context (the Console stores none for users).
-- A `console:dev` entry in `mise.toml` (the script is ready; see the report of DF-7b).
