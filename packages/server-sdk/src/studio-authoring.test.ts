@@ -110,7 +110,7 @@ const sent = (stub: ReturnType<typeof transport>, call: number): unknown => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('authoringOperation', () => {
-  it('recognizes only the three operations', () => {
+  it('recognizes only its operations', () => {
     expect(authoringOperation('POST', ['authoring', 'conversations'])).toEqual({ kind: 'start' });
     expect(authoringOperation('GET', ['authoring', 'conversations', id])).toEqual({
       kind: 'show',
@@ -120,7 +120,7 @@ describe('authoringOperation', () => {
       kind: 'turn',
       id,
     });
-    expect(authoringOperation('GET', ['authoring', 'conversations'])).toBeUndefined();
+    expect(authoringOperation('GET', ['authoring', 'conversations'])).toEqual({ kind: 'list' });
     expect(
       authoringOperation('POST', ['authoring', 'conversations', 'x', 'turns']),
     ).toBeUndefined();

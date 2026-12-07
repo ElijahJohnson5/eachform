@@ -56,7 +56,13 @@ const stored = {
   authorTurns: 1,
   maxAuthorTurns: 20,
   turns: [],
-  draft: null,
+  draft: {
+    version: 1,
+    plan: {},
+    planDigest: digest('e'),
+    manifestDigest: digest('f'),
+    briefDigest: digest('1'),
+  },
   candidates: [],
 };
 
@@ -171,14 +177,33 @@ describe('Studio draft builds through the relay', () => {
   });
 
   it('refuses before anything is sent when the engine refuses', async () => {
-    const stub = transport(Response.json(stored));
-    const response = await relay(engine()).handle(browser({ draftVersion: 2 }), segments);
+    const stub = transport(Response.json({ ...stored, draft: { ...stored.draft, version: 2 } }));
+    const authoring = engine();
+    const response = await relay(authoring).handle(browser({ draftVersion: 2 }), segments);
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
       code: 'stale_draft',
       message: 'The latest draft is draft 1.',
     });
+    expect(authoring.built).toHaveLength(1);
     expect(stub).toHaveBeenCalledTimes(2);
+  });
+
+  it('builds only the saved draft the person saw: another or none is refused here', async () => {
+    for (const [conversation, code] of [
+      [{ ...stored, draft: { ...stored.draft, version: 2 } }, 'stale_draft'],
+      [{ ...stored, draft: null }, 'no_draft'],
+    ] as const) {
+      const stub = transport(Response.json(conversation));
+      const authoring = engine();
+      // oxlint-disable-next-line no-await-in-loop -- one stubbed transport at a time
+      const response = await relay(authoring).handle(browser({ draftVersion: 1 }), segments);
+      expect(response.status).toBe(409);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect(await response.json()).toMatchObject({ code });
+      expect(authoring.built).toEqual([]);
+      expect(stub).toHaveBeenCalledTimes(2);
+    }
   });
 
   it('passes control-plane refusals and uniform 404s through', async () => {

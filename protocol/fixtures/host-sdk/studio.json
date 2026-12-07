@@ -7572,7 +7572,15 @@
                 "turnId": null
               }
             ],
-            "draft": null
+            "draft": {
+              "version": 3,
+              "plan": {
+                "pages": {}
+              },
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            }
           }
         }
       ],
@@ -7667,7 +7675,15 @@
                     "version": 1
                   }
                 ],
-                "draft": null,
+                "draft": {
+                  "version": 3,
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
                 "candidates": [],
                 "history": []
               },

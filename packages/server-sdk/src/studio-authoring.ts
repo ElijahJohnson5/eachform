@@ -251,6 +251,8 @@ export interface StudioAuthoring {
 }
 
 export type AuthoringOperation =
+  /** The tenant's saved drafts waiting to be published (`studio-saved-drafts.ts`). */
+  | { readonly kind: 'list' }
   | { readonly kind: 'start' }
   | { readonly kind: 'show'; readonly id: string }
   | { readonly kind: 'turn'; readonly id: string }
@@ -272,6 +274,7 @@ export function authoringOperation(
   const [surface, collection, id, action, turnId, more] = segments;
   if (surface !== 'authoring' || collection !== 'conversations') return undefined;
   if (method === 'POST' && segments.length === 2) return { kind: 'start' };
+  if (method === 'GET' && segments.length === 2) return { kind: 'list' };
   if (!id || !UUID.test(id)) return undefined;
   if (action === 'turns' && turnId !== undefined) {
     if (!UUID.test(turnId) || segments.length > 6) return undefined;
