@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Cause, Labels, Missing, UiKind, findings};
+use super::{Cause, Labels, Missing, RecordNeeds, UiKind, findings};
 use crate::support::names::Names;
 
 const DIGEST: &str = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
@@ -84,6 +84,7 @@ fn a_slot_permission_the_feature_does_not_request_is_reported_with_its_label() {
         &contract(),
         &grants(&[]),
         &labels,
+        &RecordNeeds::default(),
     );
     assert_eq!(found.len(), 1);
     let finding = &found[0];
@@ -108,6 +109,7 @@ fn a_requested_permission_the_installation_does_not_grant_is_reported() {
         &contract(),
         &grants(&[]),
         &Labels::new(),
+        &RecordNeeds::default(),
     );
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].label, "feature.details.sidebar");
@@ -132,6 +134,7 @@ fn granted_and_free_slots_are_not_reported() {
         &contract(),
         &grants(&["features.read"]),
         &Labels::new(),
+        &RecordNeeds::default(),
     );
     assert!(found.is_empty(), "{found:?}");
 }
@@ -145,6 +148,7 @@ fn a_grant_the_feature_does_not_request_does_not_count() {
         &contract(),
         &grants(&["features.read"]),
         &Labels::new(),
+        &RecordNeeds::default(),
     );
     assert_eq!(found[0].missing, vec![missing("features.read", Cause::NotRequested)]);
 }
@@ -162,6 +166,7 @@ fn regions_and_menus_are_slots_and_are_named_as_such() {
         &contract(),
         &grants(&["features.read"]),
         &Labels::new(),
+        &RecordNeeds::default(),
     );
     let kinds: Vec<(UiKind, &str)> = found.iter().map(|f| (f.kind, f.id.as_str())).collect();
     assert_eq!(
@@ -195,6 +200,7 @@ fn a_page_needs_its_surface_permissions_and_takes_its_menu_link_with_it() {
         &contract(),
         &grants(&[]),
         &labels,
+        &RecordNeeds::default(),
     );
     assert_eq!(found.len(), 2);
     let detail = &found[0];
@@ -235,6 +241,78 @@ fn slots_and_surfaces_the_contract_lacks_are_left_to_the_compatibility_check() {
         &contract(),
         &grants(&[]),
         &Labels::new(),
+        &RecordNeeds::default(),
     );
     assert!(found.is_empty());
+}
+
+#[test]
+fn a_page_that_needs_ungranted_records_is_reported_with_both_reasons() {
+    use super::MissingRecords;
+    let pages = json!({
+        "list": { "surface": "console.pages", "slug": "notes", "title": "Notes",
+            "navigation": { "label": "Notes", "order": 1 }, "ui": file("pages/list.json") }
+    });
+    let records = RecordNeeds {
+        pages: [(
+            "list".to_owned(),
+            vec![MissingRecords {
+                collection: "notes".to_owned(),
+                collection_granted: true,
+                operations: vec!["create".to_owned()],
+                granted: vec!["list".to_owned()],
+            }],
+        )]
+        .into(),
+        ..RecordNeeds::default()
+    };
+    let manifest = manifest(&["features.read", "features.write"], &["feature.footer"], &pages);
+    let found = findings(
+        "notes",
+        &manifest,
+        &contract(),
+        &grants(&["features.read"]),
+        &Labels::new(),
+        &records,
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0].message,
+        "Its page “Notes” on console.pages never opens, nor its menu link: it needs features.write, which the installation does not grant; it needs create on the notes collection, which the installation does not grant."
+    );
+    assert_eq!(
+        found[0].remedy,
+        "Grant features.write. Grant list and create on the notes collection."
+    );
+    assert_eq!(
+        serde_json::to_value(&found[0]).unwrap()["records"][0]["collectionGranted"],
+        true
+    );
+
+    // Every permission granted: the records alone keep it from showing.
+    let found = findings(
+        "notes",
+        &manifest,
+        &contract(),
+        &grants(&["features.read", "features.write"]),
+        &Labels::new(),
+        &records,
+    );
+    assert_eq!(found.len(), 1);
+    assert!(found[0].missing.is_empty());
+    assert!(
+        found[0]
+            .message
+            .ends_with("never opens, nor its menu link: it needs create on the notes collection, which the installation does not grant.")
+    );
+    // Without missing records nothing is serialized for them.
+    let none = findings(
+        "notes",
+        &manifest,
+        &contract(),
+        &grants(&[]),
+        &Labels::new(),
+        &RecordNeeds::default(),
+    );
+    assert!(serde_json::to_value(&none[0]).unwrap().get("records").is_none());
 }

@@ -11,13 +11,20 @@
 //! feature or requested and not granted. Derived only from the built artifact's manifest, the
 //! environment's active contract and the installation's grants; never from a plan's or a model's
 //! claims. Catalog labels only name things.
+//!
+//! Feature records count too (`records.rs`): a panel or page whose tree touches a collection
+//! the installation does not grant, or performs an operation on it that the installation's
+//! collection operations do not list, is withheld the same way.
+
+mod records;
 
 use std::collections::BTreeMap;
 
 use eachform_protocol::{ContractBundle, FeatureManifest};
 use serde::Serialize;
 
-use crate::actions::{catalogs, contracts};
+pub use self::records::{MissingRecords, RecordGrants, RecordNeeds};
+use crate::actions::{catalogs, contracts, revision_contents};
 use crate::models::{Artifact, Environment};
 use crate::support::json;
 use crate::support::names::Names;
@@ -71,6 +78,9 @@ pub struct UnreachableUi {
     /// Pages only: its navigation entry is withheld with it.
     pub navigation: bool,
     pub missing: Vec<Missing>,
+    /// Feature records it needs that the installation does not grant.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<MissingRecords>,
     /// One sentence: what never shows and why.
     pub message: String,
     /// One line: what to do.
@@ -84,14 +94,16 @@ pub const CODE: &str = "unreachable_ui";
 pub type Labels = BTreeMap<String, String>;
 
 /// Every slot panel, region layout, menu arrangement and page of `manifest` that the runtime
-/// withholds for a permission, with `grants` the installation's grants. Slots and page surfaces
-/// the contract does not declare are left out: installing such an artifact is refused already.
+/// withholds for a permission, with `grants` the installation's grants, or for the records in
+/// `records`. Slots and page surfaces the contract does not declare are left out: installing such
+/// an artifact is refused already.
 pub fn findings(
     feature: &str,
     manifest: &FeatureManifest,
     contract: &ContractBundle,
     grants: &Names,
     labels: &Labels,
+    records: &RecordNeeds,
 ) -> Vec<UnreachableUi> {
     let missing = |needed: &[String]| -> Vec<Missing> {
         needed
@@ -116,7 +128,8 @@ pub fn findings(
             continue;
         };
         let missing = missing(&definition.permissions);
-        if missing.is_empty() {
+        let lacking = records.slots.get(slot).cloned().unwrap_or_default();
+        if missing.is_empty() && lacking.is_empty() {
             continue;
         }
         let kind = if definition.region.is_some() {
@@ -133,7 +146,7 @@ pub fn findings(
             UiKind::Menu => format!("Its arrangement of {named} never applies"),
             _ => format!("Its panel in {named} never shows"),
         };
-        let (message, remedy) = explain(&what, &missing);
+        let (message, remedy) = explain(&what, &missing, &lacking);
         out.push(UnreachableUi {
             code: CODE,
             feature: feature.to_owned(),
@@ -143,6 +156,7 @@ pub fn findings(
             surface: None,
             navigation: false,
             missing,
+            records: lacking,
             message,
             remedy,
         });
@@ -152,7 +166,8 @@ pub fn findings(
             continue;
         };
         let missing = missing(&surface.permissions);
-        if missing.is_empty() {
+        let lacking = records.pages.get(id).cloned().unwrap_or_default();
+        if missing.is_empty() && lacking.is_empty() {
             continue;
         }
         let on = labels.get(&format!("pageSurface:{}", page.surface));
@@ -164,7 +179,7 @@ pub fn findings(
         if page.navigation.is_some() {
             what.push_str(", nor its menu link");
         }
-        let (message, remedy) = explain(&what, &missing);
+        let (message, remedy) = explain(&what, &missing, &lacking);
         out.push(UnreachableUi {
             code: CODE,
             feature: feature.to_owned(),
@@ -174,6 +189,7 @@ pub fn findings(
             surface: Some(page.surface.clone()),
             navigation: page.navigation.is_some(),
             missing,
+            records: lacking,
             message,
             remedy,
         });
@@ -182,18 +198,27 @@ pub fn findings(
 }
 
 /// The finding's sentence (`what` never shows, and why) and its one-line remedy.
-fn explain(what: &str, missing: &[Missing]) -> (String, String) {
-    let (requested, granted) = split(missing);
-    let why = match (requested.is_empty(), granted.is_empty()) {
-        (false, true) => format!("it needs {}, which the feature does not request", list(&requested)),
-        (true, false) => format!("it needs {}, which the installation does not grant", list(&granted)),
-        _ => format!(
-            "it needs {}, which the feature does not request, and {}, which the installation does not grant",
-            list(&requested),
-            list(&granted)
-        ),
-    };
-    (format!("{what}: {why}."), remedy(&requested, &granted))
+fn explain(what: &str, missing: &[Missing], lacking: &[MissingRecords]) -> (String, String) {
+    let mut whys = Vec::new();
+    let mut remedies = Vec::new();
+    if !missing.is_empty() {
+        let (requested, granted) = split(missing);
+        whys.push(match (requested.is_empty(), granted.is_empty()) {
+            (false, true) => format!("it needs {}, which the feature does not request", list(&requested)),
+            (true, false) => format!("it needs {}, which the installation does not grant", list(&granted)),
+            _ => format!(
+                "it needs {}, which the feature does not request, and {}, which the installation does not grant",
+                list(&requested),
+                list(&granted)
+            ),
+        });
+        remedies.push(remedy(&requested, &granted));
+    }
+    if !lacking.is_empty() {
+        whys.push(records::why(lacking));
+        remedies.push(records::remedy(lacking));
+    }
+    (format!("{what}: {}.", whys.join("; ")), remedies.join(" "))
 }
 
 /// The permissions not requested, and those requested but not granted.
@@ -263,10 +288,29 @@ impl Context {
         Ok(Some(Self { contract, labels }))
     }
 
-    /// The findings for `artifact` of feature `feature` installed with `grants`.
-    pub fn findings(&self, feature: &str, artifact: &Artifact, grants: &Names) -> laravel::Result<Vec<UnreachableUi>> {
+    /// The findings for `artifact` of feature `feature` installed with `grants` and `records`.
+    /// Reads the artifact's trees only when the feature declares storage.
+    pub async fn findings(
+        &self,
+        feature: &str,
+        artifact: &Artifact,
+        grants: &Names,
+        records: RecordGrants<'_>,
+    ) -> laravel::Result<Vec<UnreachableUi>> {
         let manifest: FeatureManifest = json::from_value(artifact.manifest.clone())?;
-        Ok(findings(feature, &manifest, &self.contract, grants, &self.labels))
+        let needs = if manifest.storage.is_some() {
+            RecordNeeds::of(&revision_contents::load(artifact).await?, records)?
+        } else {
+            RecordNeeds::default()
+        };
+        Ok(findings(
+            feature,
+            &manifest,
+            &self.contract,
+            grants,
+            &self.labels,
+            &needs,
+        ))
     }
 }
 

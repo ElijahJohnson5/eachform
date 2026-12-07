@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::actions::page_returns;
 use crate::actions::revision_contents::{RevisionContents, RevisionPage};
-use crate::actions::unreachable_ui::{self, Labels, UnreachableUi};
+use crate::actions::unreachable_ui::{self, Labels, RecordNeeds, UnreachableUi};
 use crate::support::names::{CollectionOperations, Names};
 
 #[derive(Debug, Serialize)]
@@ -117,7 +117,14 @@ pub fn review(contents: &RevisionContents, operations: &CollectionOperations, co
             .and_then(|bundle| serde_json::from_value(bundle.clone()).ok())
             .map(|bundle| {
                 let granted = Names::new(manifest.permissions.iter().cloned());
-                unreachable_ui::findings(&manifest.id, manifest, &bundle, &granted, &Labels::new())
+                unreachable_ui::findings(
+                    &manifest.id,
+                    manifest,
+                    &bundle,
+                    &granted,
+                    &Labels::new(),
+                    &RecordNeeds::default(),
+                )
             })
             .unwrap_or_default(),
         choice_labels: contents.pages.iter().fold(BTreeMap::new(), |mut labels, page| {

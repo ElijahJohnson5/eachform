@@ -30,7 +30,7 @@ export interface TenantStatus {
     request: string | null;
     at: string;
   }[];
-  /** UI of the installed revision that never shows, for want of a permission. */
+  /** UI of the installed revision that never shows, for want of a permission or records. */
   unreachable: UnreachableUi[];
 }
 
@@ -215,6 +215,22 @@ export function TenantStatusList({
                             {index > 0 && ', '}
                             <span className="font-mono">{missing.permission}</span> (
                             {CAUSE_WORDS[missing.cause]})
+                          </span>
+                        ))}
+                        {(finding.records ?? []).map((records, index) => (
+                          <span key={`records:${records.collection}`}>
+                            {(index > 0 || finding.missing.length > 0) && ', '}
+                            {records.collectionGranted ? (
+                              <>
+                                <span className="font-mono">
+                                  {records.operations.join(', ')}
+                                </span>{' '}
+                                on collection{' '}
+                              </>
+                            ) : (
+                              'collection '
+                            )}
+                            <span className="font-mono">{records.collection}</span> (not granted)
                           </span>
                         ))}
                       </dd>

@@ -172,8 +172,8 @@ export type StudioState =
 export type InstallState = 'live' | 'deploying' | 'blocked' | 'turned_off' | 'not_installed';
 
 /**
- * UI of an installed revision the runtime always withholds for a permission: a warning, never a
- * refusal (src/actions/unreachable_ui.rs).
+ * UI of an installed revision the runtime always withholds for a permission or for feature
+ * records: a warning, never a refusal (src/actions/unreachable_ui/).
  */
 export interface UnreachableUi {
   code: 'unreachable_ui';
@@ -186,8 +186,21 @@ export interface UnreachableUi {
   surface?: string;
   navigation: boolean;
   missing: { permission: string; cause: 'not_requested' | 'not_granted' }[];
+  /** Feature records it needs that the installation does not grant (absent: none). */
+  records?: MissingRecords[];
   message: string;
   remedy: string;
+}
+
+/** A collection a contribution cannot use as installed (src/actions/unreachable_ui/records.rs). */
+export interface MissingRecords {
+  collection: string;
+  /** `false`: the installation does not grant the collection at all. */
+  collectionGranted: boolean;
+  /** The operations it needs that are not granted. */
+  operations: string[];
+  /** The operations granted on it now. */
+  granted: string[];
 }
 
 /** The host's descriptions of permissions and capabilities (src/actions/console_vocabulary.rs). */
