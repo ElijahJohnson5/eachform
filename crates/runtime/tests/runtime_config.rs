@@ -9,8 +9,10 @@
 
 mod support;
 
-use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader};
+use std::process::{ChildStderr, Command, Stdio};
 use std::sync::OnceLock;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use eachform_runtime::installations::Installations;
@@ -310,17 +312,68 @@ fn the_binary_refuses_to_start_on_an_invalid_config_without_leaking_keys() {
     assert!(!stderr.contains(&"ab".repeat(15)), "{stderr}");
 }
 
+/// The child's stderr, line by line, read on a thread so the pipe never fills.
+struct Logs {
+    lines: mpsc::Receiver<String>,
+    seen: Vec<String>,
+}
+
+impl Logs {
+    fn read(stderr: ChildStderr) -> Self {
+        let (sender, lines) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines() {
+                let Ok(line) = line else { break };
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            lines,
+            seen: Vec::new(),
+        }
+    }
+
+    /// The address of the `runtime API listening` event (JSON logs); waits until `deadline`.
+    fn listening_address(&mut self, deadline: Instant) -> String {
+        loop {
+            let wait = deadline.saturating_duration_since(Instant::now());
+            let line = match self.lines.recv_timeout(wait) {
+                Ok(line) => line,
+                Err(RecvTimeoutError::Timeout) => {
+                    panic!("runtime not listening: {:#?}", self.seen)
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    panic!("runtime exited before listening: {:#?}", self.seen)
+                }
+            };
+            let event: Option<Value> = serde_json::from_str(&line).ok();
+            self.seen.push(line);
+            if let Some(event) = event
+                && event["message"] == "runtime API listening"
+            {
+                return event["address"].as_str().unwrap().to_owned();
+            }
+        }
+    }
+
+    /// Everything logged; call once the child has exited (its stderr is then closed).
+    fn all(mut self) -> String {
+        self.seen.extend(self.lines.iter());
+        self.seen.join("\n")
+    }
+}
+
+/// The runtime binds its own ephemeral port and logs it, so the health checks reach this child.
+/// (A port the test picked and released could be taken by another process meanwhile; a healthy
+/// answer from that one made the test signal a child that was still loading.) Once the child logs
+/// that it listens, its signal handlers are installed: the SIGTERM never meets the default action.
 #[test]
 fn the_binary_serves_passes_its_healthcheck_and_stops_on_sigterm() {
     let fixture = Fixture::new();
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let listen = format!("127.0.0.1:{port}");
     let mut child = runtime_binary()
-        .args(["serve", "--listen", &listen])
+        .args(["serve", "--listen", "127.0.0.1:0"])
         .env("EACHFORM_LOCAL_CONFIG", fixture.config_path())
         .env("EACHFORM_RUNTIME_KEYS", keys_spec())
         .env("EACHFORM_RUNTIME_LOG_FORMAT", "json")
@@ -328,6 +381,7 @@ fn the_binary_serves_passes_its_healthcheck_and_stops_on_sigterm() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let mut logs = Logs::read(child.stderr.take().unwrap());
     let healthy = |listen: &str| {
         runtime_binary()
             .args(["healthcheck", "--listen", listen])
@@ -336,12 +390,11 @@ fn the_binary_serves_passes_its_healthcheck_and_stops_on_sigterm() {
             .unwrap()
             .success()
     };
-    let started = Instant::now();
+    // Not hung: loading compiles the guard, which a saturated machine slows down.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let listen = logs.listening_address(deadline);
     while !healthy(&listen) {
-        assert!(
-            started.elapsed() < Duration::from_secs(60),
-            "runtime did not become healthy"
-        );
+        assert!(Instant::now() < deadline, "runtime did not become healthy");
         assert!(child.try_wait().unwrap().is_none(), "runtime exited early");
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -350,9 +403,9 @@ fn the_binary_serves_passes_its_healthcheck_and_stops_on_sigterm() {
         .status()
         .unwrap();
     assert!(status.success());
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "exit {:?}", output.status);
-    let logs = String::from_utf8_lossy(&output.stderr);
+    let status = child.wait().unwrap();
+    let logs = logs.all();
+    assert!(status.success(), "exit {status:?}: {logs}");
     assert!(logs.contains("installations loaded"), "{logs}");
     assert!(logs.contains("shutdown complete"), "{logs}");
     assert!(!logs.contains(&"42".repeat(32)), "secret in logs");
