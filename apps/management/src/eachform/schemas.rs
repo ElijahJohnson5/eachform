@@ -41,6 +41,12 @@ pub fn app() -> Value {
     object(&["app"], &json!({ "app": slug() }))
 }
 
+/// `{ app? }`: a custom page's route context, an application of the organization when the URL
+/// names one (`?app=`).
+pub fn optional_app() -> Value {
+    object(&[], &json!({ "app": slug() }))
+}
+
 /// `{ app, environment }`.
 pub fn app_environment() -> Value {
     object(

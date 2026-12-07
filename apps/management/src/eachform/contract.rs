@@ -13,15 +13,18 @@
 //! - **D4**: no hook and no region ever sits on a recovery path ([`RECOVERY_PATHS`]); the
 //!   check runs on every build, so such a registration stops the Console at startup.
 
+use std::sync::Arc;
+
 use eachform_server::{
-    ActionOptions, CatalogOptions, ComponentOptions, EachformServerBuilder, HookOptions, NavEntry, NavPages,
-    NavigationOptions, PageNavigation, PageSurfaceOptions, RegionOptions, ResourceOptions, SlotOptions,
+    AccessClassOptions, ActionOptions, Anchor, CatalogOptions, ComponentOptions, EachformServerBuilder, HookOptions,
+    NavEntry, NavPages, NavigationOptions, PageNavigation, PageSurfaceOptions, RegionOptions, ResourceOptions,
+    SlotOptions,
 };
 use serde_json::Value;
 
-use crate::eachform::ConsoleSession;
 use crate::eachform::resources::{ConsoleResource, Kind};
 use crate::eachform::schemas;
+use crate::eachform::{ConsoleSession, access};
 
 const VERSION: &str = "1.0.0";
 
@@ -224,15 +227,41 @@ fn slot(description: &str, context: Value) -> SlotOptions<ConsoleSession> {
 fn custom_page() -> PageSurfaceOptions<ConsoleSession> {
     PageSurfaceOptions {
         version: VERSION.to_owned(),
-        description: "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}.".to_owned(),
-        context: schemas::nothing(),
+        description: "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, and read and write feature records only through the app-records access class.".to_owned(),
+        context: schemas::optional_app(),
         permissions: read_only(),
         resources: resource_names(),
         navigation: Some(PageNavigation {
             placement: "main".to_owned(),
             description: "An entry in the Console's main menu".to_owned(),
         }),
+        access_classes: vec![(access::APP_RECORDS.to_owned(), app_records())],
+        authorize: Some(Arc::new(access::page)),
+        catalog: Some(CatalogOptions {
+            authorable: Some(true),
+            meaning: Some(
+                "A page of its own in the organization's Console, listed in its main menu, for every member of the organization; a page's audience can narrow it to roles. The context may name one of the organization's applications by slug.".to_owned(),
+            ),
+            roles: Some(ROLES.iter().map(|(name, _)| (*name).to_owned()).collect()),
+            ..CatalogOptions::default()
+        }),
         ..PageSurfaceOptions::default()
+    }
+}
+
+/// Feature records about one of the organization's applications (`access.rs`).
+fn app_records() -> AccessClassOptions<ConsoleSession> {
+    let writers = || access::WRITERS.iter().map(|&role| role.to_owned()).collect::<Vec<_>>();
+    AccessClassOptions {
+        description: "Records about one application of the organization: every member reads and lists them; owners, engineers and publishers add and change them.".to_owned(),
+        anchor: Anchor {
+            entity: "app".to_owned(),
+            context: Some("app".to_owned()),
+        },
+        operations: ["read", "list", "create", "update"].map(str::to_owned).to_vec(),
+        roles: vec![("create".to_owned(), writers()), ("update".to_owned(), writers())],
+        writable: None,
+        authorize: Some(Arc::new(access::AppRecords)),
     }
 }
 
@@ -255,6 +284,13 @@ fn overview() -> RegionOptions<ConsoleSession> {
         blocks: vec!["needsAttention".to_owned(), "recentActivity".to_owned()],
         permissions: read_only(),
         resources: resource_names(),
+        catalog: Some(CatalogOptions {
+            authorable: Some(true),
+            meaning: Some(
+                "The body of one application's overview, for every member: what needs the provider's attention, then what tenants did lately. A layout may reorder these two blocks, put them in columns and add read-only content around them.".to_owned(),
+            ),
+            ..CatalogOptions::default()
+        }),
         ..RegionOptions::default()
     }
 }
@@ -284,6 +320,13 @@ fn menu() -> NavigationOptions {
         pages: Some(NavPages {
             surface: "custom.page".to_owned(),
             href: "/custom/{slug}".to_owned(),
+        }),
+        catalog: Some(CatalogOptions {
+            authorable: Some(true),
+            meaning: Some(
+                "The organization's menu in the Console's side rail. A profile may reorder, rename, group and hide Applications, Audit log and the organization's feature pages; Settings, Members and Credentials always stay where they are. Hiding an entry never changes who may open it.".to_owned(),
+            ),
+            ..CatalogOptions::default()
         }),
         ..NavigationOptions::default()
     }
