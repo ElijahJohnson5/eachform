@@ -125,6 +125,51 @@ impl Client {
     }
 }
 
+/// Waits until the server's side of `client`'s connection has completed the TCP handshake, that
+/// is, sits in the listener's accept queue (or was already accepted).
+///
+/// Accept order decides which connection is oldest, and the server accepts in the order the
+/// kernel *queued* the connections, which is not the order in which `connect` returned: `connect`
+/// returns once the client has processed the SYN-ACK, but the server queues the connection only
+/// once it has processed the client's ACK. Under load two back-to-back loopback handshakes finish
+/// in the other order (measured on a loaded 16-core machine: 1 pair in 1000 with busy CPUs, 1 in
+/// 100 with loopback traffic as well), so a test that needs one connection accepted before the
+/// next waits here before it opens the next.
+#[cfg(target_os = "linux")]
+async fn queued_by_the_server(server: SocketAddr, client: &Client) {
+    // `/proc/net/tcp`: `sl local_address rem_address st ...`, IPv4 addresses as the in-memory
+    // `u32` in hex, ports in hex, state `01` = ESTABLISHED (a half-open one is `03`).
+    fn entry(address: SocketAddr) -> String {
+        let SocketAddr::V4(address) = address else {
+            panic!("IPv4 loopback expected, got {address}")
+        };
+        format!(
+            "{:08X}:{:04X}",
+            u32::from_ne_bytes(address.ip().octets()),
+            address.port()
+        )
+    }
+    let (local, remote) = (entry(server), entry(client.stream.local_addr().unwrap()));
+    let established = || {
+        std::fs::read_to_string("/proc/net/tcp")
+            .unwrap()
+            .lines()
+            .map(|line| line.split_whitespace().collect::<Vec<_>>())
+            .any(|fields| fields.get(1..4) == Some(&[local.as_str(), remote.as_str(), "01"]))
+    };
+    tokio::time::timeout(NOT_HUNG, async {
+        while !established() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the server never completed the handshake");
+}
+
+/// Elsewhere the test relies on `connect` order, which a loaded machine can (rarely) reorder.
+#[cfg(not(target_os = "linux"))]
+async fn queued_by_the_server(_server: SocketAddr, _client: &Client) {}
+
 /// Unauthenticated responses close the connection; once a signed request has passed, the
 /// connection is kept alive, health included.
 #[tokio::test(flavor = "multi_thread")]
@@ -172,8 +217,8 @@ async fn the_oldest_unauthenticated_connection_makes_room() {
             .write_all(b"GET /v1/health HTTP/1.1\r\n")
             .await
             .unwrap();
-        // Accept order decides who is oldest: the server accepts in handshake order, and
-        // `connect` returns once the handshake is done, so this order is the accept order.
+        // Accept order decides who is oldest: queued before the next connection is opened.
+        queued_by_the_server(server.addr, &client).await;
         slow.push(client);
     }
     let mut host = Client::connect(server.addr).await;
@@ -218,6 +263,9 @@ async fn a_full_server_makes_room_by_closing_an_unauthenticated_connection() {
     }
     let mut slow = Client::connect(server.addr).await;
     slow.stream.write_all(b"GET /v1/he").await.unwrap();
+    // Accepted after the new connection, the slow one would be admitted to a full server and
+    // close the new one, which is still unauthenticated.
+    queued_by_the_server(server.addr, &slow).await;
 
     let mut host = Client::connect(server.addr).await;
     let reply = tokio::time::timeout(NOT_HUNG, host.evaluate())
