@@ -74,29 +74,41 @@ pub async fn ensure_role() {
 /// The role, [`DATABASE`] with the table, and the grants: what the storage tests read and
 /// write through. Idempotent and safe to race.
 pub async fn prepare() {
+    prepare_database(DATABASE).await;
+}
+
+/// The role, `database` (owned by the control test role) with the table, and the grants.
+/// Idempotent and safe to race.
+pub async fn prepare_database(database: &str) {
     ensure_role().await;
     let mut admin = superuser().await;
     run(&mut admin, format!("SELECT pg_advisory_lock({LOCK})")).await;
     let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM pg_database WHERE datname = $1)")
-        .bind(DATABASE)
+        .bind(database)
         .fetch_one(&mut admin)
         .await
         .unwrap();
     if !exists {
         run(
             &mut admin,
-            format!("CREATE DATABASE {DATABASE} OWNER eachform_control_test"),
+            format!("CREATE DATABASE {database} OWNER eachform_control_test"),
         )
         .await;
-        run(&mut admin, format!("REVOKE ALL ON DATABASE {DATABASE} FROM PUBLIC")).await;
+        run(&mut admin, format!("REVOKE ALL ON DATABASE {database} FROM PUBLIC")).await;
     }
     run(&mut admin, format!("SELECT pg_advisory_unlock({LOCK})")).await;
 
-    let mut owner = owner(DATABASE).await;
+    let mut owner = owner(database).await;
     run(&mut owner, format!("SELECT pg_advisory_lock({LOCK})")).await;
     run(&mut owner, postgres_storage_sql(DEFAULT_SCHEMA, DEFAULT_TABLE).unwrap()).await;
-    grant(&mut owner, DATABASE).await;
+    grant(&mut owner, database).await;
     run(&mut owner, format!("SELECT pg_advisory_unlock({LOCK})")).await;
+}
+
+/// Drops `database`, closing what is still connected to it (a test's own storage pool).
+pub async fn drop_database(database: &str) {
+    let mut admin = superuser().await;
+    run(&mut admin, format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)")).await;
 }
 
 /// A login as the control test role (the table's owner) to `database`, outside any test
