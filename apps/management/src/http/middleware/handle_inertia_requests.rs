@@ -2,11 +2,12 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
-use eachform_server::NavigationMenu;
+use eachform_server::{NavigationMenu, studio_instance_for};
 
 use crate::config::console_features::ConsoleFeatures;
+use crate::eachform::context::membership_of;
 use crate::eachform::host::BASE_PATH;
-use crate::eachform::layout;
+use crate::eachform::{layout, studio};
 use crate::models::{Membership, Organization, Role, User};
 
 #[derive(Debug)]
@@ -24,6 +25,22 @@ struct SharedEachform {
     page_submit_endpoint: String,
     page_base: String,
     menu: Option<NavigationMenu>,
+    /// Studio for this member (D8), while it is on: `None` for viewers and without Studio.
+    studio: Option<SharedStudio>,
+}
+
+/// Where Studio's relay is for this organization, the instance the page is rendered for (the
+/// relay refuses a page rendered for another organization or user), and what this member may
+/// do: draft (owners, engineers: the Customize launcher) and publish (publishers too).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SharedStudio {
+    endpoint: String,
+    instance: String,
+    can_author: bool,
+    can_publish: bool,
+    /// Studio's page mode, under the organization's settings.
+    page: String,
 }
 
 /// The signed-in user, for the layout's user menu. Never more than these fields.
@@ -85,6 +102,24 @@ async fn eachform(user: &User, path: &str, organizations: &[SharedOrganization])
         page_submit_endpoint: format!("{base}/page-submit"),
         page_base: format!("/orgs/{slug}/custom"),
         menu: layout::menu(user, slug).await,
+        studio: shared_studio(user, slug, &base).await,
+    })
+}
+
+async fn shared_studio(user: &User, slug: &str, base: &str) -> Option<SharedStudio> {
+    if !studio::is_on() {
+        return None;
+    }
+    let (member, _) = membership_of(user.id, slug).await.ok().flatten()?;
+    if !studio::can_publish(member.role) {
+        return None;
+    }
+    Some(SharedStudio {
+        endpoint: format!("{base}/studio"),
+        instance: studio_instance_for(&studio::author_context(&member)),
+        can_author: studio::can_author(member.role),
+        can_publish: true,
+        page: format!("/orgs/{slug}/customize"),
     })
 }
 
