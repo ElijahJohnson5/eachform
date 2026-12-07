@@ -11563,6 +11563,1774 @@
         ],
         "result": []
       }
+    },
+    {
+      "name": "An aggregate query counts and sums only the records the actor may read (job_1 under job-one), grouped with the rest past top",
+      "registrations": "actions",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "store": {
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q1": {
+          "version": 1,
+          "json": {
+            "id": "q1",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "open",
+              "amountCents": 1000
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q1": {
+          "version": 1,
+          "text": "q1"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q1": {
+          "version": 1,
+          "text": "q1"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q2": {
+          "version": 1,
+          "json": {
+            "id": "q2",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "open",
+              "amountCents": 2500
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q2": {
+          "version": 1,
+          "text": "q2"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q2": {
+          "version": 1,
+          "text": "q2"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q3": {
+          "version": 1,
+          "json": {
+            "id": "q3",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "won",
+              "amountCents": 4000
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q3": {
+          "version": 1,
+          "text": "q3"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.won/q3": {
+          "version": 1,
+          "text": "q3"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q4": {
+          "version": 1,
+          "json": {
+            "id": "q4",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_2",
+              "status": "open",
+              "amountCents": 99999
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_2/q4": {
+          "version": 1,
+          "text": "q4"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q4": {
+          "version": 1,
+          "text": "q4"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q5": {
+          "version": 1,
+          "json": {
+            "id": "q5",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_3",
+              "status": "lost",
+              "amountCents": 700
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_3/q5": {
+          "version": 1,
+          "text": "q5"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.lost/q5": {
+          "version": 1,
+          "text": "q5"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/m": {
+          "version": 5,
+          "json": {
+            "count": 5
+          }
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "page": {
+              "slug": "glance",
+              "title": "Issues",
+              "panel": {
+                "feature": "jobs-extras",
+                "panelId": "glance",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "glance": {
+                      "query": {
+                        "collection": "quotes",
+                        "aggregate": {
+                          "all": {
+                            "op": "count"
+                          },
+                          "open": {
+                            "op": "count",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "openValue": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "byStatus": {
+                            "op": "count",
+                            "groupBy": "status"
+                          },
+                          "valueByStatus": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "groupBy": "status",
+                            "top": 1
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                      {
+                        "measure": "all",
+                        "label": "all"
+                      },
+                      {
+                        "measure": "open",
+                        "label": "open"
+                      },
+                      {
+                        "measure": "openValue",
+                        "label": "openValue"
+                      }
+                    ],
+                    "groups": [
+                      {
+                        "measure": "byStatus",
+                        "label": "byStatus"
+                      },
+                      {
+                        "measure": "valueByStatus",
+                        "label": "valueByStatus"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "glance": {
+                    "query": {
+                      "collection": "quotes",
+                      "where": {},
+                      "limit": 20
+                    }
+                  }
+                },
+                "collections": {
+                  "quotes": {
+                    "version": 1,
+                    "description": "Quotes for a job.",
+                    "record": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["jobId", "status"],
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["open", "won", "lost"]
+                        },
+                        "amountCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "indexes": ["jobId", "status"],
+                    "maxRecordBytes": 1024,
+                    "maxRecordsPerTenant": 100,
+                    "access": {
+                      "class": "job-one",
+                      "anchor": "jobId"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "call": {
+        "handler": {
+          "method": "POST",
+          "path": "/api/eachform/pages",
+          "headers": {
+            "content-type": "application/json",
+            "x-eachform-request": "1",
+            "origin": "https://app.example.test",
+            "sec-fetch-site": "same-origin"
+          },
+          "json": {
+            "surface": "custom.page",
+            "slug": "glance",
+            "pageContext": {}
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-page",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "pageContext": {},
+              "protocol": 1,
+              "slug": "glance",
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=85561dd0db780fb5c6cf497727b38d7b97d277ddf6b573809973a9537a2e9c5a"
+          }
+        ],
+        "response": {
+          "status": 200,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "page": {
+              "slug": "glance",
+              "title": "Issues",
+              "panel": {
+                "feature": "jobs-extras",
+                "panelId": "glance",
+                "diagnosticId": "<diagnosticId>",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "glance": {
+                      "query": {
+                        "collection": "quotes",
+                        "aggregate": {
+                          "all": {
+                            "op": "count"
+                          },
+                          "open": {
+                            "op": "count",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "openValue": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "byStatus": {
+                            "op": "count",
+                            "groupBy": "status"
+                          },
+                          "valueByStatus": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "groupBy": "status",
+                            "top": 1
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                      {
+                        "measure": "all",
+                        "label": "all"
+                      },
+                      {
+                        "measure": "open",
+                        "label": "open"
+                      },
+                      {
+                        "measure": "openValue",
+                        "label": "openValue"
+                      }
+                    ],
+                    "groups": [
+                      {
+                        "measure": "byStatus",
+                        "label": "byStatus"
+                      },
+                      {
+                        "measure": "valueByStatus",
+                        "label": "valueByStatus"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "glance": {
+                    "measures": {
+                      "all": {
+                        "value": 3
+                      },
+                      "byStatus": {
+                        "value": 3,
+                        "groups": [
+                          {
+                            "key": "open",
+                            "value": 2
+                          },
+                          {
+                            "key": "won",
+                            "value": 1
+                          }
+                        ],
+                        "otherGroups": 0,
+                        "otherValue": 0
+                      },
+                      "open": {
+                        "value": 2
+                      },
+                      "openValue": {
+                        "value": 3500
+                      },
+                      "valueByStatus": {
+                        "value": 7500,
+                        "groups": [
+                          {
+                            "key": "won",
+                            "value": 4000
+                          }
+                        ],
+                        "otherGroups": 1,
+                        "otherValue": 3500
+                      }
+                    },
+                    "truncated": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "store": {
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q1": {
+            "version": 1,
+            "text": "q1"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q2": {
+            "version": 1,
+            "text": "q2"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q3": {
+            "version": 1,
+            "text": "q3"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_2/q4": {
+            "version": 1,
+            "text": "q4"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_3/q5": {
+            "version": 1,
+            "text": "q5"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.lost/q5": {
+            "version": 1,
+            "text": "q5"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q1": {
+            "version": 1,
+            "text": "q1"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q2": {
+            "version": 1,
+            "text": "q2"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q4": {
+            "version": 1,
+            "text": "q4"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.won/q3": {
+            "version": 1,
+            "text": "q3"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/m": {
+            "version": 5,
+            "json": {
+              "count": 5
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q1": {
+            "version": 1,
+            "json": {
+              "id": "q1",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "open",
+                "amountCents": 1000
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q2": {
+            "version": 1,
+            "json": {
+              "id": "q2",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "open",
+                "amountCents": 2500
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q3": {
+            "version": 1,
+            "json": {
+              "id": "q3",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "won",
+                "amountCents": 4000
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q4": {
+            "version": 1,
+            "json": {
+              "id": "q4",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_2",
+                "status": "open",
+                "amountCents": 99999
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q5": {
+            "version": 1,
+            "json": {
+              "id": "q5",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_3",
+                "status": "lost",
+                "amountCents": 700
+              }
+            }
+          }
+        },
+        "audit": []
+      }
+    },
+    {
+      "name": "An aggregate query filtered on the anchor counts that job only.",
+      "registrations": "actions",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "store": {
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q1": {
+          "version": 1,
+          "json": {
+            "id": "q1",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "open",
+              "amountCents": 1000
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q1": {
+          "version": 1,
+          "text": "q1"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q1": {
+          "version": 1,
+          "text": "q1"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q2": {
+          "version": 1,
+          "json": {
+            "id": "q2",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "open",
+              "amountCents": 2500
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q2": {
+          "version": 1,
+          "text": "q2"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q2": {
+          "version": 1,
+          "text": "q2"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q3": {
+          "version": 1,
+          "json": {
+            "id": "q3",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "won",
+              "amountCents": 4000
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q3": {
+          "version": 1,
+          "text": "q3"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.won/q3": {
+          "version": 1,
+          "text": "q3"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q4": {
+          "version": 1,
+          "json": {
+            "id": "q4",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_2",
+              "status": "open",
+              "amountCents": 99999
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_2/q4": {
+          "version": 1,
+          "text": "q4"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q4": {
+          "version": 1,
+          "text": "q4"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q5": {
+          "version": 1,
+          "json": {
+            "id": "q5",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_3",
+              "status": "lost",
+              "amountCents": 700
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_3/q5": {
+          "version": 1,
+          "text": "q5"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.lost/q5": {
+          "version": 1,
+          "text": "q5"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/m": {
+          "version": 5,
+          "json": {
+            "count": 5
+          }
+        }
+      },
+      "call": {
+        "handler": {
+          "method": "POST",
+          "path": "/api/eachform/pages",
+          "headers": {
+            "content-type": "application/json",
+            "x-eachform-request": "1",
+            "origin": "https://app.example.test",
+            "sec-fetch-site": "same-origin"
+          },
+          "json": {
+            "surface": "custom.page",
+            "slug": "glance",
+            "pageContext": {
+              "jobId": "job_1"
+            }
+          }
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "page": {
+              "slug": "glance",
+              "title": "Issues",
+              "panel": {
+                "feature": "jobs-extras",
+                "panelId": "glance",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "glance": {
+                      "query": {
+                        "collection": "quotes",
+                        "where": {
+                          "jobId": {
+                            "bind": "slot.jobId"
+                          }
+                        },
+                        "aggregate": {
+                          "all": {
+                            "op": "count"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                      {
+                        "measure": "all",
+                        "label": "all"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "glance": {
+                    "query": {
+                      "collection": "quotes",
+                      "where": {
+                        "jobId": "job_1"
+                      },
+                      "limit": 20
+                    }
+                  }
+                },
+                "collections": {
+                  "quotes": {
+                    "version": 1,
+                    "description": "Quotes for a job.",
+                    "record": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["jobId", "status"],
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["open", "won", "lost"]
+                        },
+                        "amountCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "indexes": ["jobId", "status"],
+                    "maxRecordBytes": 1024,
+                    "maxRecordsPerTenant": 100,
+                    "access": {
+                      "class": "job-one",
+                      "anchor": "jobId"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-page",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "pageContext": {
+                "jobId": "job_1"
+              },
+              "protocol": 1,
+              "slug": "glance",
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=15dad4283156d07f485da2de0979706483a11992ccb288cfdc1801a1a3d579cb"
+          }
+        ],
+        "response": {
+          "status": 200,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "page": {
+              "slug": "glance",
+              "title": "Issues",
+              "panel": {
+                "feature": "jobs-extras",
+                "panelId": "glance",
+                "diagnosticId": "<diagnosticId>",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "glance": {
+                      "query": {
+                        "collection": "quotes",
+                        "where": {
+                          "jobId": {
+                            "bind": "slot.jobId"
+                          }
+                        },
+                        "aggregate": {
+                          "all": {
+                            "op": "count"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                      {
+                        "measure": "all",
+                        "label": "all"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "glance": {
+                    "measures": {
+                      "all": {
+                        "value": 3
+                      }
+                    },
+                    "truncated": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "store": {
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q1": {
+            "version": 1,
+            "text": "q1"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q2": {
+            "version": 1,
+            "text": "q2"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q3": {
+            "version": 1,
+            "text": "q3"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_2/q4": {
+            "version": 1,
+            "text": "q4"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_3/q5": {
+            "version": 1,
+            "text": "q5"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.lost/q5": {
+            "version": 1,
+            "text": "q5"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q1": {
+            "version": 1,
+            "text": "q1"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q2": {
+            "version": 1,
+            "text": "q2"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q4": {
+            "version": 1,
+            "text": "q4"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.won/q3": {
+            "version": 1,
+            "text": "q3"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/m": {
+            "version": 5,
+            "json": {
+              "count": 5
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q1": {
+            "version": 1,
+            "json": {
+              "id": "q1",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "open",
+                "amountCents": 1000
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q2": {
+            "version": 1,
+            "json": {
+              "id": "q2",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "open",
+                "amountCents": 2500
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q3": {
+            "version": 1,
+            "json": {
+              "id": "q3",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "won",
+                "amountCents": 4000
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q4": {
+            "version": 1,
+            "json": {
+              "id": "q4",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_2",
+                "status": "open",
+                "amountCents": 99999
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q5": {
+            "version": 1,
+            "json": {
+              "id": "q5",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_3",
+                "status": "lost",
+                "amountCents": 700
+              }
+            }
+          }
+        },
+        "audit": []
+      }
+    },
+    {
+      "name": "An aggregate query whose list the class refuses: the page is not_found.",
+      "registrations": "actions",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "store": {
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q1": {
+          "version": 1,
+          "json": {
+            "id": "q1",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "open",
+              "amountCents": 1000
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q1": {
+          "version": 1,
+          "text": "q1"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q1": {
+          "version": 1,
+          "text": "q1"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q2": {
+          "version": 1,
+          "json": {
+            "id": "q2",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "open",
+              "amountCents": 2500
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q2": {
+          "version": 1,
+          "text": "q2"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q2": {
+          "version": 1,
+          "text": "q2"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q3": {
+          "version": 1,
+          "json": {
+            "id": "q3",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_1",
+              "status": "won",
+              "amountCents": 4000
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q3": {
+          "version": 1,
+          "text": "q3"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.won/q3": {
+          "version": 1,
+          "text": "q3"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q4": {
+          "version": 1,
+          "json": {
+            "id": "q4",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_2",
+              "status": "open",
+              "amountCents": 99999
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_2/q4": {
+          "version": 1,
+          "text": "q4"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q4": {
+          "version": 1,
+          "text": "q4"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q5": {
+          "version": 1,
+          "json": {
+            "id": "q5",
+            "createdAt": "2025-01-02T03:04:05.000Z",
+            "updatedAt": "2025-01-02T03:04:05.000Z",
+            "updatedBy": "user_9",
+            "schemaVersion": 1,
+            "body": {
+              "jobId": "job_3",
+              "status": "lost",
+              "amountCents": 700
+            }
+          }
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_3/q5": {
+          "version": 1,
+          "text": "q5"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.lost/q5": {
+          "version": 1,
+          "text": "q5"
+        },
+        "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/m": {
+          "version": 5,
+          "json": {
+            "count": 5
+          }
+        }
+      },
+      "call": {
+        "handler": {
+          "method": "POST",
+          "path": "/api/eachform/pages",
+          "headers": {
+            "content-type": "application/json",
+            "x-eachform-request": "1",
+            "origin": "https://app.example.test",
+            "sec-fetch-site": "same-origin"
+          },
+          "json": {
+            "surface": "custom.page",
+            "slug": "glance",
+            "pageContext": {}
+          }
+        }
+      },
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "page": {
+              "slug": "glance",
+              "title": "Issues",
+              "panel": {
+                "feature": "jobs-extras",
+                "panelId": "glance",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "glance": {
+                      "query": {
+                        "collection": "quotes",
+                        "aggregate": {
+                          "all": {
+                            "op": "count"
+                          },
+                          "open": {
+                            "op": "count",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "openValue": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "byStatus": {
+                            "op": "count",
+                            "groupBy": "status"
+                          },
+                          "valueByStatus": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "groupBy": "status",
+                            "top": 1
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                      {
+                        "measure": "all",
+                        "label": "all"
+                      },
+                      {
+                        "measure": "open",
+                        "label": "open"
+                      },
+                      {
+                        "measure": "openValue",
+                        "label": "openValue"
+                      }
+                    ],
+                    "groups": [
+                      {
+                        "measure": "byStatus",
+                        "label": "byStatus"
+                      },
+                      {
+                        "measure": "valueByStatus",
+                        "label": "valueByStatus"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "glance": {
+                    "query": {
+                      "collection": "quotes",
+                      "where": {},
+                      "limit": 20
+                    }
+                  }
+                },
+                "collections": {
+                  "quotes": {
+                    "version": 1,
+                    "description": "Quotes for a job.",
+                    "record": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["jobId", "status"],
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["open", "won", "lost"]
+                        },
+                        "amountCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "indexes": ["jobId", "status"],
+                    "maxRecordBytes": 1024,
+                    "maxRecordsPerTenant": 100,
+                    "access": {
+                      "class": "job-refused",
+                      "anchor": "jobId"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-page",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "pageContext": {},
+              "protocol": 1,
+              "slug": "glance",
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=85561dd0db780fb5c6cf497727b38d7b97d277ddf6b573809973a9537a2e9c5a"
+          }
+        ],
+        "response": {
+          "status": 404,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "error": "not_found"
+          }
+        },
+        "store": {
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q1": {
+            "version": 1,
+            "text": "q1"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q2": {
+            "version": 1,
+            "text": "q2"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_1/q3": {
+            "version": 1,
+            "text": "q3"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_2/q4": {
+            "version": 1,
+            "text": "q4"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/jobId/s.job_3/q5": {
+            "version": 1,
+            "text": "q5"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.lost/q5": {
+            "version": 1,
+            "text": "q5"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q1": {
+            "version": 1,
+            "text": "q1"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q2": {
+            "version": 1,
+            "text": "q2"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.open/q4": {
+            "version": 1,
+            "text": "q4"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/i/status/s.won/q3": {
+            "version": 1,
+            "text": "q3"
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/m": {
+            "version": 5,
+            "json": {
+              "count": 5
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q1": {
+            "version": 1,
+            "json": {
+              "id": "q1",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "open",
+                "amountCents": 1000
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q2": {
+            "version": 1,
+            "json": {
+              "id": "q2",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "open",
+                "amountCents": 2500
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q3": {
+            "version": 1,
+            "json": {
+              "id": "q3",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_1",
+                "status": "won",
+                "amountCents": 4000
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q4": {
+            "version": 1,
+            "json": {
+              "id": "q4",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_2",
+                "status": "open",
+                "amountCents": 99999
+              }
+            }
+          },
+          "eachform/v1/fieldservice/production/tenant-a/jobs-extras/quotes/r/q5": {
+            "version": 1,
+            "json": {
+              "id": "q5",
+              "createdAt": "2025-01-02T03:04:05.000Z",
+              "updatedAt": "2025-01-02T03:04:05.000Z",
+              "updatedBy": "user_9",
+              "schemaVersion": 1,
+              "body": {
+                "jobId": "job_3",
+                "status": "lost",
+                "amountCents": 700
+              }
+            }
+          }
+        },
+        "audit": []
+      }
+    },
+    {
+      "name": "An aggregate over no stored records: zero counts and an empty group list.",
+      "registrations": "actions",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_1",
+          "roles": ["technician"]
+        }
+      },
+      "store": {},
+      "runtime": [
+        {
+          "json": {
+            "generation": 7,
+            "traceId": "<traceId>",
+            "page": {
+              "slug": "glance",
+              "title": "Issues",
+              "panel": {
+                "feature": "jobs-extras",
+                "panelId": "glance",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "glance": {
+                      "query": {
+                        "collection": "quotes",
+                        "aggregate": {
+                          "all": {
+                            "op": "count"
+                          },
+                          "open": {
+                            "op": "count",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "openValue": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "byStatus": {
+                            "op": "count",
+                            "groupBy": "status"
+                          },
+                          "valueByStatus": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "groupBy": "status",
+                            "top": 1
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                      {
+                        "measure": "all",
+                        "label": "all"
+                      },
+                      {
+                        "measure": "open",
+                        "label": "open"
+                      },
+                      {
+                        "measure": "openValue",
+                        "label": "openValue"
+                      }
+                    ],
+                    "groups": [
+                      {
+                        "measure": "byStatus",
+                        "label": "byStatus"
+                      },
+                      {
+                        "measure": "valueByStatus",
+                        "label": "valueByStatus"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "glance": {
+                    "query": {
+                      "collection": "quotes",
+                      "where": {},
+                      "limit": 20
+                    }
+                  }
+                },
+                "collections": {
+                  "quotes": {
+                    "version": 1,
+                    "description": "Quotes for a job.",
+                    "record": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["jobId", "status"],
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["open", "won", "lost"]
+                        },
+                        "amountCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "indexes": ["jobId", "status"],
+                    "maxRecordBytes": 1024,
+                    "maxRecordsPerTenant": 100,
+                    "access": {
+                      "class": "job-one",
+                      "anchor": "jobId"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "call": {
+        "handler": {
+          "method": "POST",
+          "path": "/api/eachform/pages",
+          "headers": {
+            "content-type": "application/json",
+            "x-eachform-request": "1",
+            "origin": "https://app.example.test",
+            "sec-fetch-site": "same-origin"
+          },
+          "json": {
+            "surface": "custom.page",
+            "slug": "glance",
+            "pageContext": {}
+          }
+        }
+      },
+      "expect": {
+        "runtimeRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/resolve-page",
+            "headers": {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "x-eachform-key-id": "conformance-1",
+              "x-eachform-nonce": "<nonce>",
+              "x-eachform-signature": "<signature>",
+              "x-eachform-timestamp": "<timestamp>"
+            },
+            "json": {
+              "context": {
+                "actor": {
+                  "id": "user_1",
+                  "roles": ["technician"]
+                },
+                "appId": "fieldservice",
+                "environment": "production",
+                "tenantId": "tenant-a",
+                "traceId": "<traceId>"
+              },
+              "pageContext": {},
+              "protocol": 1,
+              "slug": "glance",
+              "surface": "custom.page",
+              "surfaceVersion": "1.0.0"
+            },
+            "signature": "v1=85561dd0db780fb5c6cf497727b38d7b97d277ddf6b573809973a9537a2e9c5a"
+          }
+        ],
+        "response": {
+          "status": 200,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "page": {
+              "slug": "glance",
+              "title": "Issues",
+              "panel": {
+                "feature": "jobs-extras",
+                "panelId": "glance",
+                "diagnosticId": "<diagnosticId>",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "glance": {
+                      "query": {
+                        "collection": "quotes",
+                        "aggregate": {
+                          "all": {
+                            "op": "count"
+                          },
+                          "open": {
+                            "op": "count",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "openValue": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "where": {
+                              "status": "open"
+                            }
+                          },
+                          "byStatus": {
+                            "op": "count",
+                            "groupBy": "status"
+                          },
+                          "valueByStatus": {
+                            "op": "sum",
+                            "field": "amountCents",
+                            "groupBy": "status",
+                            "top": 1
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                      {
+                        "measure": "all",
+                        "label": "all"
+                      },
+                      {
+                        "measure": "open",
+                        "label": "open"
+                      },
+                      {
+                        "measure": "openValue",
+                        "label": "openValue"
+                      }
+                    ],
+                    "groups": [
+                      {
+                        "measure": "byStatus",
+                        "label": "byStatus"
+                      },
+                      {
+                        "measure": "valueByStatus",
+                        "label": "valueByStatus"
+                      }
+                    ]
+                  }
+                },
+                "data": {
+                  "glance": {
+                    "measures": {
+                      "all": {
+                        "value": 0
+                      },
+                      "byStatus": {
+                        "value": 0,
+                        "groups": [],
+                        "otherGroups": 0,
+                        "otherValue": 0
+                      },
+                      "open": {
+                        "value": 0
+                      },
+                      "openValue": {
+                        "value": 0
+                      },
+                      "valueByStatus": {
+                        "value": 0,
+                        "groups": [],
+                        "otherGroups": 0,
+                        "otherValue": 0
+                      }
+                    },
+                    "truncated": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "store": {},
+        "audit": []
+      }
     }
   ]
 }

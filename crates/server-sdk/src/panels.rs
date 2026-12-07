@@ -6,10 +6,10 @@
 //! deadline): resources run `authorize` then `resolve`, and record reads and queries go through
 //! the feature store for the trusted tenant and the panel's feature. A panel any of whose calls
 //! is refused, fails, finds nothing or returns invalid output is dropped (and logged under its
-//! diagnostic id), never the page.
+//! diagnostic id), never the page. An aggregate query (`panel_aggregates.rs`) counts exactly the
+//! records the same list query would show.
 //!
-//! Fail closed where the Rust SDK has no port yet: aggregate queries and board moves drop the
-//! panel.
+//! Fail closed where the Rust SDK has no port yet: board moves drop the panel.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,6 +21,7 @@ use tokio::sync::Semaphore;
 use crate::context::{Resolved, TrustedContext};
 use crate::effects::{BoxFuture, Either, join_all, race};
 use crate::json::{MAX_JSON_DEPTH, to_json_data};
+use crate::panel_aggregates::run_aggregate;
 use crate::panel_checks::{CheckedPanel, Entry, check_panel};
 use crate::panel_records::{read_record, run_query};
 use crate::registry::{
@@ -306,8 +307,19 @@ async fn fill<H: Sync>(
             key,
             collection,
             filter,
+            aggregate: Some(aggregate),
+            ..
+        } => Ok((
+            key.clone(),
+            run_aggregate(scope, checked, feature, collection, filter, aggregate).await?,
+        )),
+        Entry::Query {
+            key,
+            collection,
+            filter,
             limit,
             order,
+            aggregate: None,
         } => Ok((
             key.clone(),
             run_query(

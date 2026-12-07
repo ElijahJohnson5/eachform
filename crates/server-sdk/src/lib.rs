@@ -17,6 +17,7 @@
 //! request names them. The SDK's effects (clock, ids, transport) are injectable.
 
 mod actions;
+mod aggregate;
 mod authorize;
 mod browser;
 mod builder;
@@ -41,6 +42,7 @@ mod options;
 mod page_route;
 mod page_submit;
 mod pages;
+mod panel_aggregates;
 mod panel_checks;
 mod panel_records;
 mod panels;
