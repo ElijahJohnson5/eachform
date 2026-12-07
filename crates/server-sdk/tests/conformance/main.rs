@@ -18,6 +18,8 @@ mod registrations;
 mod scripted_runtime;
 mod store;
 mod support;
+#[cfg(feature = "postgres")]
+mod transaction;
 
 use std::collections::BTreeMap;
 
