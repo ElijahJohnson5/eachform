@@ -60,6 +60,8 @@ pub(crate) struct Scope<'a, H> {
     pub(crate) host: &'a H,
     pub(crate) trace_id: &'a str,
     pub(crate) resource_timeout_ms: u64,
+    /// Records why the first panel was dropped (a Studio preview answers by the reason).
+    pub(crate) drops: Option<&'a std::sync::OnceLock<&'static str>>,
 }
 
 impl<'a, H> Scope<'a, H> {
@@ -83,6 +85,7 @@ impl<'a, H> Scope<'a, H> {
             host: &resolved.host,
             trace_id,
             resource_timeout_ms: RESOURCE_TIMEOUT_MS,
+            drops: None,
         }
     }
 
@@ -109,6 +112,7 @@ impl<'a, H> Scope<'a, H> {
             host: &resolved.host,
             trace_id,
             resource_timeout_ms: RESOURCE_TIMEOUT_MS,
+            drops: None,
         }
     }
 
@@ -220,6 +224,9 @@ async fn call_resource<H: Sync>(
 }
 
 pub(crate) fn log_drop<H>(scope: &Scope<'_, H>, panel: &Value, diagnostic_id: &str, why: &Dropped) {
+    if let Some(drops) = scope.drops {
+        let _first = drops.set(why.reason);
+    }
     tracing::warn!(
         trace_id = scope.trace_id,
         diagnostic_id,

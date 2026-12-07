@@ -15,6 +15,7 @@ use eachform_protocol::{
 use http::Response;
 use serde_json::{Map, Value, json};
 
+use crate::body::EachformBody;
 use crate::browser::{
     JSON, JSON_UTF8, RouteError, allow_header, authenticate, json_response, read_browser_post,
     route_error, route_segments, status_of,
@@ -27,6 +28,7 @@ use crate::panels::{Scope, resolve_panels};
 use crate::registry::RegisteredSlot;
 use crate::runtime::{CallOptions, call_runtime};
 use crate::server::Inner;
+use crate::studio::{self, ServerPreview};
 
 /// Most bytes of a browser slot request.
 const MAX_BODY_BYTES: usize = 16_384;
@@ -34,8 +36,35 @@ const MAX_BODY_DEPTH: usize = 16;
 pub(crate) const RUNTIME_TIMEOUT_MS: u64 = 1000;
 const ROUTES: [&str; 4] = ["slots", "submit", "pages", "page-submit"];
 
-/// Dispatches one browser request.
-pub(crate) async fn handle<H: Send + Sync>(
+/// Dispatches one browser request, the Studio relay's (`studio/...`) included.
+pub(crate) async fn handle_streaming<H: Send + Sync>(
+    inner: &Inner<H>,
+    request: &http::Request<Bytes>,
+    resolver: &dyn ResolveContext<H>,
+) -> Response<EachformBody> {
+    let segments = route_segments(request.uri().path(), &inner.base_path).unwrap_or_default();
+    if let Some((first, rest)) = segments.split_first()
+        && first == "studio"
+    {
+        let Some(relay) = &inner.studio else {
+            return studio::not_configured();
+        };
+        if request.method() != http::Method::GET && request.method() != http::Method::POST {
+            return studio::method_not_allowed();
+        }
+        let preview = ServerPreview {
+            inner,
+            resolver,
+            authorable: &relay.authorable,
+        };
+        return studio::handle(relay, request, rest, &preview).await;
+    }
+    let (parts, body) = handle(inner, request, resolver).await.into_parts();
+    Response::from_parts(parts, EachformBody::full(body))
+}
+
+/// Dispatches one browser request to the routes other than Studio's.
+async fn handle<H: Send + Sync>(
     inner: &Inner<H>,
     request: &http::Request<Bytes>,
     resolver: &dyn ResolveContext<H>,
