@@ -1,0 +1,62 @@
+{
+  "script": 1,
+  "steps": [
+    {
+      "when": { "includes": ["applications"] },
+      "reply": {
+        "kind": "plan",
+        "message": "Drafted an Application directory page: every application of your organization, with its slug, in the main menu.",
+        "notes": ["New feature: an application directory"],
+        "patch": [
+          { "op": "replace", "path": "/feature/version", "value": "1.0.0" },
+          {
+            "op": "replace",
+            "path": "/feature/description",
+            "value": "A page listing the organization's applications."
+          },
+          {
+            "op": "replace",
+            "path": "/permissions",
+            "value": [
+              "activity.read",
+              "apps.read",
+              "environments.read",
+              "features.read",
+              "installations.read",
+              "members.read",
+              "reviews.read"
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/pages",
+            "value": {
+              "app-directory": {
+                "surface": "custom.page",
+                "slug": "app-directory",
+                "title": "Application directory",
+                "navigation": { "label": "Application directory", "order": 20 },
+                "view": {
+                  "kind": "list",
+                  "source": { "resource": "apps.list", "input": {} },
+                  "items": "items",
+                  "fields": [
+                    { "label": "Application", "value": { "field": "name" } },
+                    { "label": "Slug", "value": { "field": "slug" } }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": { "includes": [] },
+      "reply": {
+        "kind": "unsupported",
+        "message": "This is the scripted model of console:dev: it only drafts a page listing your applications. Ask for “a page listing our applications”, or run console:dev with CONSOLE_STUDIO_MODEL=anthropic."
+      }
+    }
+  ]
+}
