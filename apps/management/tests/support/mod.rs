@@ -33,6 +33,7 @@ pub mod blank;
 pub mod candidates;
 pub mod fake_runtime;
 pub mod policy;
+pub mod storage;
 pub mod studio;
 
 pub struct Fixture {

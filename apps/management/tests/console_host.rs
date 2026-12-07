@@ -22,6 +22,7 @@ fn with_features() -> Application {
             ("EACHFORM_CONSOLE_RUNTIME_URL", url),
             ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", fake_runtime::KEY_ID.to_owned()),
             ("EACHFORM_CONSOLE_RUNTIME_SECRET", fake_runtime::secret_hex()),
+            ("EACHFORM_STORAGE_DATABASE_URL", support::storage::url()),
         ])
         .create()
 }

@@ -9,6 +9,7 @@ pub mod describe;
 pub mod host;
 pub mod resources;
 pub mod schemas;
+pub mod storage;
 
 use crate::actions::access::Member;
 use crate::models::Organization;

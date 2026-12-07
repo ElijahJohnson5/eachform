@@ -5,6 +5,8 @@
 //! The switch itself is logged at startup and audited when it changes: turning features off
 //! where they were on is the break-glass (plan §5.2), and the audit log says when it happened.
 
+use std::sync::Arc;
+
 use eachform_server::{EachformServer, EachformServerBuilder, RuntimeConfig};
 use laravel::container::Inject;
 use serde_json::json;
@@ -13,7 +15,7 @@ use crate::actions::access::{Actor, Trace};
 use crate::actions::audit;
 use crate::config::console_features::{ConsoleFeatures, Switch};
 use crate::eachform::ConsoleSession;
-use crate::eachform::contract;
+use crate::eachform::{contract, storage};
 use crate::models::{AuditEvent, Organization};
 use crate::support::errors::RegistryError;
 
@@ -84,7 +86,10 @@ pub fn from_config(config: &ConsoleFeatures) -> laravel::Result<ConsoleHost> {
         .clone()
         .filter(|path| !path.is_empty())
         .map(Into::into);
-    let builder = builder(&config.app_id, &config.environment, &origins).runtime(runtime);
+    let storage = storage::connect(config.storage_database_url.as_deref().unwrap_or_default()).map_err(fail)?;
+    let builder = builder(&config.app_id, &config.environment, &origins)
+        .runtime(runtime)
+        .storage(Arc::new(storage));
     let server = build(builder).map_err(fail)?;
     Ok(ConsoleHost { server })
 }

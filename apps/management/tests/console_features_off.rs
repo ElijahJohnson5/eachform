@@ -128,6 +128,8 @@ fn config(features: &str) -> ConsoleFeatures {
         environment: "development".to_owned(),
         provider: "eachform".to_owned(),
         allowed_origins: None,
+        storage_database_url: Some("postgres://eachform_storage:secret@127.0.0.1:9/control".to_owned()),
+        environment_id: None,
     }
 }
 
@@ -144,6 +146,14 @@ async fn on_but_half_configured_fails_naming_what_is_missing(_app: Application) 
     assert!(error.contains("EACHFORM_CONSOLE_RUNTIME_URL"), "{error}");
     assert!(error.contains("EACHFORM_CONSOLE_RUNTIME_SECRET"), "{error}");
     assert!(!error.contains("EACHFORM_CONSOLE_RUNTIME_KEY_ID"), "{error}");
+
+    // D7: no storage URL stops startup too, naming it; nothing connected to build the pool.
+    let no_storage = ConsoleFeatures {
+        storage_database_url: None,
+        ..config("on")
+    };
+    let error = host::from_config(&no_storage).unwrap_err().to_string();
+    assert!(error.contains("EACHFORM_STORAGE_DATABASE_URL"), "{error}");
 
     let short_secret = ConsoleFeatures {
         runtime_secret: Some("abcd".to_owned()),

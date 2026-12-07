@@ -1,5 +1,5 @@
 mod console_setup;
-mod console_spike_storage;
+mod console_storage_role;
 mod inspire;
 mod registry;
 mod seed_dev;

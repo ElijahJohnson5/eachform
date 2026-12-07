@@ -29,6 +29,9 @@ fn config() -> ConsoleFeatures {
             .unwrap_or_else(|| "development".to_owned()),
         provider: var("EACHFORM_CONSOLE_PROVIDER").unwrap_or_else(|| "eachform".to_owned()),
         allowed_origins: var("EACHFORM_CONSOLE_ALLOWED_ORIGINS"),
+        // The probe exports the contract only: it never opens feature storage.
+        storage_database_url: None,
+        environment_id: None,
     }
 }
 
