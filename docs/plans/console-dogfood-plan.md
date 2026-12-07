@@ -263,13 +263,19 @@ is not written). **DF-7c** (`wp/df-7c-console-actions`, done): `features.addNote
 audit and notes on the feature page; the `publication.approve` and `installation.install` guard
 hooks inside their transactions (D4), with the outage bypass and fleet receipts; both opted into
 authoring; `ship`, `doctor` and the Console warn about pages whose records an install does not
-grant. `custom.page`'s seven-permission floor stays until the SDK change in
-`docs/dogfood/console-host.md` ("What is not here yet").
+grant. `custom.page`'s seven-permission floor stayed until DF-8c's SDK change.
 
 DF-8 runs in two parts too. **DF-8a** (`wp/df-8a-studio-relay`, done): the Rust SDK's Studio relay
 and `eachform authoring serve`. **DF-8b** (`wp/df-8b-console-studio`, done,
 `docs/dogfood/console-studio.md`): the relay in the Console per D8, the engine in `console:dev`,
-Customize and the drawer in the Console's layout, and Studio's page under Settings.
+Customize and the drawer in the Console's layout, and Studio's page under Settings. **DF-8c**
+(`wp/df-8c-dogfood-followups`, done): both host SDKs drop the surface permission floor (a slot's
+or page surface's resources and actions need only be registered; each keeps its own permissions),
+so the Console's slots, `custom.page` and `overview.main` list none and a page asks only for what
+it reads; Studio's `canDraft` per author, re-checked by both relays (`studio_drafter_required`)
+and hiding drafting in Studio, so a publisher sees no prompt (D8); authoring names the host, not
+FieldOps; `console:setup` sets **Recommended** with no action switched on (D5) and never changes a
+policy a person saved; `.env.example` lists the Console's settings.
 
 **Order.**
 

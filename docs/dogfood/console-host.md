@@ -17,7 +17,7 @@ product without features.
 | Adapter            | `src/http/handlers/eachform_host.rs`                                      | One route, `/api/eachform/{*rest}`: converts the request for the SDK and back; CSRF middleware lifted here only; body ≤ 16 KiB                                                                                     |
 | Startup and switch | `src/eachform/host.rs`, `src/app.rs`                                      | Builds and checks the SDK at startup when on; logs the switch; audits it when it changes                                                                                                                           |
 | Probe              | `src/bin/eachform-describe.rs`, `eachform.json`                           | Prints the probe answer for `eachform check`, `contracts sync` and `doctor`, without a database, runtime or running app                                                                                            |
-| Setup              | `src/console/console_setup.rs`                                            | `console:setup`: provider organization, `console` app and environment, tenants, contract, runtime credential                                                                                                       |
+| Setup              | `src/console/console_setup.rs`                                            | `console:setup`: provider organization, `console` app and environment, tenants, contract, policy, credential                                                                                                       |
 | Browser            | `resources/js/components/eachform/`                                       | One `EachformProvider` per page with the Console's component map; `ConsoleSlot` on the feature, review and overview pages                                                                                          |
 | Feature storage    | `src/eachform/storage.rs`, migration `2026_12_15`                         | `eachform.feature_storage` (the SDK's DDL) in the control database; the SDK's `PostgresStorage` on its own pool as the storage role (below)                                                                        |
 | Pages              | `src/http/handlers/custom_pages.rs`, `resources/js/pages/custom/Show.tsx` | `GET /orgs/{org}/custom/{*path}`: every feature page, resolved server-side for the member, rendered with `EachformPage`                                                                                            |
@@ -131,15 +131,22 @@ first request that uses the SDK, not at boot (`migrate` and `console:setup` boot
 **Authoring.** `custom.page`, `overview.main`, `console.main`, `features.addNote` and the two
 hooks are offered to feature authoring (catalog `authorable`), with what they mean.
 
+**Surfaces ask for no permissions of their own (DF-8c).** The three slots, `custom.page` and
+`overview.main` list none. What a panel or page may do is what its resources and actions need:
+each keeps its own permission (`apps.read`, `features.notes.write`, …), the installation grants
+it, and the runtime withholds a panel or page that reads or calls something not granted. So a page
+asks only for what it reads: the release-notes fixture needs `apps.read`, not the seven read
+permissions. Both host SDKs allow this since DF-8c: a surface's allowlisted resources and actions
+must only be registered, and the catalog requires permissions only of resources and actions.
+
 ## The action and the guard hooks (DF-7c)
 
 **`features.addNote`** (`src/eachform/notes.rs`) adds an internal note to a feature: input
 `{ app, feature, note }` (slugs, 1 to 2,000 characters), output `{ id }`. Only `custom.page`
 allowlists it, so a page's button, a form's `thenAction` or a page form's action step can call it;
 a page that does needs `features.notes.write` granted (`--grant features.notes.write`), and pages
-that do not are unaffected. No slot allowlists it: a slot's permissions must include those of
-every action it allows, and the runtime shows a slot's panels only when every slot permission is
-granted, so it would hide every sidebar panel of installations without that grant.
+that do not are unaffected. No slot allowlists it yet; since slots list no permissions of their own
+(DF-8c), one could without hiding the other panels of installations lacking that grant.
 
 - **Who**: owners, engineers and publishers of the session's organization (`access::WRITERS`, the
   roles that write the organization's feature records, and the catalog's roles for the action).
@@ -154,9 +161,10 @@ granted, so it would hide every sidebar panel of installations without that gran
   event (input digest, never the note) in `current`.
 - **Where it shows**: the feature's page lists the newest 20 notes with their authors, for every
   member; the section appears once there is a note.
-- **Review**: authorable, but the Console's environment starts on "Review everything", and
-  "Recommended" lets an action go live unreviewed only once a provider switches it on; until then a
-  tenant change that uses it waits for review (`tests/console_contract.rs`).
+- **Review**: authorable, but `console:setup` sets the Console's environment to "Recommended"
+  with no action switched on for use without review (D5), so a tenant change that uses it waits
+  for review (`tests/console_setup_policy.rs`). A new page with its own records goes live on its
+  own; a guard is always reviewed.
 
 **Guard hooks** (`src/eachform/guards.rs`). Only two writes wait for a guard:
 
@@ -245,6 +253,9 @@ scheduler, and management (`:8000`) with features on until Ctrl+C. The steps by 
    infra/compose.yml exec -T postgres psql -U postgres -d postgres`, the statement on stdin); then
    run setup again. Run it again whenever organizations sign up (it maps them); `--tenant <slug>`
    maps only those, `--rotate-runtime-credential` replaces the token, `--json` prints one line.
+   The first run also sets the environment's publish policy to "Recommended" (new pages and their
+   own records go live on their own; `features.addNote`, guards, region replacements and anything
+   unclassified wait for review). Once a person saves another policy, setup leaves it and says so.
 
 2. **Start the Console's runtime** with a key of your choice (`openssl rand -hex 32`):
 
@@ -295,14 +306,12 @@ scheduler, and management (`:8000`) with features on until Ctrl+C. The steps by 
    eachform plan build eachform/plans/console-release-notes.plan.json \
      --out eachform/features/console-release-notes
    eachform ship eachform/features/console-release-notes --to <the organization's UUID> \
-     --grant activity.read --grant apps.read --grant environments.read --grant features.read \
-     --grant installations.read --grant members.read --grant reviews.read \
-     --collection notes --operations notes=read,list,create \
+     --grant apps.read --collection notes --operations notes=read,list,create \
      --app console --env development --yes
    ```
 
-   A page on `custom.page` must request every permission the surface lists (all seven read
-   permissions), and the installation must grant the collection's operations: without
+   The pages read `apps.list`, so they ask for `apps.read` only (`custom.page` lists no
+   permissions of its own), and the installation must grant the collection's operations: without
    `--operations` the runtime withholds the pages ("collection operation not granted"). `ship`
    warns about that before it asks, with the flags that fix it (`--collection notes --operations
    notes=read,list,create`), and `eachform doctor` (`EF0165`) and the tenant's status on the
@@ -333,11 +342,4 @@ generation.
 
 ## What is not here yet (DF-9 and later)
 
-- `custom.page` still lists all seven read permissions, so every page needs all seven grants.
-  Narrowing it needs an SDK change first: both host SDKs refuse a page surface whose allowlisted
-  resources need permissions the surface does not list (they already allow that for actions), the
-  runtime admits a page only when every surface permission is granted, and authoring makes a page
-  request every surface permission. Each page's own reads are already checked per page (the
-  runtime withholds a page reading a resource whose permission is not granted), so the surface's
-  list could be empty. The slots have the same floor.
 - The time zone in the trusted context (the Console stores none for users).
