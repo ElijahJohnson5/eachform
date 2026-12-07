@@ -67,7 +67,7 @@ function TemplateTile({ feature }: { readonly feature: FeatureState }): ReactNod
 }
 
 export function Templates({ features }: { readonly features: readonly FeatureState[] }): ReactNode {
-  const { words } = useStudioSession();
+  const { words, bootstrap } = useStudioSession();
   const id = useId();
   return (
     <section className="ef-section" aria-labelledby={id}>
@@ -77,7 +77,7 @@ export function Templates({ features }: { readonly features: readonly FeatureSta
         </h2>
         <p className="ef-hint">
           Ready-made features from {words.provider}. Preview one with sample data, then use it as it
-          is or change it in Studio.
+          is{bootstrap.canDraft ? ' or change it in Studio' : ''}.
         </p>
       </div>
       <ul className="ef-tiles">
