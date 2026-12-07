@@ -22,6 +22,7 @@ fn with_features() -> Application {
             ("EACHFORM_CONSOLE_RUNTIME_URL", url),
             ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", fake_runtime::KEY_ID.to_owned()),
             ("EACHFORM_CONSOLE_RUNTIME_SECRET", fake_runtime::secret_hex()),
+            ("EACHFORM_STORAGE_DATABASE_URL", support::storage::url()),
         ])
         .create()
 }
@@ -305,6 +306,7 @@ const FEATURE_PAGE: &str = "/orgs/acme/apps/fieldservice/features/installation-c
 
 #[laravel::test(app = with_features)]
 async fn organization_pages_name_the_slot_route_when_features_are_on(app: Application) {
+    fake_runtime::serve();
     let fx = support::fixture().await;
     support::push_draft(&app, &fx, "1.0.0").await;
     app.get(FEATURE_PAGE)
@@ -312,7 +314,11 @@ async fn organization_pages_name_the_slot_route_when_features_are_on(app: Applic
         .await
         .assert_inertia()
         .component("features/Show")
-        .equals("eachform.slotEndpoint", "/api/eachform/orgs/acme/slots");
+        .equals("eachform.slotEndpoint", "/api/eachform/orgs/acme/slots")
+        .equals("eachform.pageEndpoint", "/api/eachform/orgs/acme/pages")
+        .equals("eachform.pageSubmitEndpoint", "/api/eachform/orgs/acme/page-submit")
+        .equals("eachform.pageBase", "/orgs/acme/custom")
+        .equals("eachform.menu.menu", "console.main");
     app.get("/dashboard")
         .acting_as(&fx.viewer)
         .await

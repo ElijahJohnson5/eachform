@@ -1,0 +1,130 @@
+{
+  "data": {
+    "apps": {
+      "input": {},
+      "resource": "apps.list"
+    },
+    "latest": {
+      "query": {
+        "collection": "notes",
+        "limit": 20,
+        "orderBy": {
+          "field": "app"
+        }
+      }
+    }
+  },
+  "protocol": 1,
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "tone": "strong",
+            "type": "text",
+            "value": "Applications"
+          },
+          {
+            "item": {
+              "children": [
+                {
+                  "items": [
+                    {
+                      "label": "Application",
+                      "value": {
+                        "bind": "item.name"
+                      }
+                    }
+                  ],
+                  "type": "keyValue"
+                },
+                {
+                  "context": {
+                    "app": {
+                      "bind": "item.slug"
+                    }
+                  },
+                  "label": "Notes",
+                  "page": "app-notes",
+                  "type": "link"
+                }
+              ],
+              "gap": "sm",
+              "type": "stack"
+            },
+            "items": {
+              "bind": "data.apps.items"
+            },
+            "type": "list"
+          }
+        ],
+        "gap": "md",
+        "type": "stack"
+      },
+      {
+        "children": [
+          {
+            "tone": "strong",
+            "type": "text",
+            "value": "Latest notes"
+          },
+          {
+            "item": {
+              "children": [
+                {
+                  "items": [
+                    {
+                      "label": "Application",
+                      "value": {
+                        "bind": "item.body.app"
+                      }
+                    }
+                  ],
+                  "type": "keyValue"
+                },
+                {
+                  "children": [
+                    {
+                      "tone": "muted",
+                      "type": "text",
+                      "value": "Kind"
+                    },
+                    {
+                      "type": "badge",
+                      "value": {
+                        "bind": "item.body.kind"
+                      }
+                    }
+                  ],
+                  "gap": "sm",
+                  "type": "stack"
+                },
+                {
+                  "items": [
+                    {
+                      "label": "Note",
+                      "value": {
+                        "bind": "item.body.text"
+                      }
+                    }
+                  ],
+                  "type": "keyValue"
+                }
+              ],
+              "gap": "sm",
+              "type": "stack"
+            },
+            "items": {
+              "bind": "data.latest.items"
+            },
+            "type": "list"
+          }
+        ],
+        "gap": "md",
+        "type": "stack"
+      }
+    ],
+    "gap": "lg",
+    "type": "stack"
+  }
+}

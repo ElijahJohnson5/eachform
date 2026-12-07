@@ -1,0 +1,37 @@
+{
+  "collections": {
+    "notes": {
+      "access": {
+        "anchor": "app",
+        "class": "app-records"
+      },
+      "description": "One release note about one of the organization's applications.",
+      "indexes": ["app"],
+      "maxRecordBytes": 1024,
+      "maxRecordsPerTenant": 10000,
+      "record": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["added", "changed", "fixed"],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 280,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["app", "text", "kind"],
+        "type": "object"
+      },
+      "version": 1
+    }
+  },
+  "protocol": 1
+}

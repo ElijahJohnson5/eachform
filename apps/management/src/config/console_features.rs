@@ -44,6 +44,18 @@ pub struct ConsoleFeatures {
     /// browser request with any other `Origin` is refused. Default: `APP_URL`'s origin.
     #[env("EACHFORM_CONSOLE_ALLOWED_ORIGINS")]
     pub allowed_origins: Option<String>,
+
+    /// Feature storage's own database URL (`postgres://eachform_storage:…@…/<control db>`), under
+    /// the role `console:setup` grants `eachform.feature_storage` and nothing else (plan §5.3).
+    /// The same TLS parameters as `DATABASE_URL`. Required with features on; never logged.
+    #[env("EACHFORM_STORAGE_DATABASE_URL")]
+    pub storage_database_url: Option<String>,
+
+    /// The `console` environment's id (`console:setup` prints it). With it and
+    /// `EACHFORM_TRUST_ROOT_FILE`, the Console keeps the runtime's signed installation index, so
+    /// regions and menus skip the runtime for organizations with nothing installed.
+    #[env("EACHFORM_CONSOLE_ENVIRONMENT_ID")]
+    pub environment_id: Option<String>,
 }
 
 /// What `EACHFORM_CONSOLE_FEATURES` says.
@@ -100,13 +112,14 @@ impl ConsoleFeatures {
         }
     }
 
-    /// The runtime settings that are missing, by variable name.
+    /// The settings features need (runtime and storage) that are missing, by variable name.
     pub fn missing_runtime_settings(&self) -> Vec<&'static str> {
         let blank = |value: &Option<String>| value.as_deref().is_none_or(|v| v.trim().is_empty());
         [
             ("EACHFORM_CONSOLE_RUNTIME_URL", &self.runtime_url),
             ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", &self.runtime_key_id),
             ("EACHFORM_CONSOLE_RUNTIME_SECRET", &self.runtime_secret),
+            ("EACHFORM_STORAGE_DATABASE_URL", &self.storage_database_url),
         ]
         .into_iter()
         .filter(|(_, value)| blank(value))

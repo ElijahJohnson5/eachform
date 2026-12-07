@@ -1,0 +1,118 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "console-release-notes",
+    "version": "1.0.0",
+    "description": "Release notes for the organization's applications: a page listing the applications and the latest notes, a page per application to read and add notes, and a main menu that puts the notes first and groups the audit log under Records."
+  },
+  "pins": {
+    "catalog": "sha256:1294df75587c7b74a3d57e57f7664483d6c7cff858804887c3f024902fdaa49c",
+    "contract": "sha256:9e602c6bac76d1e3649f97cd83e2b4017babb94b81caf1eb6ac72d347682ea6b"
+  },
+  "permissions": [
+    "activity.read",
+    "apps.read",
+    "environments.read",
+    "features.read",
+    "installations.read",
+    "members.read",
+    "reviews.read"
+  ],
+  "collections": {
+    "notes": {
+      "description": "One release note about one of the organization's applications.",
+      "access": "app-records",
+      "anchor": { "field": "app", "entity": "app" },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["app", "text", "kind"],
+        "properties": {
+          "app": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 280 },
+          "kind": { "type": "string", "enum": ["added", "changed", "fixed"] }
+        }
+      },
+      "indexes": ["app"],
+      "maxRecordBytes": 1024,
+      "maxRecordsPerTenant": 10000
+    }
+  },
+  "pages": {
+    "release-notes": {
+      "surface": "custom.page",
+      "slug": "release-notes",
+      "title": "Release notes",
+      "navigation": { "label": "Release notes", "order": 10 },
+      "views": [
+        {
+          "id": "apps",
+          "kind": "list",
+          "title": "Applications",
+          "source": { "resource": "apps.list", "input": {} },
+          "items": "items",
+          "fields": [{ "label": "Application", "value": { "field": "name" } }],
+          "links": [
+            { "label": "Notes", "page": "app-notes", "context": { "app": { "field": "slug" } } }
+          ]
+        },
+        {
+          "id": "latest",
+          "kind": "list",
+          "title": "Latest notes",
+          "collection": "notes",
+          "sort": { "field": "app" },
+          "limit": 20,
+          "fields": [
+            { "label": "Application", "value": { "field": "app" } },
+            { "label": "Kind", "value": { "field": "kind" }, "display": "badge" },
+            { "label": "Note", "value": { "field": "text" } }
+          ]
+        }
+      ]
+    },
+    "app-notes": {
+      "surface": "custom.page",
+      "slug": "app-notes",
+      "title": "Application notes",
+      "views": [
+        {
+          "id": "notes",
+          "kind": "list",
+          "title": "Notes",
+          "collection": "notes",
+          "where": { "app": { "context": "app" } },
+          "fields": [
+            { "label": "Kind", "value": { "field": "kind" }, "display": "badge" },
+            { "label": "Note", "value": { "field": "text" } }
+          ]
+        },
+        {
+          "id": "add",
+          "kind": "create",
+          "title": "Add a note",
+          "collection": "notes",
+          "anchor": { "context": "app" },
+          "fields": [
+            { "field": "text", "label": "Note" },
+            {
+              "field": "kind",
+              "label": "Kind",
+              "options": { "added": "Added", "changed": "Changed", "fixed": "Fixed" }
+            }
+          ],
+          "submitLabel": "Add note"
+        }
+      ]
+    }
+  },
+  "navigation": {
+    "console.main": {
+      "items": [
+        { "page": "release-notes", "label": "Release notes" },
+        { "entry": "applications" },
+        { "group": "Records", "items": [{ "entry": "audit-log", "label": "Audit history" }] }
+      ]
+    }
+  }
+}

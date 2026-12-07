@@ -196,7 +196,8 @@ export const consoleComponents: Partial<HostComponents> = {
       {actions !== undefined && <div className="flex shrink-0 flex-wrap gap-3">{actions}</div>}
     </li>
   ),
-  // Feature pages are not served in the Console yet (DF-7b): only a host URL navigates.
+  // A link to a feature page gets its Console URL from the page routes (console-slot.tsx); one
+  // without a URL (a page this member cannot open) stays text.
   Link: ({ href, children }: LinkProps) =>
     href === undefined ? (
       <span className="text-sm font-medium text-ink" dir="auto">
@@ -216,7 +217,9 @@ export const consoleComponents: Partial<HostComponents> = {
       id={id}
       type={type}
       size="sm"
-      variant="outline"
+      // A form's submit reads like the Console's own forms; an action trigger stays quiet.
+      variant={type === 'submit' ? 'default' : 'outline'}
+      className="w-fit"
       aria-disabled={pending || undefined}
       aria-describedby={describedBy}
       dir="auto"

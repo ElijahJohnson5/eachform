@@ -43,7 +43,7 @@
   "pageSurfaces": {
     "custom.page": {
       "context": "pageSurface.custom.page.context",
-      "description": "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}.",
+      "description": "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, and read and write feature records only through the app-records access class.",
       "permissions": [
         "apps.read",
         "environments.read",
@@ -284,7 +284,14 @@
     },
     "pageSurface.custom.page.context": {
       "additionalProperties": false,
-      "properties": {},
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
       "required": [],
       "type": "object"
     },

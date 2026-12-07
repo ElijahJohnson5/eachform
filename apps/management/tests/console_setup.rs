@@ -2,6 +2,8 @@
 //! safe to run again.
 #![allow(clippy::unwrap_used)]
 
+mod support;
+
 use app::models::{
     CatalogSnapshot, ContractSnapshot, Credential, Environment, ExternalTenant, HostApplication, Membership,
     Organization, Role, User,
@@ -10,6 +12,13 @@ use laravel::testing::prelude::*;
 use serde_json::Value;
 
 const SETUP: &str = "console:setup --owner console-owner@example.test --json";
+
+/// Setup names the tests' storage role, which an administrator made (`support::storage`).
+fn with_storage() -> Application {
+    app::testing::configure()
+        .with_envs([("EACHFORM_STORAGE_DATABASE_URL", support::storage::url())])
+        .create()
+}
 
 fn result(output: &str) -> Value {
     output.lines().find_map(|line| serde_json::from_str(line).ok()).unwrap()
@@ -23,8 +32,9 @@ async fn live_credentials(name: &str) -> u64 {
         .unwrap()
 }
 
-#[laravel::test]
+#[laravel::test(app = with_storage)]
 async fn setup_twice_reuses_everything_and_leaves_other_tokens_alone(app: Application) -> laravel::Result<()> {
+    support::storage::ensure_role().await;
     // A developer machine: the dev seed's organization and its CLI token exist already.
     app.command("eachform:seed-dev --app fieldservice --tenant tenant-a --cli-token")
         .await
@@ -114,8 +124,9 @@ async fn setup_twice_reuses_everything_and_leaves_other_tokens_alone(app: Applic
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = with_storage)]
 async fn setup_maps_only_the_tenants_it_is_given(app: Application) -> laravel::Result<()> {
+    support::storage::ensure_role().await;
     for slug in ["acme", "globex"] {
         laravel::model::create!(Organization { name: slug, slug }).await?;
     }
@@ -129,7 +140,7 @@ async fn setup_maps_only_the_tenants_it_is_given(app: Application) -> laravel::R
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = with_storage)]
 async fn setup_never_promotes_a_member(app: Application) -> laravel::Result<()> {
     let provider = laravel::model::create!(Organization {
         name: "Eachform",

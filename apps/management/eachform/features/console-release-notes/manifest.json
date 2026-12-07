@@ -1,0 +1,65 @@
+{
+  "description": "Release notes for the organization's applications: a page listing the applications and the latest notes, a page per application to read and add notes, and a main menu that puts the notes first and groups the audit log under Records.",
+  "id": "console-release-notes",
+  "logic": {},
+  "pages": {
+    "app-notes": {
+      "parent": "release-notes",
+      "slug": "app-notes",
+      "surface": "custom.page",
+      "title": "Application notes",
+      "ui": {
+        "digest": "sha256:e801bac5b3a7946cd2f40d18e66f30823c3d8e25dd6ea2309740ba03b383aa43",
+        "path": "pages/app-notes.json"
+      }
+    },
+    "release-notes": {
+      "navigation": {
+        "label": "Release notes",
+        "order": 10
+      },
+      "slug": "release-notes",
+      "surface": "custom.page",
+      "title": "Release notes",
+      "ui": {
+        "digest": "sha256:1809388d0b5715a121cf5044ec866b4acb4c29befe9c9cfbf2954374ed8464af",
+        "path": "pages/release-notes.json"
+      }
+    }
+  },
+  "permissions": [
+    "activity.read",
+    "apps.read",
+    "environments.read",
+    "features.read",
+    "installations.read",
+    "members.read",
+    "reviews.read"
+  ],
+  "protocol": 1,
+  "requires": {
+    "actions": {},
+    "components": {},
+    "hooks": {},
+    "pageSurfaces": {
+      "custom.page": "^1.0.0"
+    },
+    "resources": {
+      "apps.list": "^1.0.0"
+    },
+    "slots": {
+      "console.main": "^1.0.0"
+    }
+  },
+  "storage": {
+    "digest": "sha256:78ae51a357a4f46fcf2f1a3b9755fc8eb133aa8dd2df7498e4dd7d08baa27720",
+    "path": "storage.json"
+  },
+  "ui": {
+    "console.main": {
+      "digest": "sha256:26883e9d2e039991f16a6e345f343281f4e2592ff8faa6e6aba96aea2e8ffdde",
+      "path": "navigation/console-main.json"
+    }
+  },
+  "version": "1.0.0"
+}

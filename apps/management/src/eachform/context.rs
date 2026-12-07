@@ -52,10 +52,7 @@ impl SessionContext {
             self.outsider.store(true, Ordering::Relaxed);
             return Ok(None);
         };
-        Ok(Some(Resolved {
-            context: trusted(&member),
-            host: ConsoleSession { member, organization },
-        }))
+        Ok(Some(resolved(member, organization)))
     }
 }
 
@@ -68,9 +65,17 @@ impl ResolveContext<ConsoleSession> for SessionContext {
     }
 }
 
+/// What the SDK's server-side calls (pages, regions, menus) take for a member.
+pub fn resolved(member: Member, organization: Organization) -> Resolved<ConsoleSession> {
+    Resolved {
+        context: trusted(&member),
+        host: ConsoleSession { member, organization },
+    }
+}
+
 /// The user's membership of the organization `slug`; `None` for a non-member or no such
 /// organization alike.
-async fn membership(user: &User, slug: &str) -> laravel::Result<Option<(Member, Organization)>> {
+pub async fn membership(user: &User, slug: &str) -> laravel::Result<Option<(Member, Organization)>> {
     let Some(organization) = Organization::first_where(Organization::slug.eq(slug)).await? else {
         return Ok(None);
     };

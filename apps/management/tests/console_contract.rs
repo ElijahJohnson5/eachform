@@ -23,6 +23,8 @@ fn config() -> ConsoleFeatures {
         environment: "development".to_owned(),
         provider: "eachform".to_owned(),
         allowed_origins: None,
+        storage_database_url: None,
+        environment_id: None,
     }
 }
 

@@ -3,12 +3,16 @@
 //! (`eachform-server`) they make. Off unless `EACHFORM_CONSOLE_FEATURES` is on (D7). The HTTP
 //! adapter is `http/handlers/eachform_host.rs`.
 
+pub mod access;
 pub mod context;
 pub mod contract;
 pub mod describe;
 pub mod host;
+pub mod layout;
 pub mod resources;
 pub mod schemas;
+pub mod storage;
+pub mod submit_audit;
 
 use crate::actions::access::Member;
 use crate::models::Organization;

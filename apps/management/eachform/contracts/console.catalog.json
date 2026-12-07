@@ -71,7 +71,7 @@
       "version": "1.0.0"
     },
     "navigation:custom.page": {
-      "authorable": false,
+      "authorable": true,
       "description": "An entry in the Console's main menu (placement `main`)",
       "kind": "navigation",
       "name": "custom.page",
@@ -90,13 +90,15 @@
           "type": "opens"
         }
       ],
+      "roles": ["owner", "engineer", "publisher", "viewer"],
       "schemas": {},
       "version": "1.0.0"
     },
     "pageSurface:custom.page": {
-      "authorable": false,
-      "description": "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}.",
+      "authorable": true,
+      "description": "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, and read and write feature records only through the app-records access class.",
       "kind": "pageSurface",
+      "meaning": "A page of its own in the organization's Console, listed in its main menu, for every member of the organization; a page's audience can narrow it to roles. The context may name one of the organization's applications by slug.",
       "name": "custom.page",
       "permissions": [
         "apps.read",
@@ -137,6 +139,7 @@
           "type": "reads"
         }
       ],
+      "roles": ["owner", "engineer", "publisher", "viewer"],
       "schemas": {
         "context": "pageSurface.custom.page.context"
       },
@@ -241,10 +244,11 @@
       "version": "1.0.0"
     },
     "slot:console.main": {
-      "authorable": false,
+      "authorable": true,
       "description": "The Console's main menu for an organization.",
       "kind": "slot",
       "label": "Main menu",
+      "meaning": "The organization's menu in the Console's side rail. A profile may reorder, rename, group and hide Applications, Audit log and the organization's feature pages; Settings, Members and Credentials always stay where they are. Hiding an entry never changes who may open it.",
       "menu": {
         "entries": [
           {
@@ -382,10 +386,11 @@
       "version": "1.0.0"
     },
     "slot:overview.main": {
-      "authorable": false,
+      "authorable": true,
       "description": "The body of an application's overview: what needs attention, then recent activity.",
       "kind": "slot",
       "label": "Application overview",
+      "meaning": "The body of one application's overview, for every member: what needs the provider's attention, then what tenants did lately. A layout may reorder these two blocks, put them in columns and add read-only content around them.",
       "name": "overview.main",
       "permissions": [
         "apps.read",
@@ -490,15 +495,8 @@
     }
   },
   "catalogVersion": 2,
-  "contract": "sha256:ed94b6b25565490974d968f0823ff808f8ef4a5172772368d7b5ffd58713ad86",
+  "contract": "sha256:9e602c6bac76d1e3649f97cd83e2b4017babb94b81caf1eb6ac72d347682ea6b",
   "diagnostics": [
-    {
-      "capability": "pageSurface:custom.page",
-      "code": "catalog.not_opted_in",
-      "fix": "In the pageSurface custom.page registration, add catalog: { authorable: true } once its permissions and meaning are reviewed.",
-      "message": "pageSurface custom.page is not offered to feature authoring",
-      "severity": "info"
-    },
     {
       "capability": "action:features.addNote",
       "code": "catalog.not_opted_in",
@@ -736,7 +734,14 @@
     },
     "pageSurface.custom.page.context": {
       "additionalProperties": false,
-      "properties": {},
+      "properties": {
+        "app": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
       "required": [],
       "type": "object"
     },
@@ -1198,7 +1203,20 @@
     },
     "surfaces": {
       "custom.page": {
-        "accessClasses": {}
+        "accessClasses": {
+          "app-records": {
+            "anchor": {
+              "context": "app",
+              "entity": "app"
+            },
+            "description": "Records about one application of the organization: every member reads and lists them; owners, engineers and publishers add and change them.",
+            "operations": ["create", "list", "read", "update"],
+            "roles": {
+              "create": ["owner", "engineer", "publisher"],
+              "update": ["owner", "engineer", "publisher"]
+            }
+          }
+        }
       },
       "overview.main": {
         "accessClasses": {}

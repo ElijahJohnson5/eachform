@@ -1,9 +1,11 @@
+import { EachformRegion } from '@eachform/react';
 import { Link } from '@inertiajs/react';
 
 import { ActivityFeed } from '@/components/activity-feed.tsx';
 import { AttentionList } from '@/components/attention-list.tsx';
 import type { AttentionItem } from '@/components/attention-list.tsx';
 import { EmptyState, PageHeader, Section } from '@/components/common.tsx';
+import { consoleComponents } from '@/components/eachform/console-components.tsx';
 import { ConsoleSlot } from '@/components/eachform/console-slot.tsx';
 import { EnvironmentHealthList } from '@/components/environment-health.tsx';
 import type { EnvironmentHealth } from '@/components/environment-health.tsx';
@@ -25,6 +27,11 @@ interface Props {
   activity: ActivityEntry[];
   /** Environments still being set up. */
   setup: Setup[];
+  /**
+   * The overview's body (`overview.main`) as a feature of the organization lays it out, while
+   * Console features are on. Anything but `replaced` is the page's own layout below.
+   */
+  region: { status: 'default' | 'replaced'; blocks: string[] } | null;
 }
 
 /** The application's overview: what needs someone, how environments are doing, what tenants did. */
@@ -37,8 +44,39 @@ export default function Show({
   health,
   activity,
   setup,
+  region,
 }: Props) {
   const needing = attention.filter((item) => item.kind !== 'artifact_unapproved').length;
+  // The region's host blocks: the Console draws them with its own data, wherever a layout puts them.
+  const blocks = {
+    needsAttention: (
+      <Section title="Needs your attention">
+        <AttentionList org={org.slug} app={app.slug} items={attention} />
+      </Section>
+    ),
+    recentActivity: (
+      <Section
+        title="Recent tenant activity"
+        actions={
+          activity.length === 0 ? undefined : (
+            <Link
+              href={routes.activity(org.slug, app.slug)}
+              className="text-sm text-graphite underline decoration-rule-strong underline-offset-4 hover:text-ink"
+            >
+              All activity
+            </Link>
+          )
+        }
+      >
+        <ActivityFeed org={org.slug} app={app.slug} entries={activity} />
+      </Section>
+    ),
+  };
+  const environmentsSection = (
+    <Section title="Environments">
+      <EnvironmentHealthList org={org.slug} app={app.slug} environments={health} />
+    </Section>
+  );
   return (
     <AppLayout org={org} app={app} title={app.name}>
       <PageHeader
@@ -85,30 +123,30 @@ export default function Show({
             />
           ))}
           <ConsoleSlot name="overview.attention" context={{ app: app.slug }} />
-          <Section title="Needs your attention">
-            <AttentionList org={org.slug} app={app.slug} items={attention} />
-          </Section>
-
-          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-            <Section
-              title="Recent tenant activity"
-              actions={
-                activity.length === 0 ? undefined : (
-                  <Link
-                    href={routes.activity(org.slug, app.slug)}
-                    className="text-sm text-graphite underline decoration-rule-strong underline-offset-4 hover:text-ink"
-                  >
-                    All activity
-                  </Link>
-                )
-              }
-            >
-              <ActivityFeed org={org.slug} app={app.slug} entries={activity} />
-            </Section>
-            <Section title="Environments">
-              <EnvironmentHealthList org={org.slug} app={app.slug} environments={health} />
-            </Section>
-          </div>
+          {region?.status === 'replaced' ? (
+            <>
+              <div data-testid="overview-region">
+                <EachformRegion
+                  name="overview.main"
+                  context={{ app: app.slug }}
+                  resolution={region}
+                  blocks={Object.fromEntries(
+                    Object.entries(blocks).filter(([name]) => region.blocks.includes(name)),
+                  )}
+                  components={consoleComponents}
+                />
+              </div>
+              {environmentsSection}
+            </>
+          ) : (
+            <>
+              {blocks.needsAttention}
+              <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+                {blocks.recentActivity}
+                {environmentsSection}
+              </div>
+            </>
+          )}
         </>
       )}
     </AppLayout>

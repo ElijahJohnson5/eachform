@@ -12,10 +12,13 @@
 //!    serves, registered and activated.
 //! 5. A runtime credential scoped to that environment, minted once (`--rotate-runtime-credential`
 //!    replaces it). It never touches other credentials, such as `eachform:seed-dev`'s.
+//! 6. The feature storage role (the user of `EACHFORM_STORAGE_DATABASE_URL`, default
+//!    `eachform_storage`) with `CONNECT`, `USAGE` on the `eachform` schema and `SELECT, INSERT,
+//!    UPDATE, DELETE` on `eachform.feature_storage`, nothing else (D7: never in default
+//!    migrations, because creating a role needs `CREATEROLE`). Without that privilege it says
+//!    what an administrator runs, and exits 1 after the other steps.
 //!
 //! Every step goes through the Console's own actions (authorization as the owner, audit).
-//! TODO(DF-7b): create the `eachform_storage` role and its grants on `eachform.feature_storage`
-//! here (D7: never in default migrations, because it needs `CREATEROLE`).
 
 use laravel::console::{Console, command};
 use laravel::model::create;
@@ -24,6 +27,7 @@ use serde_json::{Value, json};
 use crate::actions::access::{Member, Trace};
 use crate::actions::{catalogs, contracts, credentials, environments};
 use crate::config::console_features::ConsoleFeatures;
+use crate::console::console_storage_role;
 use crate::eachform::host;
 use crate::models::{Credential, Environment, Membership, Organization, Role, User};
 use crate::support::errors::RegistryError;
@@ -79,6 +83,7 @@ pub async fn console_setup(
     };
     let contract = pin_contract(&member, &trace, &config).await?;
     let token = runtime_credential(&member, &trace, &environment, rotate_runtime_credential).await?;
+    let storage = console_storage_role::ensure(config.storage_database_url.as_deref()).await?;
 
     let result = json!({
         "organization": provider.slug,
@@ -88,9 +93,16 @@ pub async fn console_setup(
         "tenants": tenants,
         "contract": contract,
         "runtimeToken": token,
+        "storage": storage.as_ref().map_or_else(|why| json!({ "error": why }), Clone::clone),
     });
     print(console, &result, json);
-    Ok(0)
+    match storage {
+        Ok(_) => Ok(0),
+        Err(why) => {
+            console.error(why);
+            Ok(1)
+        }
+    }
 }
 
 async fn owner_account(email: &str) -> laravel::Result<Option<User>> {
@@ -271,7 +283,24 @@ fn print(console: &mut Console, result: &Value, json: bool) {
         }
         None => console.line("The runtime credential exists and was kept (--rotate-runtime-credential replaces it)."),
     }
+    let storage = &result["storage"];
+    if let Some(role) = storage["role"].as_str() {
+        console.line(format!(
+            "Feature storage: role `{role}` {} and granted eachform.feature_storage only.",
+            if storage["created"] == true {
+                "created"
+            } else {
+                "exists"
+            }
+        ));
+    }
+    if let Some(password) = storage["password"].as_str() {
+        console.line(format!("EACHFORM_STORAGE_PASSWORD={password}"));
+        console.line(
+            "Shown once: EACHFORM_STORAGE_DATABASE_URL is DATABASE_URL with this role and password (same host, database and TLS parameters).",
+        );
+    }
     console.line(
-        "Next: start the runtime, then set EACHFORM_CONSOLE_FEATURES=on and EACHFORM_CONSOLE_RUNTIME_URL, _KEY_ID and _SECRET, and restart (docs/dogfood/console-host.md).",
+        "Next: start the runtime, then set EACHFORM_CONSOLE_FEATURES=on, EACHFORM_CONSOLE_RUNTIME_URL, _KEY_ID and _SECRET, EACHFORM_CONSOLE_ENVIRONMENT_ID and EACHFORM_STORAGE_DATABASE_URL, and restart (docs/dogfood/console-host.md).",
     );
 }
