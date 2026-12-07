@@ -8,6 +8,7 @@ pub mod action_audit;
 pub mod context;
 pub mod contract;
 pub mod describe;
+pub mod guards;
 pub mod host;
 pub mod layout;
 pub mod notes;

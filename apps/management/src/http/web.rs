@@ -9,6 +9,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 
 use crate::actions::access::Member;
+use crate::eachform::guards::GuardRefused;
 use crate::models::{Ability, Environment, HostApplication, Organization, Role, User};
 use crate::support::errors::{OrNotFound, Refusal, RegistryError};
 
@@ -112,9 +113,10 @@ pub fn on_field<T>(result: laravel::Result<T>, field: &str) -> laravel::Result<T
                 RegistryError::Invalid(message) | RegistryError::Conflict(message) | RegistryError::TooLarge(message),
             ) => message.clone(),
             Some(RegistryError::Unavailable(message)) => (*message).to_owned(),
-            _ => match error.downcast_ref::<Refusal>() {
-                Some(refusal) => refusal.message.clone(),
-                None => return error,
+            _ => match (error.downcast_ref::<Refusal>(), error.downcast_ref::<GuardRefused>()) {
+                (Some(refusal), _) => refusal.message.clone(),
+                (None, Some(refused)) => refused.problem().message.clone(),
+                (None, None) => return error,
             },
         };
         let mut errors = InvalidInput::new();

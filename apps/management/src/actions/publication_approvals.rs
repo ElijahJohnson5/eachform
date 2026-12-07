@@ -19,9 +19,10 @@ use crate::actions::publication_binding::{self, Subject};
 use crate::actions::publication_requests::{desired_from, find, link_revision, policy_denied};
 use crate::actions::studio_rollbacks::{self, Executor};
 use crate::actions::{audit, change_facts, contracts, installations, releases};
+use crate::eachform::guards::{self, Guarded};
 use crate::models::{
-    Ability, Artifact, Environment, ExternalTenant, Feature, PublicationKind, PublicationRequest, PublicationState,
-    StudioOffer,
+    Ability, Artifact, Environment, ExternalTenant, Feature, HostApplication, PublicationKind, PublicationRequest,
+    PublicationState, StudioOffer,
 };
 use crate::support::digest;
 use crate::support::errors::{OrNotFound, Refusal, RegistryError};
@@ -147,6 +148,14 @@ async fn approve_boxed(
         require_waiting(&request)?;
         let tenant = ExternalTenant::find(request.tenant_id).await?.or_not_found()?;
         let review = policy_decisions::policy_decision_for_request(request.id).await?;
+        if request.kind == PublicationKind::Publish {
+            // D4: a guard may refuse an approval, never a rollback (a recovery path).
+            guards::check(
+                member,
+                approval_guard(trace, &application, &environment, &tenant, &request),
+            )
+            .await?;
+        }
         let evaluation = match request.kind {
             PublicationKind::Publish => {
                 Box::pin(install_publish(member, trace, &environment, &tenant, &request)).await?
@@ -180,6 +189,29 @@ async fn approve_boxed(
         Ok(request)
     }))
     .await
+}
+
+/// The Console's `publication.approve` hook input: what the reviewer is about to approve.
+fn approval_guard<'a>(
+    trace: &'a Trace,
+    application: &HostApplication,
+    environment: &Environment,
+    tenant: &ExternalTenant,
+    request: &PublicationRequest,
+) -> Guarded<'a> {
+    Guarded {
+        hook: guards::APPROVE,
+        input: json!({
+            "app": application.slug,
+            "environment": environment.name,
+            "review": request.id.to_string(),
+            "tenant": tenant.external_id,
+            "feature": request.binding["feature"],
+            "version": request.binding["version"],
+        }),
+        subject: format!("publication_request/{}", request.id),
+        trace,
+    }
 }
 
 /// Installs an approved publish request: fresh binding, the current policy does not deny it,

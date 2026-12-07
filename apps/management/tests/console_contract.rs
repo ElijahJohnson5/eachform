@@ -28,6 +28,7 @@ fn config() -> ConsoleFeatures {
         allowed_origins: None,
         storage_database_url: None,
         environment_id: None,
+        guard_fleet: None,
     }
 }
 

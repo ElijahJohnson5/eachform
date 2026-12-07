@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::actions::access::Trace;
 use crate::actions::publication_requests::{self, Approval};
+use crate::eachform::guards::GuardRefused;
 use crate::http::web;
 use crate::models::User;
 use crate::support::errors::{Refusal, RegistryError};
@@ -69,6 +70,11 @@ pub async fn store(
 pub fn problem(error: laravel::Error) -> laravel::Result<Value> {
     if let Some(refusal) = error.downcast_ref::<Refusal>() {
         return Ok(json!({ "code": refusal.code, "message": refusal.message, "details": refusal.details }));
+    }
+    // A guard's denial (its reasons, in plain words) or no decision: the same words the API says.
+    if let Some(refused) = error.downcast_ref::<GuardRefused>() {
+        let problem = refused.problem();
+        return Ok(json!({ "code": problem.code, "message": problem.message, "details": problem.details }));
     }
     match error.downcast_ref::<RegistryError>() {
         Some(RegistryError::Conflict(message) | RegistryError::Invalid(message)) => {

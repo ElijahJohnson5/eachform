@@ -32,6 +32,7 @@ fn config() -> ConsoleFeatures {
         // The probe exports the contract only: it never opens feature storage.
         storage_database_url: None,
         environment_id: None,
+        guard_fleet: None,
     }
 }
 

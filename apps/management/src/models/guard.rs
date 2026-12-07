@@ -89,3 +89,23 @@ pub struct GuardRollout {
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
+
+/// The receipt of a guard fleet member's allowed evaluation of one of the Console's own hooks
+/// (`publication.approve`, `installation.install`), stored with the write it allowed (DF-7c,
+/// ADR-0021). A receipt authorizes at most one write.
+#[model]
+pub struct ConsoleGuardReceipt {
+    pub id: i64,
+    pub receipt_sha256: String,
+    pub organization_id: Uuid,
+    pub user_id: i64,
+    pub hook: String,
+    /// What the write was about: the publication request, or `<tenant>/<feature>`.
+    pub subject: String,
+    pub member: String,
+    pub trace_id: String,
+    pub request_sha256: String,
+    pub receipt: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
