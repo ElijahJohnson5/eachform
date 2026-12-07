@@ -33,6 +33,11 @@ pub fn routes(route: &mut Router) {
         .any("/api/eachform/{*rest}", eachform_host::handle)
         .middleware(LimitBody::bytes(eachform_host::MAX_BODY_BYTES))
         .without_middleware::<PreventRequestForgery>();
+    // Studio's relay (DF-8b) on the same handler: an edit's ops may be up to 32 KiB.
+    route
+        .any("/api/eachform/orgs/{org}/studio/{*rest}", eachform_host::handle)
+        .middleware(LimitBody::bytes(eachform_host::MAX_STUDIO_BODY_BYTES))
+        .without_middleware::<PreventRequestForgery>();
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);

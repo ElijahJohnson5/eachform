@@ -15,6 +15,7 @@ use eachform_server::{Actor, BoxFuture, HostError, ResolveContext, Resolved, Tru
 
 use crate::actions::access::Member;
 use crate::eachform::ConsoleSession;
+use crate::eachform::studio::{author_context, can_author};
 use crate::models::{Membership, Organization, Role, User};
 
 /// One request's identity, read from the session before the SDK runs.
@@ -22,6 +23,8 @@ use crate::models::{Membership, Organization, Role, User};
 pub struct SessionContext {
     user: Option<User>,
     organization: Option<String>,
+    /// A Studio request: an author's context also carries `admin` (`eachform::studio`).
+    studio: bool,
     outsider: AtomicBool,
 }
 
@@ -31,8 +34,16 @@ impl SessionContext {
         Self {
             user,
             organization,
+            studio: false,
             outsider: AtomicBool::new(false),
         }
+    }
+
+    /// For a request below `studio/`: the relay's live preview resolves the author's own
+    /// context here and requires `admin`, which only an author's context carries.
+    pub fn for_studio(mut self) -> Self {
+        self.studio = true;
+        self
     }
 
     /// Whether a signed-in user asked about an organization they are not a member of.
@@ -52,6 +63,12 @@ impl SessionContext {
             self.outsider.store(true, Ordering::Relaxed);
             return Ok(None);
         };
+        if self.studio && can_author(member.role) {
+            return Ok(Some(Resolved {
+                context: author_context(&member),
+                host: ConsoleSession { member, organization },
+            }));
+        }
         Ok(Some(resolved(member, organization)))
     }
 }
@@ -76,16 +93,21 @@ pub fn resolved(member: Member, organization: Organization) -> Resolved<ConsoleS
 /// The user's membership of the organization `slug`; `None` for a non-member or no such
 /// organization alike.
 pub async fn membership(user: &User, slug: &str) -> laravel::Result<Option<(Member, Organization)>> {
+    membership_of(user.id, slug).await
+}
+
+/// [`membership`] by user id.
+pub async fn membership_of(user_id: i64, slug: &str) -> laravel::Result<Option<(Member, Organization)>> {
     let Some(organization) = Organization::first_where(Organization::slug.eq(slug)).await? else {
         return Ok(None);
     };
     let role = Membership::query()
-        .filter(Membership::organization_id.eq(organization.id) & Membership::user_id.eq(user.id))
+        .filter(Membership::organization_id.eq(organization.id) & Membership::user_id.eq(user_id))
         .value(Membership::role)
         .await?;
     Ok(role.map(|role| {
         let member = Member {
-            user_id: user.id,
+            user_id,
             organization_id: organization.id,
             role,
             token: None,
