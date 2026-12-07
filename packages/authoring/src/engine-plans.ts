@@ -21,6 +21,7 @@ import type { PlanDiagnostic } from './plan/check.ts';
 import { lowerPlan } from './plan/lower.ts';
 import type { LoweredBundle } from './plan/lower.ts';
 import { sampleFixtures } from './sample-fixtures.ts';
+import type { TenantWords } from './tenant-text.ts';
 import type { Evaluation } from './turn.ts';
 
 export type Evaluator = (
@@ -64,6 +65,8 @@ export function createEnginePlans(options: {
   readonly contract: unknown;
   readonly plans: readonly unknown[];
   readonly fixtures: readonly unknown[];
+  /** The host's name in what the administrator reads. */
+  readonly words: TenantWords;
 }): EnginePlans {
   const { catalog, contract } = options;
   const pins = { catalog: digestJson(catalog), contract: digestJson(contract) };
@@ -77,7 +80,13 @@ export function createEnginePlans(options: {
     const lowered = lowerPlan(check.plan, catalog);
     providerPlans.set(lowered.manifestDigest, { plan: check.plan, lowered });
   }
-  const resolveBase = createBaseResolver({ catalog, contract, pins, providerPlans });
+  const resolveBase = createBaseResolver({
+    catalog,
+    contract,
+    pins,
+    providerPlans,
+    words: options.words,
+  });
   const committed = new Map<string, PreviewFixtures>();
   for (const value of options.fixtures) {
     const parsed = parsePreviewFixtures(value);

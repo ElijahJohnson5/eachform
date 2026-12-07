@@ -3,6 +3,7 @@ import { digestJson } from '@eachform/protocol';
 import type { AuthoringConversation, StudioAuthoring } from '@eachform/server/studio';
 import { describe, expect, it } from 'vitest';
 
+import { prepareCandidate } from './candidate.ts';
 import { createAuthoringEngine } from './engine.ts';
 import { createScriptedAdapter, parseScript } from './scripted-adapter.ts';
 import {
@@ -116,6 +117,49 @@ describe('preparing a draft build', () => {
         base: { ...conversation.base, manifestDigest: `sha256:${'e'.repeat(64)}` },
       }),
     ).toBe('base_unknown');
+  });
+
+  it('names the host in what it refuses, or says "your provider"', async () => {
+    const conversation = await drafted(engineOf());
+    const draft = conversation.draft;
+    if (!draft) throw new Error('no draft');
+    const other = { ...conversation.pins, catalog: `sha256:${'c'.repeat(64)}` };
+    const message = (provider: string | undefined, input: AuthoringConversation) => {
+      const engine = createAuthoringEngine({
+        catalog,
+        contract,
+        plans,
+        fixtures,
+        adapter: createScriptedAdapter(parseScript(demoScript)),
+        ...(provider === undefined ? {} : { provider }),
+      });
+      const answer = engine.prepareCandidate({ conversation: input, draftVersion: draft.version });
+      return answer.kind === 'refuse' ? answer.refusal.message : 'build';
+    };
+    expect(message('Northwind', { ...conversation, pins: other })).toBe(
+      'Northwind changed what features can use since this draft was written. Nothing was built; start a new conversation to continue.',
+    );
+    expect(message(undefined, { ...conversation, pins: other })).toMatch(/^Your provider changed /);
+    const unsampled = prepareCandidate({
+      conversation,
+      draftVersion: draft.version,
+      pins: conversation.pins,
+      baseRefusal: undefined,
+      evaluate: () => {
+        throw new Error('not evaluated');
+      },
+      fixtures: undefined,
+      blank: true,
+      words: { provider: 'Northwind' },
+    });
+    expect(unsampled).toEqual({
+      kind: 'refuse',
+      refusal: {
+        code: 'no_fixtures',
+        message:
+          'Northwind has no sample data for Equipment management, so a build of it cannot be reviewed.',
+      },
+    });
   });
 
   it('shows the conversation builds in the view', async () => {
