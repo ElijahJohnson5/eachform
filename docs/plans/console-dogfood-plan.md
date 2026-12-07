@@ -265,7 +265,7 @@ hooks inside their transactions (D4), with the outage bypass and fleet receipts;
 authoring; `ship`, `doctor` and the Console warn about pages whose records an install does not
 grant. `custom.page`'s seven-permission floor stayed until DF-8c's SDK change.
 
-DF-8 runs in two parts too. **DF-8a** (`wp/df-8a-studio-relay`, done): the Rust SDK's Studio relay
+DF-8 runs in four parts. **DF-8a** (`wp/df-8a-studio-relay`, done): the Rust SDK's Studio relay
 and `eachform authoring serve`. **DF-8b** (`wp/df-8b-console-studio`, done,
 `docs/dogfood/console-studio.md`): the relay in the Console per D8, the engine in `console:dev`,
 Customize and the drawer in the Console's layout, and Studio's page under Settings. **DF-8c**
@@ -275,7 +275,10 @@ so the Console's slots, `custom.page` and `overview.main` list none and a page a
 it reads; Studio's `canDraft` per author, re-checked by both relays (`studio_drafter_required`)
 and hiding drafting in Studio, so a publisher sees no prompt (D8); authoring names the host, not
 FieldOps; `console:setup` sets **Recommended** with no action switched on (D5) and never changes a
-policy a person saved; `.env.example` lists the Console's settings.
+policy a person saved; `.env.example` lists the Console's settings. **DF-8d**
+(`wp/df-8d-publisher-publishes-drafts`, done): a publisher who may not draft lists and opens saved
+drafts read only, checks and publishes them (the check is pinned to the draft version they saw:
+409 `stale_draft`/`no_draft`), and opens a saved draft's page in the Console (ADR-0028 point 6).
 
 **DF-9** (`wp/df-9-dogfood-proof`, done, `docs/dogfood/report.md`): `console-dogfood.e2e.ts` runs
 §3 in Chromium from the Console's own UI on its own stack: a release checklist drafted, previewed
