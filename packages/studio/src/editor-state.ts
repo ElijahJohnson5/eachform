@@ -52,6 +52,9 @@ export interface ConversationState {
   readonly clearProblem: () => void;
 }
 
+/** What publishing and the status line read of a conversation (the Editor's, or a saved draft's). */
+export type DraftState = Pick<ConversationState, 'view' | 'busy' | 'problem' | 'reload' | 'run'>;
+
 /** What a new conversation starts on: a feature, or a new feature called `called`. */
 function startBody(feature: string | null, called: string | null): Record<string, string> {
   if (feature !== null) return { feature };

@@ -12,7 +12,7 @@ import { ChangeList } from './changes.tsx';
 import { PolicyDenied, PolicyOutlook, policyDenial } from './decision.tsx';
 import { draftStep } from './draft-build.ts';
 import type { DraftStep } from './draft-build.ts';
-import type { ConversationState } from './editor-state.ts';
+import type { DraftState } from './editor-state.ts';
 import { readAuthoringView, readPreview, readPublication } from './read.ts';
 import { problemText, studioRequest } from './request.ts';
 import { useStudioSession } from './session.tsx';
@@ -27,7 +27,7 @@ export interface PublishFlow {
   readonly close: () => void;
 }
 
-export function usePublish(state: ConversationState): PublishFlow {
+export function usePublish(state: DraftState): PublishFlow {
   const { client } = useStudioSession();
   const { view, run } = state;
   const [dialog, setDialog] = useState(false);
@@ -62,10 +62,12 @@ export function PublishDialog({
   state,
 }: {
   readonly flow: PublishFlow;
-  readonly state: ConversationState;
+  readonly state: DraftState;
 }): ReactNode {
-  const { client, refresh, words } = useStudioSession();
+  const { client, refresh, words, bootstrap } = useStudioSession();
   const { view, run, busy } = state;
+  // Someone who may not draft only closes the dialog; the draft is a teammate's to change.
+  const back = bootstrap.canDraft ? 'Change the draft' : 'Back to the draft';
   const { step } = flow;
   const offer = step?.kind === 'review' ? step.offer : null;
   const [preview, setPreview] = useState<PreviewPackage | null>(null);
@@ -122,7 +124,7 @@ export function PublishDialog({
     body = <PolicyDenied decision={denied} provider={words.provider} />;
     footer = (
       <button type="button" className="ef-button ef-button--primary" onClick={flow.close}>
-        Change the draft
+        {back}
       </button>
     );
   } else if (step.kind === 'build' && step.reason) {
@@ -149,7 +151,7 @@ export function PublishDialog({
       </div>
     );
   } else if (step.kind === 'requested') {
-    body = <p>This draft was sent for publishing. Its status is at the top of the Editor.</p>;
+    body = <p>This draft was sent for publishing. Its status is at the top of the draft.</p>;
   } else if (!preview || preview.offer.id !== step.offer) {
     body = problem ? null : <Busy label="Getting the checked version…" />;
   } else {
@@ -173,7 +175,7 @@ export function PublishDialog({
     footer = (
       <>
         <button type="button" className="ef-button" onClick={flow.close}>
-          {predictedDenial ? 'Change the draft' : 'Not now'}
+          {predictedDenial ? back : 'Not now'}
         </button>
         {binding ? (
           <button
@@ -194,7 +196,7 @@ export function PublishDialog({
     footer = (
       <>
         <button type="button" className="ef-button" onClick={flow.close}>
-          Change the draft
+          {back}
         </button>
         <button type="button" className="ef-button ef-button--primary" onClick={flow.start}>
           Check again

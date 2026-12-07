@@ -9,6 +9,7 @@ import type {
   FeatureState,
   PreviewPackage,
   Publication,
+  SavedDraft,
 } from './types.ts';
 
 function isStringList(value: unknown): value is readonly string[] {
@@ -137,4 +138,23 @@ function isAuthoringView(value: unknown): value is AuthoringView {
 
 export function readAuthoringView(value: unknown): AuthoringView | undefined {
   return isAuthoringView(value) ? value : undefined;
+}
+
+function isSavedDraft(value: unknown): value is SavedDraft {
+  return (
+    isRecord(value) &&
+    typeof value['conversation'] === 'string' &&
+    typeof value['feature'] === 'string' &&
+    (value['name'] === null || typeof value['name'] === 'string') &&
+    typeof value['draftVersion'] === 'number' &&
+    typeof value['savedAt'] === 'string' &&
+    typeof value['yours'] === 'boolean'
+  );
+}
+
+/** The saved drafts waiting to be published. */
+export function readSavedDrafts(value: unknown): readonly SavedDraft[] | undefined {
+  if (!isRecord(value) || !Array.isArray(value['drafts'])) return undefined;
+  const drafts: unknown[] = value['drafts'];
+  return drafts.every(isSavedDraft) ? drafts : undefined;
 }

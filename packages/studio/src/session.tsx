@@ -35,6 +35,8 @@ export type Route =
     }
   /** A revision the provider offers: a template to start using, or an update. */
   | { readonly name: 'offer'; readonly feature: string; readonly offer: string }
+  /** A saved draft, read only, to check and publish (someone who may publish but not draft). */
+  | { readonly name: 'review'; readonly feature: string; readonly conversation: string }
   /**
    * Rearrange a region of a host screen (ADR-0031): with `feature` the customization its layout
    * lives in (`null`: a new one), without it Studio asks which.
@@ -62,6 +64,11 @@ export interface StudioSession {
   readonly authoring: readonly string[] | null;
   /** Whether Studio can start a new feature of the organization's own (ADR-0033). */
   readonly authoringBlank: boolean;
+  /**
+   * Whether Studio lists saved drafts to open read only and publish: for someone who may publish
+   * but not draft, when the relay has authoring on (D8).
+   */
+  readonly readsDrafts: boolean;
   readonly words: StatusWords;
   readonly route: Route;
   readonly navigate: (route: Route) => void;

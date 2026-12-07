@@ -86,17 +86,20 @@ export function PreviewPane({
   readonly view: AuthoringView;
   readonly name: string;
   readonly working: Working | null;
-  readonly edit: EditControls;
+  /** Edit and Undo; absent where the draft is read only (someone who may not draft). */
+  readonly edit?: EditControls;
 }): ReactNode {
   const { draft, installed, conversation } = view;
   const session = useStudioSession();
   // An edit or undo made here that Studio refused says why here, by the edit controls.
-  const own = useEditRefusal(edit.refusal ?? null, draft?.version ?? null);
-  const mine: EditControls = {
-    ...edit,
-    onEdit: (batch) => own.run(() => edit.onEdit(batch)),
-    onUndo: () => own.run(() => edit.onUndo()),
-  };
+  const own = useEditRefusal(edit?.refusal ?? null, draft?.version ?? null);
+  const mine: EditControls | null = edit
+    ? {
+        ...edit,
+        onEdit: (batch) => own.run(() => edit.onEdit(batch)),
+        onUndo: () => own.run(() => edit.onUndo()),
+      }
+    : null;
   const { draftPagePath } = useStudioConfig();
   const drawer = useDrawerState();
   const shownInPlace = useDraftShown();
@@ -187,12 +190,12 @@ export function PreviewPane({
                 }`
               : 'What your team has now, with sample data.'}
         </p>
-        {provisional ? null : <PreviewActions view={view} edit={mine} />}
+        {provisional || !mine ? null : <PreviewActions view={view} edit={mine} />}
       </div>
       <EditRefusal
         refusal={provisional ? null : own.refusal}
         testId="edit-refused"
-        onReload={edit.onReload}
+        onReload={edit?.onReload}
       />
       {session.placement === 'drawer' && shownInPlace ? (
         <div className="ef-inplace" data-testid="draft-in-place">
@@ -219,8 +222,8 @@ export function PreviewPane({
           </a>
         </p>
       ) : null}
-      {edit.on && outline && !provisional ? (
-        <EditPanel outline={outline} busy={edit.busy} onEdit={(batch) => void mine.onEdit(batch)} />
+      {mine?.on && outline && !provisional ? (
+        <EditPanel outline={outline} busy={mine.busy} onEdit={(batch) => void mine.onEdit(batch)} />
       ) : null}
       {preview.fixtures || live ? (
         <PreviewCanvas

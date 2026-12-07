@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 
 import { ChangeList } from './changes.tsx';
-import type { ConversationState } from './editor-state.ts';
+import type { DraftState } from './editor-state.ts';
 import type { PublishFlow } from './publish.tsx';
 import type { StudioStatus } from './status.ts';
 import type { AuthoringView } from './types.ts';
@@ -61,8 +61,9 @@ export function StatusLine({
 }: {
   readonly status: StudioStatus;
   readonly flow: PublishFlow;
-  readonly state: ConversationState;
-  readonly onEdit: () => void;
+  readonly state: DraftState;
+  /** Back to the conversation; `null` where the draft is read only. */
+  readonly onEdit: (() => void) | null;
 }): ReactNode {
   const action =
     status.action === 'check-again'
@@ -71,7 +72,7 @@ export function StatusLine({
         ? { label: 'Publish again', run: flow.start }
         : status.action === 'refresh'
           ? { label: 'Check status', run: state.reload }
-          : status.action === 'edit'
+          : status.action === 'edit' && onEdit
             ? { label: 'Change the draft', run: onEdit }
             : null;
   const loud = status.tone === 'danger' || status.tone === 'attention';
