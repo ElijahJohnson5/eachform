@@ -1,5 +1,5 @@
 //! Eachform host SDK for Rust servers (`eachform-server`): the Rust counterpart of
-//! `@eachform/server` for the parts covered so far (DF-3).
+//! `@eachform/server`, held to the same conformance suite (`protocol/fixtures/host-sdk`).
 //!
 //! - **Contract and catalog**: register resources, actions, hooks, slots, page surfaces,
 //!   blocks, regions and menus with JSON Schemas; export the validated `contract-bundle` and
@@ -8,8 +8,14 @@
 //!   `http::Response<Bytes>`, so any framework can mount it. Same-origin checks, a signed
 //!   `resolve-slot` with the host's trusted context, then each panel's resources resolved by
 //!   the host's own [`ResourceHandler`].
+//! - **Pages, regions and menus**: feature pages with record panels, forms, board moves, step
+//!   sequences and bounded aggregates over feature storage; regions and navigation.
+//! - **Actions**: host actions with async `authorize`/`run` and a timeout, at most once per
+//!   idempotency key, audited ([`EachformServer::invoke`], panel buttons, `thenAction`).
 //! - **Guards**: [`EachformServer::evaluate_guard`] never errors and fails closed within the
-//!   hook's deadline (at most 100 ms); [`EachformServer::assert_allowed`] on top of it.
+//!   hook's deadline (at most 100 ms), cancellable; [`EachformServer::assert_allowed`] on top of
+//!   it. Safe to call inside the host's own database transaction (see the README).
+//! - **Guard fleet**: evaluation receipts and readiness attestations (ADR-0021).
 //! - **Installation index**: the signed outage bypass (ADR-0026).
 //!
 //! Every runtime response is MAC-verified before it is parsed, and parsed strictly. The host
