@@ -13,7 +13,7 @@ policy. DF-8a gave a Rust host the relay and the engine process; DF-8b mounts th
 | --------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Studio relay    | `crates/server-sdk/src/studio/`                 | `{base}/studio/...` on `handle` / `handle_streaming`, enabled by `.studio(StudioOptions)`. Same browser behavior as the TS relay (`studio.json`) |
 | Engine process  | `packages/authoring/src/serve/`, `packages/cli` | `eachform authoring serve`: the authoring engine over loopback, signed requests, MAC'd answers, bounded turns read by long poll                  |
-| Conformance     | `protocol/fixtures/host-sdk/studio.json`        | 51 cases: refusals, `canPublish`, `canDraft`, error mapping, turn events, live preview; TS and Rust runners both pass                            |
+| Conformance     | `protocol/fixtures/host-sdk/studio.json`        | 68 cases: refusals, `canPublish`, `canDraft`, publishers and saved drafts, error mapping, turn events, live preview; TS and Rust both pass       |
 | End-to-end test | `crates/server-sdk/tests/studio_engine.rs`      | The Rust relay drives a real engine process from blank to a saved draft, streamed, against a fake control plane                                  |
 
 ## Who (D8)
@@ -21,8 +21,9 @@ policy. DF-8a gave a Rust host the relay and the engine process; DF-8b mounts th
 |                                                             | Owner | Engineer | Publisher | Viewer |
 | ----------------------------------------------------------- | :---: | :------: | :-------: | :----: |
 | Sees **Customize** and the drawer                           |  yes  |   yes    |    no     |   no   |
-| `canDraft`: drafts (`authoring/…`, `drafts`), the prompt    |  yes  |   yes    |    no     |   no   |
-| `canPublish`: publish, restore, turn off/on                 |  yes  |   yes    |    yes    |   no   |
+| `canDraft`: drafts (start, turns, edits, save), the prompt  |  yes  |   yes    |    no     |   no   |
+| Reads saved drafts: the list, a draft read only, its page   |  yes  |   yes    |    yes    |   no   |
+| `canPublish`: check and publish a draft, restore, off/on    |  yes  |   yes    |    yes    |   no   |
 | **Customize** page under Settings (`/orgs/{org}/customize`) |  yes  |   yes    |    yes    | `404`  |
 
 `apps/management/src/eachform/studio.rs`. The author is the session's user and their membership
@@ -32,9 +33,22 @@ the request's Laravel context); `resolve_author` looks the membership up again o
 including a turn's later calls after the request is over, so a demotion takes effect on the next
 call. Owners, engineers and publishers are Studio authors; `canDraft` is owner or engineer and
 `canPublish` owner, engineer or publisher (DF-8c). The relay re-checks `canDraft` on every drafting
-call (`authoring/…`, `POST drafts`, `GET drafts/{id}`) and refuses `403 studio_drafter_required`;
-Studio's bootstrap carries it, so a publisher's Customize page shows the customizations, their
-history and publishing, with no prompt and no **Change** (D8). The author context is the membership role, then
+call (a new conversation, a turn and its status, events and stop, edits, `POST drafts`, a running
+turn's preview) and refuses `403 studio_drafter_required`; Studio's bootstrap carries it, so a
+publisher's Customize page shows no prompt and no **Change** (D8).
+
+**Engineers draft, publishers ship (DF-8d).** Reading a saved draft is not drafting and checking
+one is publishing. A publisher's Customize page starts with **Drafts waiting to be published**:
+every draft of the organization that still refines what it runs (`GET authoring/conversations`,
+the control plane's `GET /api/v1/studio/conversations`), with its version, when it was saved and
+whether it is theirs (the control plane keeps actors as hashes, so a teammate is not named).
+**Open** shows it read only, its changes and its preview, and **Publish** checks exactly that
+version (`candidates` with `{ draftVersion }`; the relay refuses `409 stale_draft` if the draft
+moved since) and requests it into the publish policy. The relay admits drafters and publishers to
+the list, a conversation, its saved draft's preview and the draft's page
+(`/orgs/{org}/custom/…?eachform-preview=…`), and only publishers to a check
+(`studio_publisher_required`). `tests/console_studio_publishing.rs` runs it against a loopback
+control plane and engine. The author context is the membership role, then
 `admin` (the relay requires `admin`; the Console's own authorizers keep checking the membership
 role, so live preview reads as the member). A signed-in non-member, an unknown organization and a
 URL with no organization get the slot route's uniform `404`; a guest gets `403`.
@@ -65,20 +79,20 @@ with `EACHFORM_AUTHORING_SCRIPT`).
 
 ## Where it lives
 
-| Piece            | Where                                                                                                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Relay route      | `any /api/eachform/orgs/{org}/studio/{*rest}` (`routes/web.rs`), 32 KiB bodies (other Eachform routes keep 16 KiB), `handle_streaming` with turns passed on unbuffered (`x-accel-buffering: no`, no content length) |
-| Page props       | `eachform.studio` (`handle_inertia_requests.rs`): `{ endpoint, instance, canAuthor, canPublish, page }`, only while Studio is on and for D8's roles; `instance` is `studio_instance_for` the author context         |
-| Launcher         | `CustomizeLauncher` at the end of the header (`layouts/app-layout.tsx`); icon only below `sm`                                                                                                                       |
-| Drawer           | `ConsoleStudioDrawer` once per page in the authenticated layout (`components/eachform/console-studio.tsx`), drawn with the Console's components so a draft previews in place                                        |
-| Page mode        | `/orgs/{org}/customize` (`customizations.rs`, `pages/customize/Show.tsx`), "Customize" under Settings                                                                                                               |
-| Draft pages      | `/orgs/{org}/custom/{path}?eachform-preview={conversation}` (`draft_pages.rs`, `pages/custom/Draft.tsx`): the draft's page at its real route, for its author                                                        |
-| Studio's chrome  | `console-studio.css`: Studio's `--ef-*` variables mapped onto the Console's (ink accent: violet stays reserved for what is cryptographically bound), light and dark from the Console's own theme switch             |
-| Setup            | `console:setup --studio [--rotate-studio-broker]`: a Studio broker for the environment (minted once) and Studio on for the mapped tenants                                                                           |
-| Local engine     | `scripts/console-dev.sh` (`mise run console:dev`): `eachform authoring serve` on `127.0.0.1:$CONSOLE_STUDIO_PORT` (8790)                                                                                            |
-| Scripted model   | `apps/management/eachform/studio/console-dev.script.json`: drafts "a page listing our applications"; anything else is answered "unsupported"                                                                        |
-| Preview fixtures | `apps/management/eachform/studio/console.preview.json`: synthetic applications and sample members; without them a new feature's build is refused (`no_fixtures`)                                                    |
-| Tests            | `tests/console_studio.rs` (D8, D7, 404s, body limits, page props), `tests/console_setup.rs`, `console-studio.test.tsx` (launcher by role, drawer keyboard)                                                          |
+| Piece            | Where                                                                                                                                                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Relay route      | `any /api/eachform/orgs/{org}/studio/{*rest}` (`routes/web.rs`), 32 KiB bodies (other Eachform routes keep 16 KiB), `handle_streaming` with turns passed on unbuffered (`x-accel-buffering: no`, no content length)                      |
+| Page props       | `eachform.studio` (`handle_inertia_requests.rs`): `{ endpoint, instance, canAuthor, canPublish, page }`, only while Studio is on and for D8's roles; `instance` is `studio_instance_for` the author context                              |
+| Launcher         | `CustomizeLauncher` at the end of the header (`layouts/app-layout.tsx`); icon only below `sm`                                                                                                                                            |
+| Drawer           | `ConsoleStudioDrawer` once per page in the authenticated layout (`components/eachform/console-studio.tsx`), drawn with the Console's components so a draft previews in place                                                             |
+| Page mode        | `/orgs/{org}/customize` (`customizations.rs`, `pages/customize/Show.tsx`), "Customize" under Settings                                                                                                                                    |
+| Draft pages      | `/orgs/{org}/custom/{path}?eachform-preview={conversation}` (`draft_pages.rs`, `pages/custom/Draft.tsx`): the draft's page at its real route, for those who draft or publish                                                             |
+| Studio's chrome  | `console-studio.css`: Studio's `--ef-*` variables mapped onto the Console's (ink accent: violet stays reserved for what is cryptographically bound), light and dark from the Console's own theme switch                                  |
+| Setup            | `console:setup --studio [--rotate-studio-broker]`: a Studio broker for the environment (minted once) and Studio on for the mapped tenants                                                                                                |
+| Local engine     | `scripts/console-dev.sh` (`mise run console:dev`): `eachform authoring serve` on `127.0.0.1:$CONSOLE_STUDIO_PORT` (8790)                                                                                                                 |
+| Scripted model   | `apps/management/eachform/studio/console-dev.script.json`: drafts "a page listing our applications"; anything else is answered "unsupported"                                                                                             |
+| Preview fixtures | `apps/management/eachform/studio/console.preview.json`: synthetic applications and sample members; without them a new feature's build is refused (`no_fixtures`)                                                                         |
+| Tests            | `tests/console_studio.rs` (D8, D7, 404s, body limits, page props), `tests/console_studio_publishing.rs` (a publisher ships an engineer's draft), `tests/console_setup.rs`, `console-studio.test.tsx` (launcher by role, drawer keyboard) |
 
 `console:dev` settings: `CONSOLE_STUDIO=on|off` (default `on`), `CONSOLE_STUDIO_PORT`,
 `CONSOLE_STUDIO_MODEL=scripted|anthropic|openai` (default `scripted`; a real model reads
