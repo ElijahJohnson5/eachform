@@ -485,6 +485,10 @@ cover them with the test signer).
 | M9  | `TestResponse` has no public status getter                                                                                                                      | Table-driven authorization tests read `response.error().status()`                                                                                                                                                                  |
 | M10 | `inertia::flash` keeps the value in the session until the next request                                                                                          | Secrets shown once (tokens, runtime credentials, development invitation links) are rendered from the `POST` response itself, with `encrypt_history(true)`, never flashed                                                           |
 
+DF-9 (the Console customized from its own Studio, `docs/dogfood/report.md`, 2026-12-07) found
+no new gap: the break-glass is a restart with another `EACHFORM_CONSOLE_FEATURES`, and the
+Console's pages, relay, guard hook and storage pool ran unchanged under the e2e.
+
 ## Requests to other packages
 
 - **P3-P (done, used by P3-W):** the Rust `EnvelopeSigner`, envelope and sync verification,
