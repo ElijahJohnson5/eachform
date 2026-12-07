@@ -7,11 +7,13 @@
 //!   turn that outlives its request resolves the author again from it before each control-plane
 //!   call, against the membership as it is then.
 //! - **Studio** (capabilities, features, offers, publications, restore, turn off/on, rename):
-//!   owners, engineers and publishers. **Drafting** (`can_draft`: authoring conversations and
-//!   drafts): owners and engineers; `can_publish`: owners, engineers and publishers. The relay
-//!   re-checks `can_draft` on every authoring and draft request (a publisher's is a `403
-//!   studio_drafter_required`, and their Studio shows no prompt) and `can_publish` on every
-//!   publish, restore and turn off/on. Viewers get nothing.
+//!   owners, engineers and publishers. **Drafting** (`can_draft`: starting, continuing, editing
+//!   and saving drafts): owners and engineers; `can_publish`: owners, engineers and publishers.
+//!   The relay re-checks `can_draft` on every drafting request (a publisher's is a `403
+//!   studio_drafter_required`, and their Studio shows no prompt), `can_draft || can_publish` on
+//!   reading saved drafts (a publisher opens, checks and publishes what an engineer saved,
+//!   DF-8d) and `can_publish` on every check of a saved draft, publish, restore and turn off/on.
+//!   Viewers get nothing.
 //! - The relay needs the role `admin`; the context carries it **after** the membership role,
 //!   which the Console's own authorizers keep checking (live preview reads as the member).
 //! - A signed-in non-member, or an organization that does not exist, is marked an outsider so

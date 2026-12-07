@@ -4,11 +4,16 @@
 //! tenant's conversation from the control plane, asks the engine process for the turn, and
 //! saves it back with compare-and-set. Model output can only become a draft.
 //!
+//! - `GET authoring/conversations`: the tenant's saved drafts waiting to be published
+//!   (`saved_drafts.rs`);
 //! - `POST authoring/conversations` `{ feature }` or `{ start: "blank", name? }`;
 //! - `GET authoring/conversations/{id}`;
 //! - `POST …/{id}/turns` `{ message, expectedVersion, turnId?, place? }` (`turns.rs`);
 //! - `GET …/turns/{turnId}`, `GET …/turns/{turnId}/events`, `POST …/turns/{turnId}/stop`;
 //! - `POST …/{id}/ops`, `POST …/{id}/candidates`, `POST …/{id}/preview` (`preview_relay.rs`).
+//!
+//! What each needs of its author is [`need`] (D8): a publisher who may not draft lists, opens,
+//! checks and publishes saved drafts, and nothing else.
 
 use std::sync::Arc;
 
@@ -19,8 +24,9 @@ use super::bodies::{AuthoringBody, AuthoringKind, read_authoring_body, read_edit
 use super::engine;
 use super::patterns::is_uuid;
 use super::preview::PreviewSource;
-use super::reply::{Failure, Reply, bad_request, object, respond};
+use super::reply::{Failure, Reply, bad_request, object, respond, unavailable};
 use super::save::TurnRelay;
+use super::saved_drafts::read_saved_drafts;
 use super::turns::{
     EngineOutcome, ModelTurn, edit_turn, engine_turn, model_turn, stop_turn, turn_events,
     turn_status,
@@ -31,6 +37,7 @@ use crate::cancel::Cancellation;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Operation {
+    List,
     Start,
     Show(String),
     Turn(String),
@@ -53,6 +60,9 @@ pub(crate) fn operation(method: &http::Method, segments: &[String]) -> Option<Op
     if post && segments.len() == 2 {
         return Some(Operation::Start);
     }
+    if get && segments.len() == 2 {
+        return Some(Operation::List);
+    }
     let id = at(2).filter(|id| is_uuid(id))?.to_owned();
     if let (Some("turns"), Some(turn_id)) = (at(3), at(4)) {
         if !is_uuid(turn_id) || segments.len() > 6 {
@@ -74,6 +84,43 @@ pub(crate) fn operation(method: &http::Method, segments: &[String]) -> Option<Op
         (4, Some("candidates")) if post => Some(Operation::Candidate(id)),
         _ => None,
     }
+}
+
+/// What an authoring operation needs of its author: reading a conversation or the saved drafts
+/// needs a drafter or a publisher; checking a saved draft for publishing (its build) needs a
+/// publisher; everything that changes a draft or runs a model is drafting. A live preview needs a
+/// reader for the saved draft and a drafter for a running turn (`preview_relay.rs`).
+pub(crate) fn need(operation: &Operation) -> session::Need {
+    match operation {
+        Operation::List | Operation::Show(_) | Operation::Preview(_) => session::Need::Reader,
+        Operation::Candidate(_) => session::Need::Publisher,
+        Operation::Start
+        | Operation::Turn(_)
+        | Operation::Edit(_)
+        | Operation::TurnStatus(..)
+        | Operation::TurnEvents(..)
+        | Operation::TurnStop(..) => session::Need::Drafter,
+    }
+}
+
+/// Why a build of draft `version` would not be what the person saw, if it would not.
+fn pin_refusal(conversation: &Value, version: u64) -> Option<Reply> {
+    let saved = conversation
+        .get("draft")
+        .and_then(|draft| draft.get("version"))
+        .and_then(Value::as_u64);
+    let (code, message) = match saved {
+        None => (
+            "no_draft",
+            "This conversation has no saved draft to publish.",
+        ),
+        Some(saved) if saved != version => (
+            "stale_draft",
+            "This draft changed after you opened it. Nothing was checked; review the latest draft, then publish it.",
+        ),
+        Some(_) => return None,
+    };
+    Some(respond(409, &json!({ "code": code, "message": message })))
 }
 
 /// `Last-Event-ID` of a browser reattaching to a turn's events (0: from the start).
@@ -111,7 +158,8 @@ pub(crate) async fn handle(
     let (headers, bytes) = (request.headers(), request.body());
     let bare = matches!(
         operation,
-        Operation::Show(_)
+        Operation::List
+            | Operation::Show(_)
             | Operation::TurnStatus(..)
             | Operation::TurnEvents(..)
             | Operation::TurnStop(..)
@@ -139,13 +187,39 @@ pub(crate) async fn handle(
     if bare && !bytes.is_empty() {
         return bad_request();
     }
-    let session = match session::open(relay, request, session::Need::Drafter).await {
+    let need = need(&operation);
+    let session = match session::open(relay, request, need).await {
         Ok(session) => session,
         Err(failure) => return failure.reply(),
     };
-    let turn = Arc::new(TurnRelay::new(relay, session.context.clone(), request));
+    let turn = Arc::new(TurnRelay::new(
+        relay,
+        session.context.clone(),
+        request,
+        need,
+    ));
     let token = session.token;
     match &operation {
+        Operation::List => {
+            let listed = match turn
+                .send(&token, http::Method::GET, "conversations", None)
+                .await
+            {
+                Ok(answer) => answer,
+                Err(failure) => return failure.reply(),
+            };
+            if !listed.ok() {
+                return if listed.status == 404 {
+                    Failure::code(404, "not_found").reply()
+                } else {
+                    unavailable()
+                };
+            }
+            return match read_saved_drafts(listed.object().as_ref(), &session.context) {
+                Some(drafts) => respond(200, &drafts),
+                None => unavailable(),
+            };
+        }
         Operation::TurnEvents(id, turn_id) => {
             return turn_events(&turn, id, turn_id, last_event_id(request));
         }
@@ -258,6 +332,11 @@ pub(crate) async fn handle(
 
 /// `POST …/candidates`: the engine's build input for the saved draft, sent on a fresh session.
 async fn candidate(turn: &TurnRelay, loaded: &Value, path: &str, version: u64) -> Reply {
+    // The build is of exactly the saved draft the person saw, checked here before anything else
+    // (the engine and the control plane check it again).
+    if let Some(refused) = pin_refusal(loaded, version) {
+        return refused;
+    }
     let relay = &turn.relay;
     let Ok(engine) = turn.engine() else {
         return Failure::code(404, "not_found").reply();

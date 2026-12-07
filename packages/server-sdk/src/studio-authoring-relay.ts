@@ -5,16 +5,22 @@
  * (ADR-0024), and a compare-and-set save. Refusals (409 with a code and a product-language
  * message) pass through; anything malformed from the control plane is `studio_unavailable`.
  * Turns with browser-made ids (E3-b: leased, streamed, stoppable) and direct edits are in
- * `studio-turns-relay.ts`.
+ * `studio-turns-relay.ts`. What each operation needs of its author is `authoringNeed`: a
+ * publisher who may not draft lists, opens, checks and publishes saved drafts, and nothing else.
  */
 import type { TrustedContext } from './context.ts';
 import { readLimited } from './streams.ts';
 import { readAuthoringBody, readConversation } from './studio-authoring.ts';
-import type { AuthoringOperation, StudioAuthoring } from './studio-authoring.ts';
+import type {
+  AuthoringConversation,
+  AuthoringOperation,
+  StudioAuthoring,
+} from './studio-authoring.ts';
 import { previewPage } from './studio-preview-relay.ts';
 import type { StudioPreviewSource } from './studio-preview.ts';
 import { readRefusal } from './studio-publishing.ts';
-import type { StudioSession } from './studio-session.ts';
+import { readSavedDrafts } from './studio-saved-drafts.ts';
+import type { StudioNeed, StudioSession } from './studio-session.ts';
 import { readEditBody } from './studio-turn-input.ts';
 import {
   CONTROL_PLANE_TIMEOUT_MS,
@@ -35,7 +41,7 @@ export interface AuthoringRelayDeps {
   readonly request: Request;
   readonly operation: AuthoringOperation;
   readonly engine: StudioAuthoring;
-  readonly open: (request: Request) => Promise<StudioSession | Response>;
+  readonly open: (request: Request, need: StudioNeed) => Promise<StudioSession | Response>;
   readonly send: (
     method: 'GET' | 'POST',
     path: string,
@@ -68,11 +74,45 @@ const wantsEvents = (request: Request): boolean =>
   (request.headers.get('accept') ?? '').toLowerCase().includes('text/event-stream');
 
 /**
- * The relay's calls for one request: a fresh session per write for the same tenant and actor as
- * the first (the host session may have changed meanwhile), `detached` from the browser request
- * when the work outlives it.
+ * What each authoring operation needs of its author (D8): reading a conversation or the saved
+ * drafts needs a drafter or a publisher; checking a saved draft for publishing (its build) needs a
+ * publisher; everything that changes a draft or runs a model is drafting. A live preview needs a
+ * reader for the saved draft and a drafter for a running turn (`studio-preview-relay.ts`).
  */
-function relayFor(deps: AuthoringRelayDeps, context: TrustedContext): TurnRelay {
+export function authoringNeed(operation: AuthoringOperation): StudioNeed {
+  switch (operation.kind) {
+    case 'list':
+    case 'show':
+    case 'preview':
+      return 'reader';
+    case 'candidate':
+      return 'publisher';
+    default:
+      return 'drafter';
+  }
+}
+
+/** Why a build of draft `draftVersion` would not be what the person saw, if it would not. */
+function pinRefusal(conversation: AuthoringConversation, draftVersion: number) {
+  if (conversation.draft === null) {
+    return { code: 'no_draft', message: 'This conversation has no saved draft to publish.' };
+  }
+  if (conversation.draft.version !== draftVersion) {
+    return {
+      code: 'stale_draft',
+      message:
+        'This draft changed after you opened it. Nothing was checked; review the latest draft, then publish it.',
+    };
+  }
+  return undefined;
+}
+
+/**
+ * The relay's calls for one request: a fresh session per write for the same tenant and actor as
+ * the first (the host session may have changed meanwhile), with the same need, `detached` from the
+ * browser request when the work outlives it.
+ */
+function relayFor(deps: AuthoringRelayDeps, context: TrustedContext, need: StudioNeed): TurnRelay {
   const { request } = deps;
   return {
     engine: deps.engine,
@@ -82,7 +122,7 @@ function relayFor(deps: AuthoringRelayDeps, context: TrustedContext): TurnRelay 
       const source = detached
         ? new Request(request.url, { method: 'GET', headers: request.headers })
         : request;
-      const opened = await deps.open(source);
+      const opened = await deps.open(source, need);
       if (opened instanceof Response) {
         const body = await readObject(opened).catch(() => undefined);
         return failure(opened.status, body ?? { code: 'studio_unavailable' });
@@ -99,7 +139,8 @@ function relayFor(deps: AuthoringRelayDeps, context: TrustedContext): TurnRelay 
 export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Response> {
   const { request, operation, engine, send, respond, streams } = deps;
   if (operation.kind === 'preview') return previewPage(deps, operation.id);
-  const reads = operation.kind === 'show' || operation.kind === 'turnStatus';
+  const reads =
+    operation.kind === 'list' || operation.kind === 'show' || operation.kind === 'turnStatus';
   const bare = reads || operation.kind === 'turnEvents' || operation.kind === 'turnStop';
   const edit = operation.kind === 'edit' ? await readEditBody(request) : undefined;
   const body =
@@ -108,10 +149,11 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
   if (!valid) return respond(400, { code: 'bad_request' });
   const unavailable = () => respond(503, { code: 'studio_unavailable' });
   try {
-    const session = await deps.open(request);
+    const need = authoringNeed(operation);
+    const session = await deps.open(request, need);
     if (session instanceof Response) return session;
     const { context } = session;
-    const relay = relayFor(deps, context);
+    const relay = relayFor(deps, context, need);
     const call = (method: 'GET' | 'POST', path: string, payload?: unknown, token = session.token) =>
       send(
         method,
@@ -134,6 +176,15 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       return readConversation(await readObject(response), context, id) ?? unavailable();
     };
 
+    if (operation.kind === 'list') {
+      const listed = await call('GET', 'conversations');
+      if (!listed.ok) {
+        await listed.body?.cancel();
+        return listed.status === 404 ? respond(404, { code: 'not_found' }) : unavailable();
+      }
+      const drafts = readSavedDrafts(await readObject(listed), context);
+      return drafts ? respond(200, drafts) : unavailable();
+    }
     if (operation.kind === 'turnEvents') {
       return turnEvents(
         relay,
@@ -183,6 +234,10 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
 
     if (operation.kind === 'candidate') {
       if (!body || !('draftVersion' in body)) return respond(400, { code: 'bad_request' });
+      // The build is of exactly the saved draft the person saw, checked here before anything
+      // else (the engine and the control plane check it again).
+      const pinned = pinRefusal(loaded, body.draftVersion);
+      if (pinned) return respond(409, pinned);
       const prepared = engine.prepareCandidate({
         conversation: loaded,
         draftVersion: body.draftVersion,

@@ -30,6 +30,7 @@ mod preview_relay;
 mod publishing;
 mod reply;
 mod save;
+mod saved_drafts;
 mod session;
 mod streams;
 mod turns;
@@ -268,7 +269,8 @@ pub(crate) async fn handle(
     };
     let need = match &target {
         Target::Publishing(operation) if operation.publishes => session::Need::Publisher,
-        Target::CreateDraft | Target::Draft(_) => session::Need::Drafter,
+        Target::CreateDraft => session::Need::Drafter,
+        Target::Draft(_) => session::Need::Reader,
         _ => session::Need::Author,
     };
     let session = match session::open(relay, request, need).await {

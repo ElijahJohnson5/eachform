@@ -55,6 +55,7 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/features/{feature}/turn-on", studio_publishing::turn_on)
                 .middleware(LimitBody::bytes(studio_switches::MAX_BODY_BYTES));
+            route.get("/conversations", studio_conversations::index);
             route
                 .post("/conversations", studio_conversations::store)
                 .middleware(LimitBody::bytes(conversations::MAX_START_BYTES));

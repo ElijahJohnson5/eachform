@@ -1,6 +1,7 @@
 //! Studio inside the Console (DF-8b, D8): the SDK's Studio relay behind the Console's adapter,
 //! against a loopback fake control plane (`support/fake_plane.rs`). Owners and engineers author;
-//! owners, engineers and publishers publish; viewers do neither; a non-member gets the uniform
+//! owners, engineers and publishers publish (and read saved drafts, `console_studio_publishing.rs`);
+//! viewers do neither; a non-member gets the uniform
 //! 404. No engine runs: nothing here needs a model.
 #![allow(clippy::unwrap_used)]
 
@@ -126,25 +127,26 @@ async fn owners_and_engineers_author_publishers_and_viewers_do_not(app: Applicat
         let shown = studio(&app, "GET", &studio_url(&acme, &path), Some(user), None).await;
         shown.assert_status(404);
     }
+    let path = format!("authoring/conversations/{CONVERSATION}");
     let sessions = fake_plane::exchanges().len();
     // A publisher uses Studio but may not draft (the relay re-checks it); a viewer gets nothing.
-    for (user, refusal) in [
-        (&fx.publisher, "studio_drafter_required"),
-        (&fx.viewer, "studio_author_required"),
-    ] {
-        let draft = studio(&app, "POST", &studio_url(&acme, "drafts"), Some(user), None).await;
-        draft.assert_status(403);
-        assert_eq!(code_of(&draft), refusal);
-        let path = format!("authoring/conversations/{CONVERSATION}");
-        let shown = studio(&app, "GET", &studio_url(&acme, &path), Some(user), None).await;
-        shown.assert_status(403);
-        assert_eq!(code_of(&shown), refusal);
-    }
+    let draft = studio(&app, "POST", &studio_url(&acme, "drafts"), Some(&fx.publisher), None).await;
+    draft.assert_status(403);
+    assert_eq!(code_of(&draft), "studio_drafter_required");
+    let draft = studio(&app, "POST", &studio_url(&acme, "drafts"), Some(&fx.viewer), None).await;
+    draft.assert_status(403);
+    assert_eq!(code_of(&draft), "studio_author_required");
+    let shown = studio(&app, "GET", &studio_url(&acme, &path), Some(&fx.viewer), None).await;
+    shown.assert_status(403);
+    assert_eq!(code_of(&shown), "studio_author_required");
     assert_eq!(
         fake_plane::exchanges().len(),
         sessions,
         "a refused author opens no session"
     );
+    // Reading a saved draft is not drafting (DF-8d): a publisher's read reaches the control plane.
+    let shown = studio(&app, "GET", &studio_url(&acme, &path), Some(&fx.publisher), None).await;
+    shown.assert_status(404);
 
     // The session says who from the session only: the organization's UUID, the user, admin.
     let exchange = &fake_plane::exchanges()[0];
@@ -305,16 +307,19 @@ async fn the_page_carries_studio_for_those_who_may_use_it(app: Application) {
         .await
         .assert_status(404);
 
-    // A draft's page at the Console's own page route: authors only, a conversation id only.
+    // A draft's page at the Console's own page route: for those who draft or publish (a
+    // publisher reviews what an engineer saved), a conversation id only.
     let draft = format!("/orgs/acme/custom/release-checklist?eachform-preview={CONVERSATION}");
-    app.get(&draft)
-        .acting_as(&fx.engineer)
-        .await
-        .assert_inertia()
-        .component("custom/Draft")
-        .equals("conversation", CONVERSATION)
-        .equals("slug", "release-checklist");
-    app.get(&draft).acting_as(&fx.publisher).await.assert_status(404);
+    for user in [&fx.engineer, &fx.publisher] {
+        app.get(&draft)
+            .acting_as(user)
+            .await
+            .assert_inertia()
+            .component("custom/Draft")
+            .equals("conversation", CONVERSATION)
+            .equals("slug", "release-checklist");
+    }
+    app.get(&draft).acting_as(&fx.viewer).await.assert_status(404);
     app.get("/orgs/acme/custom/release-checklist?eachform-preview=nope")
         .acting_as(&fx.owner)
         .await

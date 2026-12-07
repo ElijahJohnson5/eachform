@@ -65,6 +65,7 @@ pub mod studio_installed;
 pub mod studio_offers;
 pub mod studio_review;
 pub mod studio_rollbacks;
+pub mod studio_saved_drafts;
 pub mod studio_supply;
 pub mod studio_switches;
 pub mod studio_turns;

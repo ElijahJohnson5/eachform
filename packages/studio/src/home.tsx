@@ -13,6 +13,7 @@ import { compareVersions, featureName, formatWhen, originText } from './format.t
 import { StartCard, Templates } from './home-start.tsx';
 import { MenuCard } from './menu-card.tsx';
 import { thisPage } from './page-words.ts';
+import { SavedDrafts } from './saved-drafts.tsx';
 import { canAuthor, useStudioSession } from './session.tsx';
 import type { StudioSession } from './session.tsx';
 import { featureStatus, isOff } from './status.ts';
@@ -412,19 +413,22 @@ export function Home({
           {featuresProblem}
         </p>
       ) : null}
+      {session.readsDrafts ? <SavedDrafts /> : null}
       <section className="ef-section" aria-labelledby={`${uid}-customizations`}>
         <div className="ef-section__head">
           <h2
             id={`${uid}-customizations`}
             className="ef-section__title"
-            {...(prompting ? {} : { 'data-screen-heading': true, tabIndex: -1 })}
+            {...(prompting || session.readsDrafts
+              ? {}
+              : { 'data-screen-heading': true, tabIndex: -1 })}
           >
             Your customizations
           </h2>
           {session.bootstrap.canDraft ? null : (
             <p className="ef-hint" data-testid="studio-no-drafting">
               {session.bootstrap.canPublish
-                ? 'You can publish, restore and turn off customizations here. Teammates who can draft make changes.'
+                ? 'You can publish what teammates drafted, restore and turn off customizations here. Teammates who can draft make changes.'
                 : 'Your organization’s customizations and their history. Teammates who can draft and publish make changes.'}
             </p>
           )}

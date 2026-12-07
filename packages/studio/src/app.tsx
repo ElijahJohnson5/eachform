@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useStudioConfig } from './config.tsx';
+import { DraftReview } from './draft-review.tsx';
 import { Editor } from './editor.tsx';
 import { History } from './history.tsx';
 import { liveChanges, liveVersions } from './live-changes.ts';
@@ -50,6 +51,7 @@ type Connection =
       readonly bootstrap: Bootstrap;
       readonly authoring: readonly string[] | null;
       readonly blank: boolean;
+      readonly readsDrafts: boolean;
     }
   | { readonly kind: 'problem'; readonly code: string; readonly message: string };
 
@@ -72,6 +74,14 @@ function screen(route: Route): ReactNode {
           prompt={route.prompt}
           called={route.called ?? null}
           place={route.place ?? null}
+        />
+      );
+    case 'review':
+      return (
+        <DraftReview
+          key={route.conversation}
+          feature={route.feature}
+          conversation={route.conversation}
         />
       );
     case 'offer':
@@ -158,7 +168,10 @@ export function StudioApp({
             : (fallback.current ?? []);
         // New features of the organization's own: only when the relay says so.
         const blank = read.canDraft && reported && read.authoring !== null && read.authoring.blank;
-        setConnection({ kind: 'ready', bootstrap: read, authoring: drafts, blank });
+        // Someone who may publish but not draft checks and publishes what teammates saved.
+        const readsDrafts =
+          !read.canDraft && read.canPublish && reported && read.authoring !== null;
+        setConnection({ kind: 'ready', bootstrap: read, authoring: drafts, blank, readsDrafts });
       } catch (error) {
         if (controller.signal.aborted) return;
         setConnection({
@@ -242,6 +255,7 @@ export function StudioApp({
             fail,
             authoring: connection.authoring,
             authoringBlank: connection.blank,
+            readsDrafts: connection.readsDrafts,
             words: { provider, canPublish: connection.bootstrap.canPublish },
             route,
             navigate,

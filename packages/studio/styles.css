@@ -3761,3 +3761,43 @@
     transition: none;
   }
 }
+
+/* A saved draft opened read only (D8) ------------------------------------------------------------ */
+
+/* Waiting drafts carry the draft marker on their leading edge, as drafts do everywhere in Studio. */
+.ef-row--draft {
+  box-shadow: inset 3px 0 0 var(--ef-color-marker);
+}
+
+.ef-review__note {
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--ef-color-line);
+  background: var(--ef-color-marker-soft);
+  color: var(--ef-color-ink);
+  font-size: 0.8125rem;
+}
+
+.ef-review > .ef-notice {
+  margin: 12px 20px 0;
+}
+
+.ef-review__split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  gap: 24px;
+  align-items: start;
+  min-height: 0;
+  padding: 20px;
+}
+
+.ef-drawer .ef-review__split {
+  overflow-y: auto;
+}
+
+@media (forced-colors: active) {
+  .ef-row--draft {
+    border-left: 3px solid CanvasText;
+    box-shadow: none;
+  }
+}

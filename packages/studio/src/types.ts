@@ -482,3 +482,18 @@ export interface AuthoringView {
   /** The change Undo takes back (E3-b), if any. */
   readonly undo?: { readonly turnId: string; readonly changes: readonly string[] } | null;
 }
+
+/**
+ * A draft someone saved that waits to be published (`GET authoring/conversations`): what a person
+ * who may publish but not draft checks and publishes (D8).
+ */
+export interface SavedDraft {
+  readonly conversation: string;
+  readonly feature: string;
+  /** The name the organization gave its own feature, or `null`. */
+  readonly name: string | null;
+  readonly draftVersion: number;
+  readonly savedAt: string;
+  /** Whether this person started the conversation (Studio says nothing more of who). */
+  readonly yours: boolean;
+}

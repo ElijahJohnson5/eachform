@@ -1,7 +1,8 @@
 //! `GET /orgs/{org}/custom/{*path}?eachform-preview=<conversation>`: a Studio draft's page at
 //! the Console's own feature-page route (E4, DF-8b), for a page the draft has that is not
-//! installed yet. Only for members who may draft (owners, engineers) while Studio is on;
-//! everyone else gets the same 404 as any page that is not there. The page is drawn in the
+//! installed yet. Only for members who may draft or publish (owners, engineers, publishers:
+//! a publisher reviews what an engineer saved, DF-8d) while Studio is on; everyone else gets the
+//! same 404 as any page that is not there. The page is drawn in the
 //! browser from the relay (`StudioDraftPage`), which checks the author again on every request:
 //! nothing here reads the draft, and nothing a form on it does is saved.
 
@@ -43,7 +44,8 @@ pub async fn show(
     page_context: Map<String, Value>,
     conversation: &str,
 ) -> laravel::Result<Response> {
-    if !studio::is_on() || !studio::can_author(member.role) || !is_conversation(conversation) {
+    let reads_drafts = studio::can_author(member.role) || studio::can_publish(member.role);
+    if !studio::is_on() || !reads_drafts || !is_conversation(conversation) {
         return Err(laravel::abort(404));
     }
     let path: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(str::to_owned).collect();

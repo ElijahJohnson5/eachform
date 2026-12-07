@@ -15,7 +15,7 @@ use super::control_plane::{Answer, Call};
 use super::conversation::read_conversation;
 use super::engine::{self, Engine};
 use super::reply::Failure;
-use super::session::reopen;
+use super::session::{Need, reopen};
 use crate::context::TrustedContext;
 
 type Object = Map<String, Value>;
@@ -36,6 +36,9 @@ pub(crate) struct TurnRelay {
     pub(crate) relay: Arc<StudioRelay>,
     pub(crate) context: TrustedContext,
     request: http::Request<Bytes>,
+    /// What every later session of this request needs (a turn's saves: a drafter; a build: a
+    /// publisher).
+    need: Need,
 }
 
 impl std::fmt::Debug for TurnRelay {
@@ -51,6 +54,7 @@ impl TurnRelay {
         relay: &Arc<StudioRelay>,
         context: TrustedContext,
         request: &http::Request<Bytes>,
+        need: Need,
     ) -> Self {
         let mut copy = http::Request::new(Bytes::new());
         *copy.uri_mut() = request.uri().clone();
@@ -60,6 +64,7 @@ impl TurnRelay {
             relay: Arc::clone(relay),
             context,
             request: copy,
+            need,
         }
     }
 
@@ -72,7 +77,7 @@ impl TurnRelay {
 
     /// A fresh single-use session token for the same tenant and actor.
     pub(crate) async fn session(&self) -> Result<String, Failure> {
-        reopen(&self.relay, &self.request, &self.context).await
+        reopen(&self.relay, &self.request, &self.context, self.need).await
     }
 
     /// One call with `token`: the answer, or unavailable when unreachable.

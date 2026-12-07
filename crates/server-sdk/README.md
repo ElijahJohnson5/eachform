@@ -179,7 +179,8 @@ let server = builder
         allowed_origin: "https://console.example.com".into(),
         control_plane: StudioControlPlane { url, broker_token, ca_file: None },
         // From your own session, never from the browser; `can_draft` gates every drafting
-        // request and `can_publish` every publish.
+        // request, `can_publish` every check of a saved draft and every publish, and either
+        // one reading saved drafts.
         resolve_author: Arc::new(|request: &http::Request<Bytes>| Ok(author_of(request))),
         authoring: Some(StudioAuthoringOptions {
             engine: StudioEngine::new("http://127.0.0.1:8790", "relay-1", engine_secret_hex),
@@ -201,13 +202,26 @@ is the opaque id a host renders into its Studio page (`x-eachform-studio-instanc
 trusted context, `can_draft` and `can_publish`, on every request), the same-origin, CSRF and
 instance checks, a fresh single-use control-plane session per call (the broker token never leaves
 the host), the conversation's tenant check, the turn lease (renewed every 30 s), the
-compare-and-set save (one rebase on `stale_draft`), the `can_draft` re-check on every authoring
-and draft request (403 `studio_drafter_required`; the bootstrap's `canDraft` tells Studio to hide
-drafting), the `can_publish` re-check on publish, restore and turn off/on, and live
+compare-and-set save (one rebase on `stale_draft`), the author's re-check on every request (below), and live
 preview, which reads only authorable resources as the admin. The engine gets the checked
 conversation, the admin's message and edits; it answers with a draft, a refusal or a build and
 never sees a token, a record or preview data. Its contract and catalog digests must equal this
 host's or authoring is reported unavailable (the bootstrap's `authoring` is `null`).
+
+**Who may do what (D8, DF-8d).** Every Studio request re-checks the host's author before any
+session; a refused one opens no session and calls no engine.
+
+| Operation                                                                                                                                       | Needs                        | Refused with                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------- |
+| `GET capabilities`, `GET features`, offers' previews, `GET publications/{id}`, renaming                                                         | an author                    | `studio_author_required`    |
+| `GET authoring/conversations` (saved drafts waiting to be published), `GET …/{id}`, `GET drafts/{id}`, `POST …/{id}/preview` of the saved draft | `can_draft` or `can_publish` | `studio_publisher_required` |
+| `POST authoring/conversations`, `POST …/turns`, turn status, events and stop, `POST …/ops`, `POST drafts`, `POST …/preview` of a running turn   | `can_draft`                  | `studio_drafter_required`   |
+| `POST …/{id}/candidates` (checking a saved draft for publishing; its build session too), publication, rollback, turn off/on                     | `can_publish`                | `studio_publisher_required` |
+
+A check names the draft version the browser saw (`{ draftVersion }`): unless the conversation's
+saved draft is that version, the relay refuses 409 `stale_draft` (or `no_draft` without one)
+before the engine or a build session, so a publisher never publishes something they did not see.
+The engine and the control plane check it again.
 
 **The engine API (v1).** Loopback HTTP; every request but `GET /v1/health` is signed with the
 runtime's HMAC scheme under `EACHFORM_AUTHORING_KEYS` and every answer is MAC'd and checked.

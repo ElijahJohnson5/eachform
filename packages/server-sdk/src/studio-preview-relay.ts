@@ -29,7 +29,7 @@ import type {
   StudioPreviewRefusal,
   StudioPreviewSource,
 } from './studio-preview.ts';
-import type { StudioSession } from './studio-session.ts';
+import type { StudioNeed, StudioSession } from './studio-session.ts';
 import { CONTROL_PLANE_TIMEOUT_MS, readObject } from './studio-turn-save.ts';
 import type { TurnStreams } from './studio-turn-stream.ts';
 
@@ -37,7 +37,7 @@ import type { TurnStreams } from './studio-turn-stream.ts';
 export interface PreviewRelayDeps {
   readonly request: Request;
   readonly engine: StudioAuthoring;
-  readonly open: (request: Request) => Promise<StudioSession | Response>;
+  readonly open: (request: Request, need: StudioNeed) => Promise<StudioSession | Response>;
   readonly send: (
     method: 'GET' | 'POST',
     path: string,
@@ -161,8 +161,11 @@ export async function previewPage(deps: PreviewRelayDeps, id: string): Promise<R
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(CONTROL_PLANE_TIMEOUT_MS)]);
 
   try {
+    // The saved draft is for anyone who may draft or publish; a running turn's changes are only
+    // ever its own author's, a drafter's.
+    const need = body.source === 'draft' ? 'reader' : 'drafter';
     // Sessions are single-use: one for the policy, a fresh one for the conversation.
-    const first = await deps.open(request);
+    const first = await deps.open(request, need);
     if (first instanceof Response) return first;
     const { context } = first;
     const capabilities = await send('GET', 'capabilities', first.token, signal);
@@ -173,7 +176,7 @@ export async function previewPage(deps: PreviewRelayDeps, id: string): Promise<R
     const policy = member(member(await readObject(capabilities), 'preview'), 'data');
     if (policy !== 'live-read-only') return refuse('preview_not_live');
 
-    const second = await deps.open(request);
+    const second = await deps.open(request, need);
     if (second instanceof Response) return second;
     if (
       second.context.tenantId !== context.tenantId ||
