@@ -1,0 +1,25 @@
+{
+  "data": {},
+  "protocol": 1,
+  "root": {
+    "items": [
+      {
+        "label": "Release notes",
+        "page": "release-notes"
+      },
+      {
+        "entry": "applications"
+      },
+      {
+        "group": "Records",
+        "items": [
+          {
+            "entry": "audit-log",
+            "label": "Audit history"
+          }
+        ]
+      }
+    ],
+    "type": "menu"
+  }
+}

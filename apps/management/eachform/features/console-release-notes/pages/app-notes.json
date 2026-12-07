@@ -1,0 +1,127 @@
+{
+  "data": {
+    "notes": {
+      "query": {
+        "collection": "notes",
+        "limit": 50,
+        "where": {
+          "app": {
+            "bind": "slot.app"
+          }
+        }
+      }
+    }
+  },
+  "protocol": 1,
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "tone": "strong",
+            "type": "text",
+            "value": "Notes"
+          },
+          {
+            "item": {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "tone": "muted",
+                      "type": "text",
+                      "value": "Kind"
+                    },
+                    {
+                      "type": "badge",
+                      "value": {
+                        "bind": "item.body.kind"
+                      }
+                    }
+                  ],
+                  "gap": "sm",
+                  "type": "stack"
+                },
+                {
+                  "items": [
+                    {
+                      "label": "Note",
+                      "value": {
+                        "bind": "item.body.text"
+                      }
+                    }
+                  ],
+                  "type": "keyValue"
+                }
+              ],
+              "gap": "sm",
+              "type": "stack"
+            },
+            "items": {
+              "bind": "data.notes.items"
+            },
+            "type": "list"
+          }
+        ],
+        "gap": "md",
+        "type": "stack"
+      },
+      {
+        "children": [
+          {
+            "tone": "strong",
+            "type": "text",
+            "value": "Add a note"
+          },
+          {
+            "children": [
+              {
+                "inputType": "text",
+                "label": "Note",
+                "maxLength": 280,
+                "name": "text",
+                "type": "input"
+              },
+              {
+                "label": "Kind",
+                "name": "kind",
+                "options": [
+                  {
+                    "label": "Added",
+                    "value": "added"
+                  },
+                  {
+                    "label": "Changed",
+                    "value": "changed"
+                  },
+                  {
+                    "label": "Fixed",
+                    "value": "fixed"
+                  }
+                ],
+                "type": "select"
+              }
+            ],
+            "id": "add",
+            "submit": {
+              "createRecord": {
+                "collection": "notes",
+                "set": {
+                  "app": {
+                    "bind": "slot.app"
+                  }
+                }
+              }
+            },
+            "submitLabel": "Add note",
+            "type": "form"
+          }
+        ],
+        "gap": "md",
+        "type": "stack"
+      }
+    ],
+    "gap": "lg",
+    "type": "stack"
+  }
+}
