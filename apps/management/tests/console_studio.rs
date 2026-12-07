@@ -307,16 +307,19 @@ async fn the_page_carries_studio_for_those_who_may_use_it(app: Application) {
         .await
         .assert_status(404);
 
-    // A draft's page at the Console's own page route: authors only, a conversation id only.
+    // A draft's page at the Console's own page route: for those who draft or publish (a
+    // publisher reviews what an engineer saved), a conversation id only.
     let draft = format!("/orgs/acme/custom/release-checklist?eachform-preview={CONVERSATION}");
-    app.get(&draft)
-        .acting_as(&fx.engineer)
-        .await
-        .assert_inertia()
-        .component("custom/Draft")
-        .equals("conversation", CONVERSATION)
-        .equals("slug", "release-checklist");
-    app.get(&draft).acting_as(&fx.publisher).await.assert_status(404);
+    for user in [&fx.engineer, &fx.publisher] {
+        app.get(&draft)
+            .acting_as(user)
+            .await
+            .assert_inertia()
+            .component("custom/Draft")
+            .equals("conversation", CONVERSATION)
+            .equals("slug", "release-checklist");
+    }
+    app.get(&draft).acting_as(&fx.viewer).await.assert_status(404);
     app.get("/orgs/acme/custom/release-checklist?eachform-preview=nope")
         .acting_as(&fx.owner)
         .await
