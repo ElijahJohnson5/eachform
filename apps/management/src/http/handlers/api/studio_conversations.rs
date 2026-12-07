@@ -1,11 +1,13 @@
 //! Studio authoring conversations (ADR-0023) for a delegated tenant admin, through the host relay:
-//! start one on an installed feature, read it, and save a turn the host's engine produced.
+//! list the drafts waiting to be published, start one on an installed feature, read it, and save a
+//! turn the host's engine produced.
 
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::Value;
 
 use crate::actions::studio_conversations::{self as conversations, Start, Turn};
+use crate::actions::studio_saved_drafts;
 use crate::http::api;
 use crate::support::json;
 
@@ -13,6 +15,12 @@ fn no_store(status: StatusCode, body: Value) -> Response {
     (status, Json(body))
         .into_response()
         .with_header("cache-control", "no-store")
+}
+
+/// `GET /api/v1/studio/conversations`: the tenant's saved drafts waiting to be published.
+pub async fn index(request: Request) -> laravel::Result<Response> {
+    let principal = api::studio(&request).await?;
+    Ok(no_store(StatusCode::OK, studio_saved_drafts::index(&principal).await?))
 }
 
 /// `POST /api/v1/studio/conversations`.

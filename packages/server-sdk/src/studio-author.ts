@@ -17,12 +17,16 @@ import type { TrustedContext } from './context.ts';
 export interface StudioAuthor {
   readonly context: TrustedContext;
   /**
-   * Whether this person may draft changes (authoring conversations and drafts). Without it,
-   * Studio shows what is live and its history, and the relay refuses every drafting request
-   * (403 `studio_drafter_required`), whatever the page showed.
+   * Whether this person may draft changes (start and continue conversations, edit, save).
+   * Without it, Studio shows what is live and its history, and the relay refuses every drafting
+   * request (403 `studio_drafter_required`), whatever the page showed. Saved drafts are still
+   * read by someone who may publish (D8: a publisher ships what a drafter saved).
    */
   readonly canDraft?: boolean;
-  /** Whether this person may publish and restore. Re-checked by the relay on every publish. */
+  /**
+   * Whether this person may publish and restore. Re-checked by the relay on every build of a saved
+   * draft for publishing, publish, restore and turn-off/on (403 `studio_publisher_required`).
+   */
   readonly canPublish?: boolean;
 }
 

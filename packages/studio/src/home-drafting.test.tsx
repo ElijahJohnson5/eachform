@@ -28,7 +28,12 @@ describe('an author who may not draft', () => {
   });
 
   it('sees customizations and history, and no way to draft', async () => {
-    const calls = stubRelay(connectedRoutes({ 'GET capabilities': { body: PUBLISHER } }));
+    const calls = stubRelay(
+      connectedRoutes({
+        'GET capabilities': { body: PUBLISHER },
+        'GET authoring/conversations': { body: { drafts: [] } },
+      }),
+    );
     render(<EachformStudio provider="Northwind" />);
     const row = await screen.findByTestId('customization-equipment-management');
 
@@ -38,15 +43,18 @@ describe('an author who may not draft', () => {
     expect(within(row).queryByRole('button', { name: /^Change / })).toBeNull();
     expect(within(row).getByRole('button', { name: /^History of / })).toBeDefined();
     expect(screen.getByTestId('studio-no-drafting').textContent).toBe(
-      'You can publish, restore and turn off customizations here. Teammates who can draft make changes.',
+      'You can publish what teammates drafted, restore and turn off customizations here. Teammates who can draft make changes.',
     );
-    // The first heading takes focus in place of the prompt.
+    // The first heading takes focus in place of the prompt: the drafts waiting to be published.
     expect(
       screen
-        .getByRole('heading', { name: 'Your customizations' })
+        .getByRole('heading', { name: 'Drafts waiting to be published' })
         .hasAttribute('data-screen-heading'),
     ).toBe(true);
-    expect(calls.some((call) => call.path.startsWith('authoring/'))).toBe(false);
+    // Nothing that drafts: only the saved drafts are read (`draft-review.test.tsx`).
+    expect(
+      calls.filter((call) => call.path.startsWith('authoring/')).map((call) => call.path),
+    ).toEqual(['authoring/conversations']);
   });
 
   it('says who changes things when the author may neither draft nor publish', async () => {

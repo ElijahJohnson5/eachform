@@ -65,6 +65,15 @@ job page) without giving it their router. Who may publish is the host's decision
    literal `false` withholds it). The relay reports it in `capabilities` and re-checks it on every
    authoring and draft request (403 `studio_drafter_required`); Studio hides the prompt box and
    every way to start or change a draft, and keeps what is live and its history.
+   Amended in DF-8d: reading a saved draft is not drafting, and checking one is publishing, so a
+   publisher ships what a drafter saved (D8). Listing the tenant's saved drafts waiting to be
+   published (`GET authoring/conversations`), opening a conversation and previewing its saved
+   draft need `canDraft` or `canPublish` (else 403 `studio_publisher_required`); checking a saved
+   draft (`candidates`) needs `canPublish`, on its build session too; turns, edits, new
+   conversations and a running turn's preview stay drafting. A check names the draft version the
+   browser saw, and the relay refuses 409 `stale_draft` unless it is still the saved one. Studio
+   gives someone who may publish but not draft **Drafts waiting to be published** on Home, each
+   opened read only with its changes, its preview and Publish.
 7. **Connection problems are one full-screen state** with one action (Try again, or Reload
    Studio after the organization changed in another tab). Studio refreshes when the tab regains
    focus, so a stale tab is refused (409 `studio_context_changed`) and cleared before it can act.

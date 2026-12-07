@@ -226,3 +226,69 @@ async fn a_conversation_takes_a_bounded_number_of_requests(app: Application) -> 
         .assert_json(json!({ "code": "turn_limit" }));
     Ok(())
 }
+
+/// A Studio session for another admin of `tenant` than [`session`]'s.
+async fn session_as(app: &Application, broker: &str, tenant: &str, actor: &str) -> String {
+    let response = app
+        .post("/api/v1/studio/sessions")
+        .token(broker)
+        .json(json!({
+            "tenantExternalId": tenant,
+            "actorId": actor,
+            "role": "admin",
+            "audience": "studio",
+            "nonce": format!("studio-saved-drafts-{actor}-nonce"),
+        }))
+        .await;
+    response.assert_created();
+    response.json()["token"].as_str().unwrap().to_owned()
+}
+
+#[laravel::test]
+async fn saved_drafts_waiting_to_be_published_are_listed_for_the_tenant(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let s = setup(&app).await;
+    let id = start(&app, &s, "tenant-a", &s.contract).await.json()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // A conversation without a saved draft is not waiting for anything.
+    start(&app, &s, "tenant-a", &s.contract).await.assert_created();
+    turn(&app, &s, "tenant-a", &id, drafted(0, &s.artifact, &plan(&s.contract)))
+        .await
+        .assert_created();
+
+    let token = session(&app, &s.broker, "tenant-a").await;
+    let listed = app.get("/api/v1/studio/conversations").token(&token).await;
+    listed.assert_ok().assert_json(json!({
+        "tenant": "tenant-a",
+        "drafts": [{ "conversation": id, "feature": FEATURE, "name": null, "draftVersion": 1, "yours": true }],
+    }));
+    assert!(listed.json()["drafts"][0]["savedAt"].is_string());
+    assert_eq!(listed.json()["drafts"].as_array().unwrap().len(), 1);
+
+    // Another admin of the tenant (a publisher) sees it as someone else's.
+    let token = session_as(&app, &s.broker, "tenant-a", "tenant-a-publisher").await;
+    app.get("/api/v1/studio/conversations")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "drafts": [{ "conversation": id, "yours": false }] }));
+    // Another tenant sees none of it.
+    let token = session(&app, &s.broker, "tenant-b").await;
+    let other = app.get("/api/v1/studio/conversations").token(&token).await;
+    other.assert_ok().assert_json(json!({ "tenant": "tenant-b" }));
+    assert_eq!(other.json()["drafts"], json!([]));
+
+    // Once its base no longer runs, the draft is not waiting to be published any more.
+    app.post(s.fx.installation_url("tenant-a", "/disable"))
+        .token(&s.fx.publisher_token)
+        .json(json!({ "reason": "incident" }))
+        .await
+        .assert_ok();
+    let token = session(&app, &s.broker, "tenant-a").await;
+    let closed = app.get("/api/v1/studio/conversations").token(&token).await;
+    closed.assert_ok();
+    assert_eq!(closed.json()["drafts"], json!([]));
+    Ok(())
+}

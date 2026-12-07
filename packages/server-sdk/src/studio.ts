@@ -18,7 +18,7 @@ import {
   readRefusal,
   type PublishingOperation,
 } from './studio-publishing.ts';
-import type { StudioSession } from './studio-session.ts';
+import type { StudioNeed, StudioSession } from './studio-session.ts';
 import { createTurnStreams } from './studio-turn-stream.ts';
 import { secureTlsOptions, type SecureTlsInput } from './tls.ts';
 
@@ -26,6 +26,7 @@ export { STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
 export { studioInstanceFor } from './studio-author.ts';
 export type { StudioAuthor } from './studio-author.ts';
 export type { StudioRefusal } from './studio-publishing.ts';
+export type { SavedDraft } from './studio-saved-drafts.ts';
 export type {
   StudioPreviewPage,
   StudioPreviewRefusal,
@@ -80,8 +81,9 @@ export interface StudioCapabilities {
  * What the relay's `capabilities` operation answers: the control plane's capabilities, plus what
  * only the host knows. `instance` binds the browser to this tenant and actor (send it back in
  * `STUDIO_INSTANCE_HEADER`); `canDraft` says whether this person may draft changes (Studio hides
- * drafting without it; the relay refuses every drafting request); `canPublish` sets the Publish
- * button (the relay re-checks it on every publish and restore); `authoring` says whether conversational drafts are on and for which
+ * drafting without it; the relay refuses every drafting request, but someone who may publish still
+ * opens saved drafts read-only); `canPublish` sets the Publish button (the relay re-checks it on
+ * every build of a saved draft, publish and restore); `authoring` says whether conversational drafts are on and for which
  * features (`null` features: any installed feature, the engine refuses one it cannot refine), and
  * whether the engine also starts new features from blank (ADR-0033).
  */
@@ -162,12 +164,9 @@ type Operation = {
   readonly method: 'GET' | 'POST';
   readonly path: string;
   readonly publishing?: PublishingOperation;
-  /** Drafting: only for an author the host lets draft (`canDraft`). */
-  readonly drafts?: true;
+  /** A draft: creating one is drafting, reading one needs a drafter or a publisher. */
+  readonly need?: 'drafter' | 'reader';
 };
-
-/** What a request needs of its author beyond using Studio at all. */
-type Need = 'author' | 'drafter' | 'publisher';
 
 function operation(method: string, segments: readonly string[]): Operation | undefined {
   const [surface, id] = segments;
@@ -175,10 +174,10 @@ function operation(method: string, segments: readonly string[]): Operation | und
     return { method, path: 'capabilities' };
   }
   if (method === 'POST' && segments.length === 1 && surface === 'drafts') {
-    return { method, path: 'drafts', drafts: true };
+    return { method, path: 'drafts', need: 'drafter' };
   }
   if (method === 'GET' && segments.length === 2 && surface === 'drafts' && id && UUID.test(id)) {
-    return { method, path: `drafts/${id}`, drafts: true };
+    return { method, path: `drafts/${id}`, need: 'reader' };
   }
   const publishing = publishingOperation(method, segments);
   return publishing && { method: publishing.method, path: publishing.path, publishing };
@@ -325,7 +324,10 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
    * response that refuses it (not an administrator, a page rendered for another tenant or actor,
    * the tenant not enabled).
    */
-  async function open(request: Request, need: Need = 'author'): Promise<StudioSession | Response> {
+  async function open(
+    request: Request,
+    need: StudioNeed = 'author',
+  ): Promise<StudioSession | Response> {
     const author = resolvedAuthor(await options.resolveAuthor(request));
     const context = author?.context;
     if (
@@ -345,6 +347,9 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
     }
     // Drafting, publishing and restoring re-check the host's eligibility now, whatever the page
     // showed.
+    if (need === 'reader' && !author.canDraft && !author.canPublish) {
+      return studioResponse(403, { code: 'studio_publisher_required' });
+    }
     if (need === 'drafter' && !author.canDraft) {
       return studioResponse(403, { code: 'studio_drafter_required' });
     }
@@ -399,7 +404,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
           request,
           operation: authoring,
           engine: options.authoring,
-          open: (opening) => open(opening, 'drafter'),
+          open,
           send,
           respond: studioResponse,
           streams,
@@ -416,12 +421,8 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
       }
 
       try {
-        const need: Need =
-          target.publishing?.publishes === true
-            ? 'publisher'
-            : target.drafts
-              ? 'drafter'
-              : 'author';
+        const need: StudioNeed =
+          target.publishing?.publishes === true ? 'publisher' : (target.need ?? 'author');
         const session = await open(request, need);
         if (session instanceof Response) return session;
         const { context, token, signal } = session;

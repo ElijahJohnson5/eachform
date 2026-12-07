@@ -88,11 +88,15 @@ if (query[DRAFT_PREVIEW_PARAM]) {
 }
 ```
 
-## Who may publish
+## Who may draft and publish
 
-The relay's `resolveAuthor` returns the trusted context, or `{ context, canPublish }`. With
-`canPublish: false`, Studio shows "Ask an admin to publish" instead of Publish and Restore. The
-relay also refuses those operations itself, on every request.
+The relay's `resolveAuthor` returns the trusted context, or `{ context, canDraft, canPublish }`.
+With `canPublish: false`, Studio shows "Ask an admin to publish" instead of Publish and Restore.
+With `canDraft: false`, Studio has no prompt and no **Change**; someone who may still publish
+gets **Drafts waiting to be published** on Home: what teammates saved (which draft, when, and
+whether it is theirs), each opened read only with its changes and preview, and **Publish**,
+which checks exactly that draft version first. The relay refuses each of these operations
+itself, on every request.
 
 ## Theming
 

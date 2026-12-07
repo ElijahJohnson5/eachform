@@ -1,8 +1,8 @@
 //! Who is using Studio, and a fresh single-use control-plane session for them: the TS relay's
 //! `open`. The host's `resolve_author` decides from its own session (an administrator, and
 //! whether they may draft and publish); the instance header catches a page rendered for another
-//! tenant or actor; drafting re-checks `can_draft` and publishing `can_publish` now, whatever the
-//! page showed. Only then is the
+//! tenant or actor; reading saved drafts re-checks `can_draft || can_publish`, drafting
+//! `can_draft` and publishing `can_publish` now, whatever the page showed. Only then is the
 //! broker token exchanged for a session token, bound to that tenant and actor.
 
 use base64::Engine as _;
@@ -29,12 +29,14 @@ pub const STUDIO_INSTANCE_HEADER: &str = "x-eachform-studio-instance";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StudioAuthor {
     pub context: TrustedContext,
-    /// Whether this person may draft changes (authoring conversations and drafts). Without it,
-    /// Studio shows what is live and its history, and the relay refuses every drafting request
-    /// (403 `studio_drafter_required`), whatever the page showed.
+    /// Whether this person may draft changes (start and continue conversations, edit, save).
+    /// Without it, Studio shows what is live and its history, and the relay refuses every drafting
+    /// request (403 `studio_drafter_required`), whatever the page showed. Saved drafts are still
+    /// read by someone who may publish (D8: a publisher ships what a drafter saved).
     pub can_draft: bool,
     /// Whether this person may publish (make a change live for the organization) and restore.
-    /// Re-checked by the relay on every publish, restore and turn-off/on.
+    /// Re-checked by the relay on every build of a saved draft for publishing, publish, restore
+    /// and turn-off/on (403 `studio_publisher_required`).
     pub can_publish: bool,
 }
 
@@ -100,7 +102,11 @@ fn upstream_error(status: u16) -> Failure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Need {
     Author,
+    /// Reads saved drafts: a drafter or a publisher.
+    Reader,
+    /// Drafts: starts, continues, edits and saves conversations.
     Drafter,
+    /// Checks and publishes a saved draft, restores, turns features off and on.
     Publisher,
 }
 
@@ -136,6 +142,9 @@ pub(crate) async fn open(
         && instance != studio_instance_for(&author.context)
     {
         return Err(Failure::code(409, "studio_context_changed"));
+    }
+    if need == Need::Reader && !author.can_draft && !author.can_publish {
+        return Err(Failure::code(403, "studio_publisher_required"));
     }
     if need == Need::Drafter && !author.can_draft {
         return Err(Failure::code(403, "studio_drafter_required"));
@@ -182,14 +191,15 @@ pub(crate) async fn open(
     })
 }
 
-/// A fresh drafting session for the same tenant and actor as `context` (a turn's write: the host
-/// session may have changed meanwhile), or the failure the browser gets.
+/// A fresh session with the same need for the same tenant and actor as `context` (a turn's write
+/// or a build: the host session may have changed meanwhile), or the failure the browser gets.
 pub(crate) async fn reopen(
     relay: &StudioRelay,
     request: &http::Request<Bytes>,
     context: &TrustedContext,
+    need: Need,
 ) -> Result<String, Failure> {
-    let session = open(relay, request, Need::Drafter).await?;
+    let session = open(relay, request, need).await?;
     if session.context.tenant_id == context.tenant_id
         && session.context.actor.id == context.actor.id
     {
