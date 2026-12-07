@@ -10,6 +10,8 @@
 //! - `reads-<resource>` (`reads-apps-list` for `apps.list`): a panel that reads that resource, with the input it
 //!   takes built from the slot context (`app`, and `environment` = `development`);
 //! - anything else: one static panel.
+//!
+//! Pages, navigation, the main menu and the overview region answer as `fake_pages.rs` scripts.
 
 use std::net::TcpListener as StdListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -158,13 +160,18 @@ async fn answer(mut stream: TcpStream) {
     let Some(request) = read(&mut stream).await else {
         return;
     };
-    if request.path != "/v1/resolve-slot" || !verified(&request) {
+    let known = ["/v1/resolve-slot", "/v1/resolve-page", "/v1/resolve-navigation"];
+    if !known.contains(&request.path.as_str()) || !verified(&request) {
         // Like the runtime: an unauthenticated request gets an unsigned 401.
         write(&mut stream, 401, &[], None).await;
         return;
     }
     let slot_request: Value = serde_json::from_slice(&request.body).unwrap();
     RECEIVED.lock().unwrap().push(slot_request.clone());
+    if let Some((status, body)) = super::fake_pages::answer(&request.path, &slot_request) {
+        respond(&mut stream, &request, status, &body, SECRET).await;
+        return;
+    }
     let trace = slot_request["context"]["traceId"]
         .as_str()
         .unwrap_or_default()
@@ -189,7 +196,12 @@ async fn answer(mut stream: TcpStream) {
         }
         _ => (200, resolution(&trace, &static_panel()), SECRET),
     };
-    let bytes = serde_json::to_vec(&body).unwrap();
+    respond(&mut stream, &request, status, &body, key).await;
+}
+
+/// A signed answer, MACed with the response key derived from `key`.
+async fn respond(stream: &mut TcpStream, request: &Incoming, status: u16, body: &Value, key: [u8; 32]) {
+    let bytes = serde_json::to_vec(body).unwrap();
     let response_key = ResponseKey::derive(&key).unwrap();
     let input = ResponseSigningInput {
         key_id: KEY_ID,
@@ -202,7 +214,7 @@ async fn answer(mut stream: TcpStream) {
         response_body_sha256: &signing::body_sha256_hex(&bytes),
     };
     let mac = signing::sign_response(&response_key, &input.signing_string().unwrap());
-    write(&mut stream, status, &bytes, Some(&mac)).await;
+    write(stream, status, &bytes, Some(&mac)).await;
 }
 
 async fn write(stream: &mut TcpStream, status: u16, body: &[u8], mac: Option<&str>) {

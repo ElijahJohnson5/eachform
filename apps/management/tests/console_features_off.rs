@@ -12,11 +12,14 @@ use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::fake_runtime;
 
-/// Every runtime setting present, pointed at the fake, but the switch unset.
+/// Every runtime setting present, pointed at the fake, but the switch unset. The feature
+/// storage URL points at the fake too, so a storage connection would be counted as well.
 fn unset_with_a_runtime() -> Application {
     let url = fake_runtime::bind();
+    let storage = url.replace("http://", "postgres://eachform_storage:unused@") + "/features";
     app::testing::configure()
         .with_envs([
+            ("EACHFORM_STORAGE_DATABASE_URL", storage),
             ("EACHFORM_CONSOLE_RUNTIME_URL", url),
             ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", fake_runtime::KEY_ID.to_owned()),
             ("EACHFORM_CONSOLE_RUNTIME_SECRET", fake_runtime::secret_hex()),
@@ -72,7 +75,19 @@ async fn unset_means_no_route_no_slot_and_nothing_sent(app: Application) {
     assert_eq!(slot.text(), unknown.text());
     app.get("/api/eachform/slots").await.assert_status(404);
 
-    // No SDK was built, and the runtime never heard from the Console.
+    // No feature pages, no arranged menu, no overview layout: the Console as it was.
+    app.get("/orgs/acme/custom/release-notes")
+        .acting_as(&fx.viewer)
+        .await
+        .assert_status(404);
+    app.get("/orgs/acme/apps/fieldservice")
+        .acting_as(&fx.viewer)
+        .await
+        .assert_inertia()
+        .equals("region", Value::Null)
+        .equals("eachform", Value::Null);
+
+    // No SDK was built: neither the runtime nor feature storage heard from the Console.
     assert!(laravel::resolve::<host::ConsoleHost>().await.is_err());
     assert_eq!(fake_runtime::connections(), 0);
 }
