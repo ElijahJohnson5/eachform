@@ -22,7 +22,7 @@ use serde_json::{Map, Value};
 use crate::config::console_features::ConsoleFeatures;
 use crate::eachform::context::resolved;
 use crate::eachform::host;
-use crate::http::handlers::console_nav;
+use crate::http::handlers::{console_nav, draft_pages};
 use crate::http::web::{self, OrgContext};
 use crate::models::User;
 
@@ -35,6 +35,10 @@ pub const SURFACE: &str = "custom.page";
 pub struct PageQuery {
     #[validate(max_length(128))]
     app: Option<String>,
+    /// A Studio draft of the page (`?eachform-preview=<conversation>`): `draft_pages.rs`.
+    #[serde(rename = "eachform-preview")]
+    #[validate(max_length(64))]
+    preview: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -66,6 +70,9 @@ pub async fn show(
     let mut page_context = Map::new();
     if let Some(app) = query.app.filter(|app| !app.is_empty()) {
         page_context.insert("app".to_owned(), Value::String(app));
+    }
+    if let Some(conversation) = query.preview {
+        return draft_pages::show(&member, &organization, &path, page_context, &conversation).await;
     }
     let lookup = PageLookup {
         surface: SURFACE.to_owned(),

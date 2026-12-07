@@ -5,12 +5,12 @@ use laravel::prelude::*;
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::{
     activity, applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
-    credentials, custom_pages, dashboard, decisions, draft_diffs, draft_previews, drafts, eachform_host,
-    environment_leases, environments, features, fixture_checks, installation_disables, installation_enables,
-    installation_rollbacks, installations, integration_guides, invitation_acceptances, invitation_sign_ins,
-    invitations, member_invitations, members, organizations, policies, policy_simulations, review_approvals,
-    review_refusals, reviews, runtime_credentials, sessions, studio_eligibility, tenant_names, tenants, tokens,
-    welcome,
+    credentials, custom_pages, customizations, dashboard, decisions, draft_diffs, draft_previews, drafts,
+    eachform_host, environment_leases, environments, features, fixture_checks, installation_disables,
+    installation_enables, installation_rollbacks, installations, integration_guides, invitation_acceptances,
+    invitation_sign_ins, invitations, member_invitations, members, organizations, policies, policy_simulations,
+    review_approvals, review_refusals, reviews, runtime_credentials, sessions, studio_eligibility, tenant_names,
+    tenants, tokens, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -32,6 +32,11 @@ pub fn routes(route: &mut Router) {
     route
         .any("/api/eachform/{*rest}", eachform_host::handle)
         .middleware(LimitBody::bytes(eachform_host::MAX_BODY_BYTES))
+        .without_middleware::<PreventRequestForgery>();
+    // Studio's relay (DF-8b) on the same handler: an edit's ops may be up to 32 KiB.
+    route
+        .any("/api/eachform/orgs/{org}/studio/{*rest}", eachform_host::handle)
+        .middleware(LimitBody::bytes(eachform_host::MAX_STUDIO_BODY_BYTES))
         .without_middleware::<PreventRequestForgery>();
 
     route.middleware(Authenticate).group(|route| {
@@ -55,6 +60,8 @@ pub fn routes(route: &mut Router) {
             route.post("/tokens", tokens::store);
             route.delete("/credentials/{credential}", credentials::destroy);
             route.get("/audit", audit_events::index);
+            // Studio's page mode (DF-8b: 404 unless Studio is on and the member may use it).
+            route.get("/customize", customizations::show);
             // Feature pages (custom.page): one catch-all, resolved by the SDK (D7: 404 when off).
             route.get("/custom/{*path}", custom_pages::show);
 

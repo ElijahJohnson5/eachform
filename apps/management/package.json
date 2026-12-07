@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@eachform/react": "workspace:*",
+    "@eachform/studio": "workspace:*",
     "@fontsource-variable/atkinson-hyperlegible-mono": "catalog:",
     "@fontsource-variable/atkinson-hyperlegible-next": "catalog:",
     "@inertiajs/react": "catalog:",

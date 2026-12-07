@@ -16,10 +16,11 @@ use serde_json::json;
 use crate::actions::access::{Actor, Trace};
 use crate::actions::audit;
 use crate::config::console_features::{ConsoleFeatures, Switch};
+use crate::config::console_studio::ConsoleStudio;
 use crate::config::registry::Registry;
 use crate::eachform::ConsoleSession;
 use crate::eachform::submit_audit::ConsoleSubmitAudit;
-use crate::eachform::{contract, storage};
+use crate::eachform::{contract, storage, studio};
 use crate::models::{AuditEvent, Organization};
 use crate::support::errors::RegistryError;
 
@@ -119,6 +120,15 @@ pub fn from_config(config: &ConsoleFeatures) -> laravel::Result<ConsoleHost> {
         .on_submit_audit(ConsoleSubmitAudit);
     if let Some(index) = installation_index(config).map_err(fail)? {
         builder = builder.installation_index(index);
+    }
+    // Studio (DF-8b): only with its own settings too; half of them stops startup.
+    if let Some(options) = studio::options(laravel::config().section::<ConsoleStudio>(), &origins).map_err(|what| {
+        RegistryError::invalid(format!(
+            "Console features are on, but Studio cannot start: {what} (see docs/dogfood/console-studio.md)."
+        ))
+    })? {
+        tracing::info!(target: "eachform.console", engine = %options.authoring.as_ref().map(|a| a.engine.url.as_str()).unwrap_or_default(), "Studio is on");
+        builder = builder.studio(options);
     }
     let server = build(builder).map_err(fail)?;
     Ok(ConsoleHost::new(server))

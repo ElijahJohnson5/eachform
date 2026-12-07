@@ -12,6 +12,7 @@ pub mod layout;
 pub mod resources;
 pub mod schemas;
 pub mod storage;
+pub mod studio;
 pub mod submit_audit;
 
 use crate::actions::access::Member;

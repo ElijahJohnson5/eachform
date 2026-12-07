@@ -18,6 +18,10 @@
 //!    migrations, because creating a role needs `CREATEROLE`). Without that privilege it says
 //!    what an administrator runs, and exits 1 after the other steps.
 //!
+//! 7. With `--studio` (DF-8b): a Studio broker for the environment, minted once
+//!    (`--rotate-studio-broker` replaces it), and Studio on for the tenants this run mapped
+//!    (`console_setup_studio.rs`).
+//!
 //! Every step goes through the Console's own actions (authorization as the owner, audit).
 
 use laravel::console::{Console, command};
@@ -27,7 +31,7 @@ use serde_json::{Value, json};
 use crate::actions::access::{Member, Trace};
 use crate::actions::{catalogs, contracts, credentials, environments};
 use crate::config::console_features::ConsoleFeatures;
-use crate::console::console_storage_role;
+use crate::console::{console_setup_studio, console_storage_role};
 use crate::eachform::host;
 use crate::models::{Credential, Environment, Membership, Organization, Role, User};
 use crate::support::errors::RegistryError;
@@ -53,6 +57,12 @@ pub async fn console_setup(
     /// Revoke the Console's runtime credential and mint a new one.
     #[arg(long)]
     rotate_runtime_credential: bool,
+    /// Also set up Studio inside the Console: a Studio broker, and Studio on for the tenants.
+    #[arg(long)]
+    studio: bool,
+    /// Revoke the Console's Studio broker and mint a new one (with --studio).
+    #[arg(long)]
+    rotate_studio_broker: bool,
     /// Print the result as one JSON line.
     #[arg(long)]
     json: bool,
@@ -84,6 +94,15 @@ pub async fn console_setup(
     let contract = pin_contract(&member, &trace, &config).await?;
     let token = runtime_credential(&member, &trace, &environment, rotate_runtime_credential).await?;
     let storage = console_storage_role::ensure(config.storage_database_url.as_deref()).await?;
+    let studio = if studio {
+        let broker = console_setup_studio::broker(&member, &trace, &environment, rotate_studio_broker).await?;
+        let enabled =
+            console_setup_studio::enable_tenants(&member, &trace, &config.app_id, &config.environment, &tenants)
+                .await?;
+        json!({ "brokerToken": broker, "tenantsEnabled": enabled })
+    } else {
+        Value::Null
+    };
 
     let result = json!({
         "organization": provider.slug,
@@ -93,6 +112,7 @@ pub async fn console_setup(
         "tenants": tenants,
         "contract": contract,
         "runtimeToken": token,
+        "studio": studio,
         "storage": storage.as_ref().map_or_else(|why| json!({ "error": why }), Clone::clone),
     });
     print(console, &result, json);
@@ -299,6 +319,19 @@ fn print(console: &mut Console, result: &Value, json: bool) {
         console.line(
             "Shown once: EACHFORM_STORAGE_DATABASE_URL is DATABASE_URL with this role and password (same host, database and TLS parameters).",
         );
+    }
+    if let Some(studio) = result["studio"].as_object() {
+        console.line(format!(
+            "Studio: on for {} tenant(s).",
+            studio.get("tenantsEnabled").and_then(Value::as_u64).unwrap_or(0)
+        ));
+        match studio.get("brokerToken").and_then(Value::as_str) {
+            Some(token) => {
+                console.line(format!("EACHFORM_CONSOLE_STUDIO_BROKER_TOKEN={token}"));
+                console.line("Shown once: give it to the Console's Studio relay (docs/dogfood/console-studio.md).");
+            }
+            None => console.line("The Studio broker exists and was kept (--rotate-studio-broker replaces it)."),
+        }
     }
     console.line(
         "Next: start the runtime, then set EACHFORM_CONSOLE_FEATURES=on, EACHFORM_CONSOLE_RUNTIME_URL, _KEY_ID and _SECRET, EACHFORM_CONSOLE_ENVIRONMENT_ID and EACHFORM_STORAGE_DATABASE_URL, and restart (docs/dogfood/console-host.md).",

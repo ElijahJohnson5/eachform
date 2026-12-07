@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { ConsoleEachform } from '@/components/eachform/console-slot.tsx';
+import { ConsoleStudioDrawer, CustomizeLauncher } from '@/components/eachform/console-studio.tsx';
 import { Navigation } from '@/layouts/navigation.tsx';
 import { routes } from '@/lib/routes.ts';
 import { saveTheme, storedTheme } from '@/lib/theme.ts';
@@ -163,6 +164,7 @@ export function AppLayout({
           {status !== undefined && (
             <div className="hidden shrink-0 items-center gap-3 text-sm sm:flex">{status}</div>
           )}
+          <CustomizeLauncher />
         </header>
 
         <main
@@ -172,6 +174,8 @@ export function AppLayout({
           <ConsoleEachform>{children}</ConsoleEachform>
         </main>
       </div>
+
+      <ConsoleStudioDrawer />
 
       <output aria-live="polite" className="fixed right-4 bottom-4 z-50 grid w-80 gap-2">
         {toast !== null && (
