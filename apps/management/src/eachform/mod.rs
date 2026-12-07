@@ -8,6 +8,7 @@ pub mod context;
 pub mod contract;
 pub mod describe;
 pub mod host;
+pub mod layout;
 pub mod resources;
 pub mod schemas;
 pub mod storage;

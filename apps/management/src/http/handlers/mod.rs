@@ -9,6 +9,7 @@ pub mod console_nav;
 pub mod contract_activations;
 pub mod contracts;
 pub mod credentials;
+pub mod custom_pages;
 pub mod dashboard;
 pub mod decisions;
 pub mod draft_diffs;

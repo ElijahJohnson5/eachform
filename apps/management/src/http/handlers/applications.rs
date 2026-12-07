@@ -1,3 +1,4 @@
+use eachform_server::RegionResolution;
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page};
 use laravel::prelude::*;
@@ -9,6 +10,7 @@ use crate::actions::console_activity::{self, ActivityEntry, Filters};
 use crate::actions::console_overview::{self, AttentionItem};
 use crate::actions::console_setup::{self, Setup};
 use crate::actions::{drafts, environments};
+use crate::eachform::layout;
 use crate::http::handlers::console_nav;
 use crate::http::handlers::dashboard::{self, EnvironmentOverview};
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
@@ -37,6 +39,9 @@ pub struct ShowProps {
     pub activity: Vec<ActivityEntry>,
     /// Checklists of the environments not yet set up (none once they all are).
     pub setup: Vec<Setup>,
+    /// The overview's body as the organization's features lay it out (`overview.main`), with
+    /// Console features on; the page renders its own default without it.
+    pub region: Option<RegionResolution>,
 }
 
 /// Recent tenant activity entries on the overview (the activity page has the rest).
@@ -74,6 +79,7 @@ pub async fn show(user: Authenticated<User>, Params((org, app)): Params<(String,
         health.push(dashboard::environment_overview(environment).await?);
     }
     let setup = console_setup::unfinished(&environments).await?;
+    let region = layout::overview(&member, &organization, &application.slug).await;
     console_nav::share(&member).await?;
 
     Ok(inertia::render(
@@ -87,6 +93,7 @@ pub async fn show(user: Authenticated<User>, Params((org, app)): Params<(String,
             health,
             activity,
             setup,
+            region,
         },
     ))
 }

@@ -5,11 +5,12 @@ use laravel::prelude::*;
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::{
     activity, applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
-    credentials, dashboard, decisions, draft_diffs, draft_previews, drafts, eachform_host, environment_leases,
-    environments, features, fixture_checks, installation_disables, installation_enables, installation_rollbacks,
-    installations, integration_guides, invitation_acceptances, invitation_sign_ins, invitations, member_invitations,
-    members, organizations, policies, policy_simulations, review_approvals, review_refusals, reviews,
-    runtime_credentials, sessions, studio_eligibility, tenant_names, tenants, tokens, welcome,
+    credentials, custom_pages, dashboard, decisions, draft_diffs, draft_previews, drafts, eachform_host,
+    environment_leases, environments, features, fixture_checks, installation_disables, installation_enables,
+    installation_rollbacks, installations, integration_guides, invitation_acceptances, invitation_sign_ins,
+    invitations, member_invitations, members, organizations, policies, policy_simulations, review_approvals,
+    review_refusals, reviews, runtime_credentials, sessions, studio_eligibility, tenant_names, tenants, tokens,
+    welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -54,6 +55,8 @@ pub fn routes(route: &mut Router) {
             route.post("/tokens", tokens::store);
             route.delete("/credentials/{credential}", credentials::destroy);
             route.get("/audit", audit_events::index);
+            // Feature pages (custom.page): one catch-all, resolved by the SDK (D7: 404 when off).
+            route.get("/custom/{*path}", custom_pages::show);
 
             route.prefix("/apps/{app}").group(|route| {
                 route.get("/", applications::show);
