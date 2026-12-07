@@ -57,6 +57,7 @@ mod registry;
 mod resource;
 mod runtime;
 mod schema;
+mod sequence;
 mod server;
 mod server_actions;
 pub mod storage;

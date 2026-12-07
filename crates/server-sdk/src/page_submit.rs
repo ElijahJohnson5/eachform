@@ -11,8 +11,8 @@
 //! body merged with the values, cleared fields removed) → a compare-and-set write → 200 with the
 //! refreshed panel.
 //!
-//! A board move goes to `page_move.rs`; step sequences are not in the Rust SDK yet: refused,
-//! nothing written.
+//! A board move goes to `page_move.rs`, a form with `steps` (an action sequence) to
+//! `sequence/`. Other page forms never trigger host actions.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -29,6 +29,7 @@ use crate::pages::{admit_page, look_up_surface};
 use crate::panel_boards::find_board;
 use crate::panel_checks::{PageAccess, anchor_of, authorize_access};
 use crate::panels::{Scope, typed_panel};
+use crate::sequence::{SequenceContext, prepare_sequence, run_sequence};
 use crate::server::Inner;
 use crate::storage::{CollectionStore, StorageErrorCode};
 use crate::submit::{
@@ -175,11 +176,23 @@ async fn page_submit<H: Send + Sync>(
                 "page forms cannot trigger actions",
             ));
         }
-        if submit.steps.is_some() {
-            return Err(route_error(
-                "unavailable",
-                "step sequences are not supported yet",
-            ));
+        if let Some(steps) = &submit.steps {
+            let context = SequenceContext {
+                inner,
+                scope: &scope,
+                value,
+                panel: &panel,
+                checked: &checked,
+                body: &body,
+                form,
+                form_id,
+                trace_id,
+                values: Map::new(),
+                data: Map::new(),
+                execution: String::new(),
+            };
+            let request = prepare_sequence(context, steps).await?;
+            return run_sequence(&request, trail).await;
         }
     }
 
