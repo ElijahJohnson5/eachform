@@ -9518,6 +9518,4123 @@
         "controlPlaneRequests": [],
         "engineCalls": []
       }
+    },
+    {
+      "name": "A publisher who may not draft lists the saved drafts waiting to be published: the control plane's list for the host tenant, member by member; who saved each is only yours or not.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [
+        {
+          "method": "GET",
+          "path": "conversations",
+          "json": {
+            "tenant": "tenant-a",
+            "drafts": [
+              {
+                "conversation": "01980000-0000-7000-8000-0000000000c1",
+                "feature": "job-notes",
+                "name": null,
+                "draftVersion": 3,
+                "savedAt": "2026-12-06T09:30:00.123456Z",
+                "yours": false,
+                "actor": "tenant-a:engineer"
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "method": "GET",
+        "path": "/api/eachform/studio/authoring/conversations",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "drafts": [
+              {
+                "conversation": "01980000-0000-7000-8000-0000000000c1",
+                "feature": "job-notes",
+                "name": null,
+                "draftVersion": 3,
+                "savedAt": "2026-12-06T09:30:00.123456Z",
+                "yours": false
+              }
+            ]
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "conversations",
+            "auth": "session"
+          }
+        ],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A saved-drafts list for another tenant is 503, nothing passed on.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [
+        {
+          "method": "GET",
+          "path": "conversations",
+          "json": {
+            "tenant": "tenant-b",
+            "drafts": [
+              {
+                "conversation": "01980000-0000-7000-8000-0000000000c1",
+                "feature": "job-notes",
+                "name": null,
+                "draftVersion": 3,
+                "savedAt": "2026-12-06T09:30:00.123456Z",
+                "yours": false
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "method": "GET",
+        "path": "/api/eachform/studio/authoring/conversations",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 503,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_unavailable"
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "conversations",
+            "auth": "session"
+          }
+        ],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A publisher who may not draft opens a saved draft read-only: the conversation through the engine's view.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [
+        {
+          "method": "GET",
+          "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+          "json": {
+            "id": "01980000-0000-7000-8000-0000000000c1",
+            "tenant": "tenant-a",
+            "feature": "job-notes",
+            "version": 3,
+            "state": "open",
+            "base": {
+              "version": "1.0.0",
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "installedAt": null,
+              "origin": {
+                "kind": "provider"
+              },
+              "plan": null,
+              "problem": null
+            },
+            "installed": {
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "version": "1.0.0",
+              "origin": {
+                "kind": "provider"
+              },
+              "cause": "provider_installed"
+            },
+            "pins": {
+              "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "authorTurns": 1,
+            "maxAuthorTurns": 20,
+            "turns": [
+              {
+                "seq": 1,
+                "author": "admin",
+                "kind": "message",
+                "body": {
+                  "text": "Add a notes list"
+                },
+                "version": 1,
+                "turnId": null
+              }
+            ],
+            "draft": {
+              "version": 3,
+              "plan": {
+                "pages": {}
+              },
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            }
+          }
+        }
+      ],
+      "call": {
+        "method": "GET",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+            "auth": "session"
+          }
+        ],
+        "engineCalls": [
+          {
+            "op": "view",
+            "input": {
+              "conversation": {
+                "id": "01980000-0000-7000-8000-0000000000c1",
+                "tenant": "tenant-a",
+                "feature": "job-notes",
+                "version": 3,
+                "state": "open",
+                "base": {
+                  "version": "1.0.0",
+                  "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "installedAt": null,
+                  "origin": {
+                    "kind": "provider"
+                  },
+                  "plan": null,
+                  "problem": null
+                },
+                "installed": {
+                  "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "version": "1.0.0",
+                  "origin": {
+                    "kind": "provider"
+                  },
+                  "cause": "provider_installed"
+                },
+                "pins": {
+                  "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "authorTurns": 1,
+                "maxAuthorTurns": 20,
+                "turns": [
+                  {
+                    "seq": 1,
+                    "author": "admin",
+                    "kind": "message",
+                    "body": {
+                      "text": "Add a notes list"
+                    },
+                    "version": 1
+                  }
+                ],
+                "draft": {
+                  "version": 3,
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                "candidates": [],
+                "history": []
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "A publisher checks the saved draft they saw: the engine's build input goes to the control plane on a fresh publisher session.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "build",
+            "build": {
+              "draftVersion": 3,
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "catalogDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contractDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "source": {
+                "protocol": 1,
+                "feature": "job-notes",
+                "files": {}
+              },
+              "fixtures": {
+                "fixtures": 1,
+                "feature": "job-notes"
+              }
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [
+        {
+          "method": "GET",
+          "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+          "json": {
+            "id": "01980000-0000-7000-8000-0000000000c1",
+            "tenant": "tenant-a",
+            "feature": "job-notes",
+            "version": 3,
+            "state": "open",
+            "base": {
+              "version": "1.0.0",
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "installedAt": null,
+              "origin": {
+                "kind": "provider"
+              },
+              "plan": null,
+              "problem": null
+            },
+            "installed": {
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "version": "1.0.0",
+              "origin": {
+                "kind": "provider"
+              },
+              "cause": "provider_installed"
+            },
+            "pins": {
+              "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "authorTurns": 1,
+            "maxAuthorTurns": 20,
+            "turns": [
+              {
+                "seq": 1,
+                "author": "admin",
+                "kind": "message",
+                "body": {
+                  "text": "Add a notes list"
+                },
+                "version": 1,
+                "turnId": null
+              }
+            ],
+            "draft": {
+              "version": 3,
+              "plan": {
+                "pages": {}
+              },
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "conversations/01980000-0000-7000-8000-0000000000c1/candidates",
+          "status": 201,
+          "json": {
+            "id": "01980000-0000-7000-8000-0000000000c1",
+            "tenant": "tenant-a",
+            "feature": "job-notes",
+            "version": 3,
+            "state": "open",
+            "base": {
+              "version": "1.0.0",
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "installedAt": null,
+              "origin": {
+                "kind": "provider"
+              },
+              "plan": null,
+              "problem": null
+            },
+            "installed": {
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "version": "1.0.0",
+              "origin": {
+                "kind": "provider"
+              },
+              "cause": "provider_installed"
+            },
+            "pins": {
+              "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "authorTurns": 1,
+            "maxAuthorTurns": 20,
+            "turns": [
+              {
+                "seq": 1,
+                "author": "admin",
+                "kind": "message",
+                "body": {
+                  "text": "Add a notes list"
+                },
+                "version": 1,
+                "turnId": null
+              }
+            ],
+            "draft": {
+              "version": 3,
+              "plan": {
+                "pages": {}
+              },
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            },
+            "candidates": [
+              {
+                "id": "01980000-0000-7000-8000-0000000000dd",
+                "draftVersion": 3,
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "state": "building",
+                "build": {
+                  "id": "01980000-0000-7000-8000-0000000000bb",
+                  "state": "queued"
+                },
+                "artifactDigest": null,
+                "reportDigest": null,
+                "offer": null,
+                "code": null,
+                "reason": null,
+                "publication": null
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/candidates",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "draftVersion": 3
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 201,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+            "auth": "session"
+          },
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "conversations/01980000-0000-7000-8000-0000000000c1/candidates",
+            "auth": "session",
+            "json": {
+              "draftVersion": 3,
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "catalogDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contractDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "source": {
+                "protocol": 1,
+                "feature": "job-notes",
+                "files": {}
+              },
+              "fixtures": {
+                "fixtures": 1,
+                "feature": "job-notes"
+              }
+            }
+          }
+        ],
+        "engineCalls": [
+          {
+            "op": "candidate",
+            "input": {
+              "conversation": {
+                "id": "01980000-0000-7000-8000-0000000000c1",
+                "tenant": "tenant-a",
+                "feature": "job-notes",
+                "version": 3,
+                "state": "open",
+                "base": {
+                  "version": "1.0.0",
+                  "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "installedAt": null,
+                  "origin": {
+                    "kind": "provider"
+                  },
+                  "plan": null,
+                  "problem": null
+                },
+                "installed": {
+                  "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "version": "1.0.0",
+                  "origin": {
+                    "kind": "provider"
+                  },
+                  "cause": "provider_installed"
+                },
+                "pins": {
+                  "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "authorTurns": 1,
+                "maxAuthorTurns": 20,
+                "turns": [
+                  {
+                    "seq": 1,
+                    "author": "admin",
+                    "kind": "message",
+                    "body": {
+                      "text": "Add a notes list"
+                    },
+                    "version": 1
+                  }
+                ],
+                "draft": {
+                  "version": 3,
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                "candidates": [],
+                "history": []
+              },
+              "draftVersion": 3
+            }
+          },
+          {
+            "op": "view",
+            "input": {
+              "conversation": {
+                "id": "01980000-0000-7000-8000-0000000000c1",
+                "tenant": "tenant-a",
+                "feature": "job-notes",
+                "version": 3,
+                "state": "open",
+                "base": {
+                  "version": "1.0.0",
+                  "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "installedAt": null,
+                  "origin": {
+                    "kind": "provider"
+                  },
+                  "plan": null,
+                  "problem": null
+                },
+                "installed": {
+                  "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "version": "1.0.0",
+                  "origin": {
+                    "kind": "provider"
+                  },
+                  "cause": "provider_installed"
+                },
+                "pins": {
+                  "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "authorTurns": 1,
+                "maxAuthorTurns": 20,
+                "turns": [
+                  {
+                    "seq": 1,
+                    "author": "admin",
+                    "kind": "message",
+                    "body": {
+                      "text": "Add a notes list"
+                    },
+                    "version": 1
+                  }
+                ],
+                "draft": {
+                  "version": 3,
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                "candidates": [
+                  {
+                    "id": "01980000-0000-7000-8000-0000000000dd",
+                    "draftVersion": 3,
+                    "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                    "state": "building",
+                    "build": {
+                      "id": "01980000-0000-7000-8000-0000000000bb",
+                      "state": "queued"
+                    },
+                    "artifactDigest": null,
+                    "reportDigest": null,
+                    "offer": null,
+                    "code": null,
+                    "reason": null,
+                    "publication": null
+                  }
+                ],
+                "history": []
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "A draft that changed since the publisher opened it is refused: 409 stale_draft, no engine call and no build.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "build",
+            "build": {
+              "draftVersion": 3,
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "catalogDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contractDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "source": {
+                "protocol": 1,
+                "feature": "job-notes",
+                "files": {}
+              },
+              "fixtures": {
+                "fixtures": 1,
+                "feature": "job-notes"
+              }
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [
+        {
+          "method": "GET",
+          "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+          "json": {
+            "id": "01980000-0000-7000-8000-0000000000c1",
+            "tenant": "tenant-a",
+            "feature": "job-notes",
+            "version": 3,
+            "state": "open",
+            "base": {
+              "version": "1.0.0",
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "installedAt": null,
+              "origin": {
+                "kind": "provider"
+              },
+              "plan": null,
+              "problem": null
+            },
+            "installed": {
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "version": "1.0.0",
+              "origin": {
+                "kind": "provider"
+              },
+              "cause": "provider_installed"
+            },
+            "pins": {
+              "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "authorTurns": 1,
+            "maxAuthorTurns": 20,
+            "turns": [
+              {
+                "seq": 1,
+                "author": "admin",
+                "kind": "message",
+                "body": {
+                  "text": "Add a notes list"
+                },
+                "version": 1,
+                "turnId": null
+              }
+            ],
+            "draft": {
+              "version": 3,
+              "plan": {
+                "pages": {}
+              },
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            }
+          }
+        }
+      ],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/candidates",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "draftVersion": 2
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 409,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "stale_draft",
+            "message": "This draft changed after you opened it. Nothing was checked; review the latest draft, then publish it."
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+            "auth": "session"
+          }
+        ],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A conversation with no saved draft has nothing to check: 409 no_draft, no engine call.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "build",
+            "build": {
+              "draftVersion": 3,
+              "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "catalogDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contractDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "source": {
+                "protocol": 1,
+                "feature": "job-notes",
+                "files": {}
+              },
+              "fixtures": {
+                "fixtures": 1,
+                "feature": "job-notes"
+              }
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [
+        {
+          "method": "GET",
+          "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+          "json": {
+            "id": "01980000-0000-7000-8000-0000000000c1",
+            "tenant": "tenant-a",
+            "feature": "job-notes",
+            "version": 3,
+            "state": "open",
+            "base": {
+              "version": "1.0.0",
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "installedAt": null,
+              "origin": {
+                "kind": "provider"
+              },
+              "plan": null,
+              "problem": null
+            },
+            "installed": {
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "version": "1.0.0",
+              "origin": {
+                "kind": "provider"
+              },
+              "cause": "provider_installed"
+            },
+            "pins": {
+              "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "authorTurns": 1,
+            "maxAuthorTurns": 20,
+            "turns": [
+              {
+                "seq": 1,
+                "author": "admin",
+                "kind": "message",
+                "body": {
+                  "text": "Add a notes list"
+                },
+                "version": 1,
+                "turnId": null
+              }
+            ],
+            "draft": null
+          }
+        }
+      ],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/candidates",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "draftVersion": 3
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 409,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "no_draft",
+            "message": "This conversation has no saved draft to publish."
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+            "auth": "session"
+          }
+        ],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A publisher who may not draft publishes the checked draft: a fresh session, the 201 passes through.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false
+      },
+      "controlPlane": [
+        {
+          "method": "POST",
+          "path": "offers/01980000-0000-7000-8000-0000000000f1/publication",
+          "status": 201,
+          "json": {
+            "id": "01980000-0000-7000-8000-0000000000a9",
+            "state": "requested"
+          }
+        }
+      ],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/offers/01980000-0000-7000-8000-0000000000f1/publication",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "bindingDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 201,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "id": "01980000-0000-7000-8000-0000000000a9",
+            "state": "requested"
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "offers/01980000-0000-7000-8000-0000000000f1/publication",
+            "auth": "session",
+            "json": {
+              "bindingDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+            }
+          }
+        ],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A publisher who may not draft may not continue a conversation: a turn is 403 studio_drafter_required, no session and no engine call.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/turns",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "message": "Add the job title",
+          "expectedVersion": 3,
+          "turnId": "01980000-0000-7000-8000-0000000000ab"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_drafter_required"
+          }
+        },
+        "controlPlaneRequests": [],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A publisher who may not draft may not edit a draft: ops are 403 studio_drafter_required.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/ops",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "turnId": "01980000-0000-7000-8000-0000000000ab",
+          "expectedVersion": 3,
+          "ops": {
+            "kind": "rename"
+          }
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_drafter_required"
+          }
+        },
+        "controlPlaneRequests": [],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A publisher who may not draft may not follow a turn: its status is 403 studio_drafter_required.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [],
+      "call": {
+        "method": "GET",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/turns/01980000-0000-7000-8000-0000000000ab",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_drafter_required"
+          }
+        },
+        "controlPlaneRequests": [],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A drafter who may not publish may not check a draft for publishing: 403 studio_publisher_required, no session.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": false,
+        "canDraft": true,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/candidates",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "draftVersion": 3
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_publisher_required"
+          }
+        },
+        "controlPlaneRequests": [],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A drafter who may not publish still reads the saved drafts.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": false,
+        "canDraft": true,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [
+        {
+          "method": "GET",
+          "path": "conversations",
+          "json": {
+            "tenant": "tenant-a",
+            "drafts": [
+              {
+                "conversation": "01980000-0000-7000-8000-0000000000c1",
+                "feature": "job-notes",
+                "name": null,
+                "draftVersion": 3,
+                "savedAt": "2026-12-06T09:30:00.123456Z",
+                "yours": true
+              }
+            ]
+          }
+        }
+      ],
+      "call": {
+        "method": "GET",
+        "path": "/api/eachform/studio/authoring/conversations",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "drafts": [
+              {
+                "conversation": "01980000-0000-7000-8000-0000000000c1",
+                "feature": "job-notes",
+                "name": null,
+                "draftVersion": 3,
+                "savedAt": "2026-12-06T09:30:00.123456Z",
+                "yours": true
+              }
+            ]
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "conversations",
+            "auth": "session"
+          }
+        ],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "An author who may neither draft nor publish reads no saved draft: 403 studio_publisher_required, no session.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": false,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [],
+      "call": {
+        "method": "GET",
+        "path": "/api/eachform/studio/authoring/conversations",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_publisher_required"
+          }
+        },
+        "controlPlaneRequests": [],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "An author who may neither draft nor publish opens no conversation: 403 studio_publisher_required.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": false,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [],
+      "call": {
+        "method": "GET",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_publisher_required"
+          }
+        },
+        "controlPlaneRequests": [],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "An author who may neither draft nor publish checks nothing: 403 studio_publisher_required.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": false,
+        "canDraft": false,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true
+      },
+      "controlPlane": [],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/candidates",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "draftVersion": 3
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_publisher_required"
+          }
+        },
+        "controlPlaneRequests": [],
+        "engineCalls": []
+      }
+    },
+    {
+      "name": "A publisher who may not draft previews a saved draft in place with live data, read as themselves.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true,
+        "canDraft": false
+      },
+      "controlPlane": [
+        {
+          "method": "GET",
+          "path": "capabilities",
+          "json": {
+            "appId": "fieldservice",
+            "environmentId": "01980000-0000-7000-8000-0000000000e1",
+            "tenantId": "tenant-a",
+            "actorId": "admin_1",
+            "contractDigest": null,
+            "preview": {
+              "data": "live-read-only"
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+          "json": {
+            "id": "01980000-0000-7000-8000-0000000000c1",
+            "tenant": "tenant-a",
+            "feature": "job-notes",
+            "version": 3,
+            "state": "open",
+            "base": {
+              "version": "1.0.0",
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "installedAt": null,
+              "origin": {
+                "kind": "provider"
+              },
+              "plan": null,
+              "problem": null
+            },
+            "installed": {
+              "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "version": "1.0.0",
+              "origin": {
+                "kind": "provider"
+              },
+              "cause": "provider_installed"
+            },
+            "pins": {
+              "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "authorTurns": 1,
+            "maxAuthorTurns": 20,
+            "turns": [
+              {
+                "seq": 1,
+                "author": "admin",
+                "kind": "message",
+                "body": {
+                  "text": "Add a notes list"
+                },
+                "version": 1,
+                "turnId": null
+              }
+            ],
+            "draft": null
+          }
+        }
+      ],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/preview",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "source": "draft",
+          "slug": "job-notes",
+          "pageContext": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "page": {
+              "slug": "job-notes",
+              "title": "Job notes",
+              "panel": {
+                "feature": "job-notes",
+                "panelId": "job-notes",
+                "diagnosticId": "<diagnosticId>",
+                "tree": {
+                  "protocol": 1,
+                  "data": {
+                    "job": {
+                      "resource": "jobs.get",
+                      "input": {
+                        "jobId": {
+                          "bind": "slot.jobId"
+                        }
+                      }
+                    }
+                  },
+                  "root": {
+                    "type": "text",
+                    "value": {
+                      "bind": "data.job.title"
+                    }
+                  }
+                },
+                "data": {
+                  "job": {
+                    "id": "job_1",
+                    "title": "Replace boiler",
+                    "status": "in_progress",
+                    "valueCents": 125050
+                  }
+                }
+              }
+            }
+          }
+        },
+        "controlPlaneRequests": [
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "capabilities",
+            "auth": "session"
+          },
+          {
+            "method": "POST",
+            "path": "sessions",
+            "auth": "broker",
+            "json": {
+              "tenantExternalId": "tenant-a",
+              "actorId": "admin_1",
+              "role": "admin",
+              "nonce": "<any>",
+              "audience": "studio"
+            }
+          },
+          {
+            "method": "GET",
+            "path": "conversations/01980000-0000-7000-8000-0000000000c1",
+            "auth": "session"
+          }
+        ],
+        "engineCalls": [
+          {
+            "op": "view",
+            "input": {
+              "conversation": {
+                "id": "01980000-0000-7000-8000-0000000000c1",
+                "tenant": "tenant-a",
+                "feature": "job-notes",
+                "version": 3,
+                "state": "open",
+                "base": {
+                  "version": "1.0.0",
+                  "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "manifestDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "installedAt": null,
+                  "origin": {
+                    "kind": "provider"
+                  },
+                  "plan": null,
+                  "problem": null
+                },
+                "installed": {
+                  "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "version": "1.0.0",
+                  "origin": {
+                    "kind": "provider"
+                  },
+                  "cause": "provider_installed"
+                },
+                "pins": {
+                  "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "contract": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "authorTurns": 1,
+                "maxAuthorTurns": 20,
+                "turns": [
+                  {
+                    "seq": 1,
+                    "author": "admin",
+                    "kind": "message",
+                    "body": {
+                      "text": "Add a notes list"
+                    },
+                    "version": 1
+                  }
+                ],
+                "draft": null,
+                "candidates": [],
+                "history": []
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "A running turn's changes are a drafter's: a publisher's working preview is 403 studio_drafter_required, nothing read.",
+      "registrations": "studio",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "admin_1",
+          "roles": ["admin"]
+        }
+      },
+      "studio": {
+        "canPublish": true,
+        "engine": {
+          "places": ["job.details.sidebar"],
+          "view": {
+            "conversation": {
+              "id": "01980000-0000-7000-8000-0000000000c1",
+              "version": 3,
+              "current": true
+            },
+            "draft": {
+              "version": 3,
+              "preview": {
+                "feature": "job-notes",
+                "pages": [
+                  {
+                    "id": "job-notes",
+                    "slug": "job-notes",
+                    "title": "Job notes",
+                    "tree": {
+                      "protocol": 1,
+                      "data": {
+                        "job": {
+                          "resource": "jobs.get",
+                          "input": {
+                            "jobId": {
+                              "bind": "slot.jobId"
+                            }
+                          }
+                        }
+                      },
+                      "root": {
+                        "type": "text",
+                        "value": {
+                          "bind": "data.job.title"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "installed": {
+              "preview": null
+            }
+          },
+          "turn": {
+            "events": [
+              {
+                "kind": "status",
+                "text": "Adding the job title…"
+              },
+              {
+                "kind": "ops",
+                "lines": ["Added the job title"],
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "preview": {
+                  "feature": "job-notes",
+                  "pages": []
+                }
+              }
+            ],
+            "response": {
+              "kind": "save",
+              "save": {
+                "expectedVersion": 3,
+                "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "state": "previewing",
+                "message": {
+                  "text": "Show the job title"
+                },
+                "reply": {
+                  "kind": "draft",
+                  "body": {
+                    "text": "The page now shows the job title."
+                  }
+                },
+                "draft": {
+                  "plan": {
+                    "pages": {}
+                  },
+                  "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                  "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "edit": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 3,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": null,
+              "reply": {
+                "kind": "edit",
+                "body": {
+                  "ops": 1
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "rebase": {
+            "kind": "save",
+            "save": {
+              "expectedVersion": 4,
+              "baseArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "previewing",
+              "message": {
+                "text": "Show the job title"
+              },
+              "reply": {
+                "kind": "draft",
+                "body": {
+                  "text": "The page now shows the job title."
+                }
+              },
+              "draft": {
+                "plan": {
+                  "pages": {}
+                },
+                "planDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "manifestDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "briefDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            }
+          },
+          "candidate": {
+            "kind": "refuse",
+            "refusal": {
+              "code": "catalog_changed",
+              "message": "The app changed since this draft. Ask Studio to update it."
+            }
+          }
+        },
+        "features": null,
+        "blank": true,
+        "preview": true,
+        "canDraft": false
+      },
+      "controlPlane": [],
+      "call": {
+        "method": "POST",
+        "path": "/api/eachform/studio/authoring/conversations/01980000-0000-7000-8000-0000000000c1/preview",
+        "headers": {
+          "x-eachform-request": "1",
+          "sec-fetch-site": "same-origin",
+          "origin": "https://app.example.test",
+          "content-type": "application/json"
+        },
+        "json": {
+          "source": "working",
+          "turnId": "01980000-0000-7000-8000-0000000000ab",
+          "slug": "job-notes",
+          "pageContext": {
+            "jobId": "job_1"
+          }
+        }
+      },
+      "expect": {
+        "response": {
+          "status": 403,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          },
+          "json": {
+            "code": "studio_drafter_required"
+          }
+        },
+        "controlPlaneRequests": [],
+        "engineCalls": []
+      }
     }
   ]
 }
