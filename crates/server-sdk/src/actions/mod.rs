@@ -9,6 +9,7 @@
 //! actions fail closed (`action_unavailable`).
 
 mod audit;
+mod entry;
 mod error;
 pub(crate) mod idempotency;
 mod run;
