@@ -301,6 +301,13 @@ dir = "apps/management"
 run = "cargo run -q -p management --locked -- serve --port \"${MANAGEMENT_PORT:-8000}\""
 env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database", EACHFORM_SIGNING_KEY_FILE = "{{ env.EACHFORM_SIGNING_KEY_FILE | default(value=config_root ~ '/target/dev-keys/online.key.json') }}", EACHFORM_SIGNING_CERT_FILE = "{{ env.EACHFORM_SIGNING_CERT_FILE | default(value=config_root ~ '/target/dev-keys/online.cert.json') }}", EACHFORM_TRUST_ROOT_FILE = "{{ env.EACHFORM_TRUST_ROOT_FILE | default(value=config_root ~ '/target/dev-keys/trust-root.json') }}" }
 
+[tasks."console:dev"]
+description = "The Console with its own features on: console:setup, its runtime on :7272, workers and management on :8000 (needs infra:up; docs/dogfood/console-host.md)"
+depends = ["keys:dev"]
+dir = "apps/management"
+run = "bash scripts/console-dev.sh"
+env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database", EACHFORM_SIGNING_KEY_FILE = "{{ env.EACHFORM_SIGNING_KEY_FILE | default(value=config_root ~ '/target/dev-keys/online.key.json') }}", EACHFORM_SIGNING_CERT_FILE = "{{ env.EACHFORM_SIGNING_CERT_FILE | default(value=config_root ~ '/target/dev-keys/online.cert.json') }}", EACHFORM_TRUST_ROOT_FILE = "{{ env.EACHFORM_TRUST_ROOT_FILE | default(value=config_root ~ '/target/dev-keys/trust-root.json') }}" }
+
 [tasks."management:work"]
 description = "Run the management queue worker and scheduler (snapshot publisher, reissue, lease expiry)"
 depends = ["keys:dev"]
