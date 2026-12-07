@@ -55,6 +55,7 @@ impl TurnRelay {
         let mut copy = http::Request::new(Bytes::new());
         *copy.uri_mut() = request.uri().clone();
         *copy.headers_mut() = request.headers().clone();
+        *copy.extensions_mut() = request.extensions().clone();
         Self {
             relay: Arc::clone(relay),
             context,

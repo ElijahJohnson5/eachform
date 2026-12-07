@@ -35,6 +35,11 @@ const SECRET: &str = "5a1f0c9e8d7b6a5948372615a4b3c2d1e0f9a8b7c6d5e4f30112233445
 const CONVERSATION: &str = "01980000-0000-7000-8000-0000000000e2";
 const TURN: &str = "01980000-0000-4000-8000-0000000000e2";
 
+/// What the host's adapter knows of the caller beyond the request (its organization), as a
+/// request extension: the author resolver reads it, for a turn's background calls too.
+#[derive(Clone)]
+struct Organization(&'static str);
+
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -318,6 +323,7 @@ fn request(path: &str, body: &Value) -> http::Request<Bytes> {
         .header("x-eachform-request", "1")
         .header("content-type", "application/json")
         .header("accept", "text/event-stream")
+        .extension(Organization("tenant-a"))
         .body(Bytes::from(serde_json::to_vec(body).unwrap()))
         .unwrap()
 }
@@ -372,8 +378,13 @@ async fn a_blank_feature_is_drafted_through_the_engine_process() {
                 broker_token: BROKER_TOKEN.to_owned(),
                 ca_file: None,
             },
-            resolve_author: Arc::new(move |_: &http::Request<Bytes>| {
-                Ok::<_, HostError>(Some(author.clone()))
+            resolve_author: Arc::new(move |request: &http::Request<Bytes>| {
+                let organization = request.extensions().get::<Organization>();
+                Ok::<_, HostError>(
+                    organization
+                        .filter(|organization| organization.0 == author.context.tenant_id)
+                        .map(|_| author.clone()),
+                )
             }),
             authoring: Some(StudioAuthoringOptions {
                 engine: StudioEngine::new(engine_url, KEY_ID, SECRET),

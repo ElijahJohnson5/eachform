@@ -34,6 +34,11 @@ pub struct StudioAuthor {
 
 /// Resolves the Studio author of a browser request from the host's own session. `Ok(None)`
 /// refuses Studio (403 `studio_author_required`); so does a context without the `admin` role.
+///
+/// A turn that outlives its request resolves the author again before each control-plane call,
+/// from a body-less copy of the request: its URI, headers and extensions. A host adapter that
+/// knows more than the request says (the organization it stripped from the path) puts it in an
+/// extension, which a browser cannot set.
 pub trait ResolveAuthor: Send + Sync {
     fn resolve_author<'a>(
         &'a self,
