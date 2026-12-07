@@ -7,6 +7,7 @@ use crate::actions::idempotency::DEFAULT_MAX_ENTRIES_PER_TENANT;
 use crate::actions::{ActionAuditSink, ActionRunner, ActionsState};
 use crate::effects::{Clock, Ids, RandomIds, SystemClock};
 use crate::error::ConfigError;
+use crate::guard_fleet::resolve_guard_fleet;
 use crate::index::{IndexCache, InstallationIndexOptions};
 use crate::options::{
     ActionOptions, ComponentOptions, HookOptions, NavigationOptions, PageSurfaceOptions,
@@ -24,6 +25,7 @@ use crate::runtime::{RuntimeConfig, Transport, resolve_runtime};
 use crate::server::{DEFAULT_BASE_PATH, EachformServer, Inner};
 use crate::storage::{StorageAdapter, StorageService};
 use crate::submit_audit::{AuditSink, SubmitAuditSink};
+use crate::warm_up::spawn_warm_up;
 
 enum Registration<H> {
     Resource(String, ResourceOptions<H>),
@@ -58,6 +60,8 @@ pub struct EachformServerBuilder<H> {
     audit: Option<AuditSink>,
     action_audit: Option<Arc<dyn ActionAuditSink>>,
     max_action_results: u64,
+    fleet: Vec<(String, RuntimeConfig)>,
+    warm_up: bool,
 }
 
 impl<H> std::fmt::Debug for EachformServerBuilder<H> {
@@ -89,6 +93,8 @@ impl<H> EachformServerBuilder<H> {
             audit: None,
             action_audit: None,
             max_action_results: DEFAULT_MAX_ENTRIES_PER_TENANT,
+            fleet: Vec::new(),
+            warm_up: false,
         }
     }
 }
@@ -184,6 +190,24 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
     #[must_use]
     pub fn on_audit(mut self, sink: impl ActionAuditSink + 'static) -> Self {
         self.action_audit = Some(Arc::new(sink));
+        self
+    }
+
+    /// Adds a guard fleet member (ADR-0021): a runtime a guard may be evaluated on by name
+    /// ([`crate::GuardCall::member`]) and asked for attestations. See [`guard_fleet_from_env`].
+    ///
+    /// [`guard_fleet_from_env`]: crate::guard_fleet_from_env
+    #[must_use]
+    pub fn guard_fleet(mut self, member: impl Into<String>, config: RuntimeConfig) -> Self {
+        self.fleet.push((member.into(), config));
+        self
+    }
+
+    /// Probes the runtime once at build (an unsigned `GET /v1/health`, on the current Tokio
+    /// runtime) and logs whether it is reachable. Off by default; guards never wait for it.
+    #[must_use]
+    pub const fn warm_up(mut self, warm_up: bool) -> Self {
+        self.warm_up = warm_up;
         self
     }
 
@@ -340,7 +364,7 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
         let clock = self.clock.unwrap_or_else(|| Arc::new(SystemClock::new()));
         let ids = self.ids.unwrap_or_else(|| Arc::new(RandomIds));
         let runtime = match &self.runtime {
-            Some(config) => Some(Arc::new(resolve_runtime(config, self.transport)?)),
+            Some(config) => Some(Arc::new(resolve_runtime(config, self.transport.clone())?)),
             None => None,
         };
         let index = match (self.index, &runtime) {
@@ -391,6 +415,12 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 }
             }
         }
+        let fleet = resolve_guard_fleet(self.fleet, self.transport.as_ref())?;
+        if self.warm_up
+            && let Some(runtime) = &runtime
+        {
+            spawn_warm_up(runtime, &clock, &ids);
+        }
         let storage = self.storage.map(|adapter| {
             StorageService::new(adapter, &self.app_id, &self.environment, Arc::clone(&clock))
         });
@@ -400,6 +430,7 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 environment: self.environment,
                 registry,
                 runtime,
+                fleet,
                 index,
                 clock,
                 ids,

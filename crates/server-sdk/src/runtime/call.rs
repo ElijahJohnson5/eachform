@@ -8,8 +8,11 @@ use eachform_protocol::signing::{
     ResponseSigningInput, body_sha256_hex, sign, signing_string, verify_response,
 };
 
+use eachform_protocol::attestation::ATTESTATION_HEADER;
+
 use super::ResolvedRuntime;
 use super::transport::{TransportRequest, TransportResponse};
+use crate::cancel::Cancellation;
 use crate::effects::{Clock, Either, Ids, race};
 
 /// Most bytes of a non-200 body read to find the runtime's error code.
@@ -23,6 +26,8 @@ pub(crate) enum FailureKind {
     HttpStatus,
     ResponseTooLarge,
     UnauthenticatedResponse,
+    /// The caller cancelled.
+    Cancelled,
 }
 
 impl FailureKind {
@@ -33,6 +38,7 @@ impl FailureKind {
             Self::HttpStatus => "http_status",
             Self::ResponseTooLarge => "response_too_large",
             Self::UnauthenticatedResponse => "unauthenticated_response",
+            Self::Cancelled => "cancelled",
         }
     }
 }
@@ -148,6 +154,23 @@ pub(crate) async fn call_runtime(
     ids: &dyn Ids,
     options: CallOptions<'_>,
 ) -> CallResult {
+    call_runtime_attested(runtime, clock, ids, options, None)
+        .await
+        .map(|(body, _)| body)
+}
+
+/// [`call_runtime`], cancellable, also returning the runtime's self-MACed attestation header
+/// of a signed call (ADR-0021), when it sent one.
+pub(crate) async fn call_runtime_attested(
+    runtime: &ResolvedRuntime,
+    clock: &dyn Clock,
+    ids: &dyn Ids,
+    options: CallOptions<'_>,
+    cancel: Option<&Cancellation>,
+) -> Result<(Bytes, Option<String>), Failure> {
+    if cancel.is_some_and(Cancellation::is_cancelled) {
+        return Err(Failure::new(FailureKind::Cancelled, "aborted by caller"));
+    }
     if options.deadline <= clock.deadline_ms() {
         return Err(Failure::new(
             FailureKind::Timeout,
@@ -194,13 +217,22 @@ pub(crate) async fn call_runtime(
         max_body_bytes: options.max_response_bytes,
         max_error_body_bytes: MAX_ERROR_BODY_BYTES,
     };
-    let response = match race(
-        clock.sleep_until(options.deadline),
-        runtime.transport.send(request),
-    )
-    .await
-    {
-        Either::Left(()) => return Err(Failure::new(FailureKind::Timeout, "deadline elapsed")),
+    let stop = async {
+        match cancel {
+            Some(cancel) => race(clock.sleep_until(options.deadline), cancel.cancelled()).await,
+            None => {
+                clock.sleep_until(options.deadline).await;
+                Either::Left(())
+            }
+        }
+    };
+    let response = match race(stop, runtime.transport.send(request)).await {
+        Either::Left(Either::Left(())) => {
+            return Err(Failure::new(FailureKind::Timeout, "deadline elapsed"));
+        }
+        Either::Left(Either::Right(())) => {
+            return Err(Failure::new(FailureKind::Cancelled, "aborted by caller"));
+        }
         Either::Right(Err(error)) => {
             return Err(Failure::new(FailureKind::Unreachable, error.detail));
         }
@@ -239,7 +271,10 @@ pub(crate) async fn call_runtime(
         failure.status = Some(200);
         return Err(failure);
     }
-    Ok(body)
+    let attestation = sent
+        .and_then(|_| single_header(&response.headers, ATTESTATION_HEADER))
+        .map(str::to_owned);
+    Ok((body, attestation))
 }
 
 #[cfg(test)]

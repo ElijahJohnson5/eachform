@@ -12,6 +12,7 @@
     clippy::print_stdout
 )]
 
+mod expectations;
 mod operations;
 mod registrations;
 mod scripted_runtime;
@@ -23,13 +24,14 @@ use std::collections::BTreeMap;
 use eachform_server::protocol::canonical_json;
 use serde_json::Value;
 
-use crate::operations::{operation_problems, run_operation};
+use crate::expectations::operation_problems;
+use crate::operations::run_operation;
 use crate::registrations::{builder_for, registrations};
 use crate::store::Backend;
 use crate::support::{read_json, str_of, suite_dir};
 
 const CONTRACT_FILE: &str = "contract.json";
-const OPERATION_FILES: [&str; 10] = [
+const OPERATION_FILES: [&str; 11] = [
     "runtime-calls.json",
     "fail-closed.json",
     "installation-index.json",
@@ -40,6 +42,7 @@ const OPERATION_FILES: [&str; 10] = [
     "regions.json",
     "actions.json",
     "sequences.json",
+    "guard-fleet.json",
 ];
 /// Value-function cases, run by `crates/protocol` (the functions live there): listed, never
 /// silently skipped.
@@ -269,6 +272,11 @@ async fn actions() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sequences() {
     operation_file("sequences.json").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn guard_fleet() {
+    operation_file("guard-fleet.json").await;
 }
 
 /// Every case with a `store`, on `PostgresStorage` in a scratch schema of the compose Postgres
