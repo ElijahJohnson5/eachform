@@ -44,15 +44,7 @@
     "custom.page": {
       "context": "pageSurface.custom.page.context",
       "description": "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, read and write feature records only through the app-records access class, and may add notes to a feature (features.addNote).",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "version": "1.0.0"
     }
   },
@@ -757,43 +749,19 @@
     "feature.details.sidebar": {
       "context": "slot.feature.details.sidebar.context",
       "description": "Beside a feature's page, under its status. The context names the application and the feature.",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "version": "1.0.0"
     },
     "overview.attention": {
       "context": "slot.overview.attention.context",
       "description": "On an application's overview, above \"Needs your attention\". The context names the application.",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "version": "1.0.0"
     },
     "overview.main": {
       "context": "slot.overview.main.context",
       "description": "The body of an application's overview: what needs attention, then recent activity.",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "region": {
         "blocks": ["needsAttention", "recentActivity"],
         "modes": ["replace"]
@@ -803,15 +771,7 @@
     "review.request.sidebar": {
       "context": "slot.review.request.sidebar.context",
       "description": "Beside a publication request, next to Approve and Refuse. The context names the application, the environment and the request.",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "version": "1.0.0"
     }
   }

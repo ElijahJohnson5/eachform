@@ -82,11 +82,16 @@ fn the_contract_offers_what_the_plan_says_and_nothing_more() {
             "review.request.sidebar"
         ]
     );
-    // Reading is all a slot or region may do.
+    // No surface asks for permissions of its own: a feature requests and is granted only what
+    // it reads and calls (each resource's and action's own permission).
     for (name, slot) in contract["slots"].as_object().unwrap() {
-        let permissions = slot["permissions"].as_array().unwrap();
+        assert_eq!(slot["permissions"], json!([]), "{name}");
+    }
+    assert_eq!(contract["pageSurfaces"]["custom.page"]["permissions"], json!([]));
+    for (name, resource) in contract["resources"].as_object().unwrap() {
+        let permissions = resource["permissions"].as_array().unwrap();
         assert!(
-            permissions.iter().all(|p| p.as_str().unwrap().ends_with(".read")),
+            permissions.len() == 1 && permissions[0].as_str().unwrap().ends_with(".read"),
             "{name}"
         );
     }

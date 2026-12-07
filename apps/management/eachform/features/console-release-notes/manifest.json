@@ -27,15 +27,7 @@
       }
     }
   },
-  "permissions": [
-    "activity.read",
-    "apps.read",
-    "environments.read",
-    "features.read",
-    "installations.read",
-    "members.read",
-    "reviews.read"
-  ],
+  "permissions": ["apps.read"],
   "protocol": 1,
   "requires": {
     "actions": {},

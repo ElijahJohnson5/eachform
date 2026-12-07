@@ -6,18 +6,10 @@
     "description": "Release notes for the organization's applications: a page listing the applications and the latest notes, a page per application to read and add notes, and a main menu that puts the notes first and groups the audit log under Records."
   },
   "pins": {
-    "catalog": "sha256:1294df75587c7b74a3d57e57f7664483d6c7cff858804887c3f024902fdaa49c",
-    "contract": "sha256:9e602c6bac76d1e3649f97cd83e2b4017babb94b81caf1eb6ac72d347682ea6b"
+    "catalog": "sha256:30e75d09ac34eafe86753de51424129ac1c7202363bd88ba8880aeca930f24d1",
+    "contract": "sha256:9baf173250651dd4a994c76956dbdb3efdb4721541da41a6ee9b637fb2a3ac9f"
   },
-  "permissions": [
-    "activity.read",
-    "apps.read",
-    "environments.read",
-    "features.read",
-    "installations.read",
-    "members.read",
-    "reviews.read"
-  ],
+  "permissions": ["apps.read"],
   "collections": {
     "notes": {
       "description": "One release note about one of the organization's applications.",
