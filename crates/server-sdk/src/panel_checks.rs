@@ -4,8 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use eachform_protocol::ResolvedPanel;
 use eachform_protocol::values::RecordOrder;
+use eachform_protocol::{Measure, ResolvedPanel};
+
+use crate::panel_boards::movable_boards;
 use serde_json::{Map, Value};
 
 use crate::authorize::{AccessCall, RecordAccess, RecordCall};
@@ -33,6 +35,9 @@ pub(crate) enum Entry {
         filter: BTreeMap<String, Value>,
         limit: u32,
         order: Option<RecordOrder>,
+        /// An aggregate query's measures, from the panel's tree (literal: the runtime never
+        /// substitutes them).
+        aggregate: Option<BTreeMap<String, Measure>>,
     },
 }
 
@@ -86,19 +91,6 @@ fn query_order(panel: &ResolvedPanel, value: &Value, key: &str) -> Option<Record
     })
 }
 
-/// Whether a tree has a board with moves (ADR-0038), anywhere.
-fn has_board_moves(value: &Value) -> bool {
-    match value {
-        Value::Array(items) => items.iter().any(has_board_moves),
-        Value::Object(members) => {
-            (members.get("type").and_then(Value::as_str) == Some("board")
-                && members.contains_key("moves"))
-                || members.values().any(has_board_moves)
-        }
-        _ => false,
-    }
-}
-
 fn entries<H>(
     scope: &Scope<'_, H>,
     panel: &ResolvedPanel,
@@ -122,21 +114,17 @@ fn entries<H>(
             if scope.access_surface().is_none() {
                 return Err(dropped("queries_not_allowed_in_slot", key.clone()));
             }
-            if panel
-                .tree
-                .queries
-                .get(key)
-                .is_some_and(|q| q.aggregate.is_some())
-            {
-                // Aggregate queries (ADR-0036) are not in the Rust SDK yet: fail closed.
-                return Err(dropped("aggregates_unsupported", key.clone()));
-            }
             out.push(Entry::Query {
                 key: key.clone(),
                 collection: query.collection.clone(),
                 filter: query.filter.clone(),
                 limit: query.limit,
                 order: query_order(panel, value, key),
+                aggregate: panel
+                    .tree
+                    .queries
+                    .get(key)
+                    .and_then(|q| q.aggregate.clone()),
             });
         } else if let Some(call) = panel.data.get(key) {
             if !scope.slot.resources.contains(&call.resource) {
@@ -195,9 +183,13 @@ fn used_collections<H>(
             add(&create.collection, "create");
         }
     }
-    if has_board_moves(&value["tree"]["root"]) {
-        // Board moves (ADR-0038) are not in the Rust SDK yet: fail closed.
-        return Err(dropped("boards_unsupported", ""));
+    // A board's moves (ADR-0038) transition records of its query's collection, when the query
+    // reads stored records (a Studio preview leaves a draft-only collection's list empty).
+    let data = value["data"].as_object();
+    for (board, collection) in movable_boards(&panel.tree) {
+        if data.is_some_and(|data| data.contains_key(board.source)) {
+            add(collection, "transition");
+        }
     }
     Ok(used)
 }

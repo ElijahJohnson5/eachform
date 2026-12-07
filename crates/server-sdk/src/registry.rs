@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use crate::actions::ActionRunner;
 use crate::authorize::{AccessAuthorizer, PageAuthorizer, RecordAuthorizer};
 use crate::options::{CatalogOptions, NavEntry, NavPages, PageNavigation, WritableAnchor};
 use crate::resource::ResourceHandler;
@@ -28,8 +29,7 @@ impl<H> std::fmt::Debug for RegisteredResource<H> {
     }
 }
 
-#[derive(Debug)]
-pub(crate) struct RegisteredAction {
+pub(crate) struct RegisteredAction<H> {
     pub(crate) name: String,
     pub(crate) version: String,
     pub(crate) description: String,
@@ -37,6 +37,17 @@ pub(crate) struct RegisteredAction {
     pub(crate) output: CompiledSchema,
     pub(crate) permissions: Vec<String>,
     pub(crate) catalog: Option<CatalogOptions>,
+    /// The host's handler; `None` for a contract-only registration (calls are unavailable).
+    pub(crate) runner: Option<ActionRunner<H>>,
+}
+
+impl<H> std::fmt::Debug for RegisteredAction<H> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RegisteredAction")
+            .field("name", &self.name)
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug)]
@@ -168,7 +179,7 @@ pub(crate) struct Registry<H> {
     pub(crate) permissions: Vec<(String, String)>,
     pub(crate) roles: Vec<(String, String)>,
     pub(crate) resources: Vec<RegisteredResource<H>>,
-    pub(crate) actions: Vec<RegisteredAction>,
+    pub(crate) actions: Vec<RegisteredAction<H>>,
     pub(crate) hooks: Vec<RegisteredHook>,
     pub(crate) slots: Vec<RegisteredSlot<H>>,
     pub(crate) components: Vec<RegisteredComponent>,
@@ -204,7 +215,7 @@ impl<H> Registry<H> {
         self.resources.iter().find(|r| r.name == name)
     }
 
-    pub(crate) fn action(&self, name: &str) -> Option<&RegisteredAction> {
+    pub(crate) fn action(&self, name: &str) -> Option<&RegisteredAction<H>> {
         self.actions.iter().find(|a| a.name == name)
     }
 

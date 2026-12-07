@@ -5,8 +5,8 @@
 //!
 //! Everything here is data plus the host's own rules (resource handlers; record, access-class and
 //! page authorizers), so later work can add fields without breaking callers that start from
-//! `..Default::default()`: action handlers (DF-6) slot in as new optional members. A missing
-//! authorizer refuses (fail closed).
+//! `..Default::default()`. A missing authorizer refuses (fail closed). An action's handler is
+//! registered beside its options ([`crate::EachformServerBuilder::action_with`]).
 
 use std::fmt;
 use std::sync::Arc;
@@ -119,8 +119,9 @@ impl<H> fmt::Debug for ResourceOptions<H> {
     }
 }
 
-/// A host action, in the contract only: invoking actions is later work (DF-6), so a panel
-/// button that triggers one is declared, never run, by this SDK.
+/// A host action's contract. Its handler and timeout are an [`crate::ActionRunner`], given to
+/// [`crate::EachformServerBuilder::action_with`]; registered with
+/// [`crate::EachformServerBuilder::action`] alone, every call answers `action_unavailable`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ActionOptions {
     /// Contract version (semver).

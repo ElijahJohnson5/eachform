@@ -8,9 +8,10 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use eachform_protocol::attestation::AttestationKey;
 use eachform_protocol::signing::{ResponseKey, is_key_id, parse_runtime_keys};
 
-pub(crate) use call::{CallOptions, Failure, FailureKind, call_runtime};
+pub(crate) use call::{CallOptions, Failure, FailureKind, call_runtime, call_runtime_attested};
 pub use transport::{
     HyperTransport, Transport, TransportError, TransportRequest, TransportResponse,
 };
@@ -76,6 +77,8 @@ pub(crate) struct ResolvedRuntime {
     pub(crate) key_id: String,
     pub(crate) secret: Vec<u8>,
     pub(crate) response_key: ResponseKey,
+    /// Verifies the runtime's attestations (ADR-0021).
+    pub(crate) attestation_key: AttestationKey,
     pub(crate) transport: Arc<dyn Transport>,
 }
 
@@ -171,6 +174,8 @@ pub(crate) fn resolve_runtime(
         })?;
     let response_key = ResponseKey::derive(&secret)
         .map_err(|_| ConfigError::new("runtime.secret must be at least 32 bytes"))?;
+    let attestation_key = AttestationKey::derive(&secret)
+        .map_err(|_| ConfigError::new("runtime.secret must be at least 32 bytes"))?;
     let transport = match transport {
         Some(transport) => transport,
         None => Arc::new(HyperTransport::new(
@@ -183,6 +188,7 @@ pub(crate) fn resolve_runtime(
         key_id: config.key_id.clone(),
         secret,
         response_key,
+        attestation_key,
         transport,
     })
 }

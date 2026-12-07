@@ -14,7 +14,7 @@ use crate::panel_checks::{
 use crate::panels::{Dropped, Scope, dropped};
 use crate::storage::{FeatureRecord, RecordPage, StorageError, StorageErrorCode};
 
-/// Most records one query scans before it is cut off (`truncated`).
+/// Most records one list query scans before it is cut off (`truncated`).
 const QUERY_SCAN_LIMIT: usize = 200;
 /// Largest page the store returns.
 const MAX_STORE_PAGE: usize = 50;
@@ -107,13 +107,15 @@ pub(crate) async fn read_record<H: Sync>(
 
 /// The start of a page query: the class's `list` authorization (anchored when the query filters
 /// on the anchor field), then at most `cap` records matching `filter` through the store's index
-/// on its first field, the others checked on each record, in (createdAt, id) order.
-async fn scan_query<'c, H: Sync>(
+/// on its first field, the others checked on each record, in (createdAt, id) order. Shared so an
+/// aggregate can never count under a different filter than the list shows.
+pub(crate) async fn scan_query<'c, H: Sync>(
     scope: &Scope<'_, H>,
     checked: &'c CheckedPanel<'_, H>,
     feature: &str,
     collection: &str,
     filter: &BTreeMap<String, Value>,
+    cap: usize,
 ) -> Result<(&'c PageAccess<'c, H>, Vec<FeatureRecord>, bool), Dropped> {
     let Some(store) = &checked.store else {
         return Err(dropped("storage_not_configured", collection));
@@ -146,7 +148,7 @@ async fn scan_query<'c, H: Sync>(
                 .filter(|record| filter.iter().all(|(f, v)| record.body.get(f) == Some(v))),
         );
         cursor = page.next;
-        if cursor.is_none() || scanned.len() >= QUERY_SCAN_LIMIT {
+        if cursor.is_none() || scanned.len() >= cap {
             break;
         }
     }
@@ -154,9 +156,73 @@ async fn scan_query<'c, H: Sync>(
     Ok((access, scanned, cursor.is_some()))
 }
 
+/// The read filter of a page query: whether the class allows `read` of a record with its stored
+/// anchor (one host decision per anchor per query; a record without an anchor is never shown).
+/// A refusal hides the record; a failing or slow host drops the panel (fail closed).
+pub(crate) struct ReadFilter<'s, 'c, H> {
+    scope: &'s Scope<'s, H>,
+    access: &'c PageAccess<'c, H>,
+    feature: &'s str,
+    collection: &'s str,
+    decisions: BTreeMap<String, bool>,
+}
+
+impl<'s, 'c, H: Sync> ReadFilter<'s, 'c, H> {
+    pub(crate) const fn new(
+        scope: &'s Scope<'s, H>,
+        access: &'c PageAccess<'c, H>,
+        feature: &'s str,
+        collection: &'s str,
+    ) -> Self {
+        Self {
+            scope,
+            access,
+            feature,
+            collection,
+            decisions: BTreeMap::new(),
+        }
+    }
+
+    /// How many anchors the host decided so far.
+    pub(crate) fn anchors(&self) -> usize {
+        self.decisions.len()
+    }
+
+    /// Whether [`ReadFilter::allows`] would answer without asking the host.
+    pub(crate) fn decided(&self, record: &FeatureRecord) -> bool {
+        anchor_of(&record.body, &self.access.anchor).is_none_or(|a| self.decisions.contains_key(a))
+    }
+
+    /// Whether the viewer may read `record`.
+    pub(crate) async fn allows(&mut self, record: &FeatureRecord) -> Result<bool, Dropped> {
+        let Some(anchor) = anchor_of(&record.body, &self.access.anchor) else {
+            return Ok(false);
+        };
+        if let Some(allowed) = self.decisions.get(anchor) {
+            return Ok(*allowed);
+        }
+        let decision = authorize_access(
+            self.scope,
+            self.feature,
+            self.collection,
+            self.access,
+            "read",
+            Some(anchor),
+            Some(&record.id),
+        )
+        .await;
+        let allowed = match decision {
+            Ok(()) => true,
+            Err(why) if why.reason == "record_unauthorized" => false,
+            Err(why) => return Err(why),
+        };
+        self.decisions.insert(anchor.to_owned(), allowed);
+        Ok(allowed)
+    }
+}
+
 /// Runs a page query: the scan, ordered by the tree's `orderBy` when it has one, each record
-/// kept only if the class allows `read` with its stored anchor (one decision per anchor; a
-/// refusal hides it, any other failure drops the panel), cut to the query's limit.
+/// kept only if the class allows `read` with its stored anchor, cut to the query's limit.
 pub(crate) async fn run_query<H: Sync>(
     scope: &Scope<'_, H>,
     checked: &CheckedPanel<'_, H>,
@@ -166,40 +232,22 @@ pub(crate) async fn run_query<H: Sync>(
     limit: u32,
     order: Option<&RecordOrder>,
 ) -> Result<Value, Dropped> {
-    let (access, mut scanned, mut truncated) =
-        scan_query(scope, checked, feature, collection, filter).await?;
+    let (access, mut scanned, mut truncated) = scan_query(
+        scope,
+        checked,
+        feature,
+        collection,
+        filter,
+        QUERY_SCAN_LIMIT,
+    )
+    .await?;
     if order.is_some() {
         sort_records(&mut scanned, order);
     }
-    let mut decisions: BTreeMap<String, bool> = BTreeMap::new();
+    let mut reads = ReadFilter::new(scope, access, feature, collection);
     let mut items = Vec::new();
     for record in &scanned {
-        let Some(anchor) = anchor_of(&record.body, &access.anchor) else {
-            continue;
-        };
-        let allowed = match decisions.get(anchor) {
-            Some(allowed) => *allowed,
-            None => {
-                let decision = authorize_access(
-                    scope,
-                    feature,
-                    collection,
-                    access,
-                    "read",
-                    Some(anchor),
-                    Some(&record.id),
-                )
-                .await;
-                let allowed = match decision {
-                    Ok(()) => true,
-                    Err(why) if why.reason == "record_unauthorized" => false,
-                    Err(why) => return Err(why),
-                };
-                decisions.insert(anchor.to_owned(), allowed);
-                allowed
-            }
-        };
-        if !allowed {
+        if !reads.allows(record).await? {
             continue;
         }
         if items.len() == usize::try_from(limit).unwrap_or(usize::MAX) {

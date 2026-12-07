@@ -5,24 +5,28 @@ for a Rust one. The Console (`apps/management`) is its first host (ADR-0044). It
 against the same language-neutral conformance suite as the TS SDK
 (`protocol/fixtures/host-sdk/`).
 
-## Status (DF-5)
+## Status (DF-6)
 
-| Covered                                                                | Not yet (DF-6)                                             |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Registrations, `export_contract`, `export_catalog` (byte-equal to TS)  | Host actions: buttons, a form's `thenAction`, action `run` |
-| Slot route: same-origin checks, signed `resolve-slot`, resource panels | Board moves and step sequences on page forms               |
-| Records, collection and query panels; access classes; `now.today`      | Aggregates in query panels                                 |
-| Submit and page-submit routes: field checks, compare-and-set, audit    | Guard fleet, warm-up probe                                 |
-| Pages route, `resolve_page`, `list_navigation`                         | `visible` callbacks on menu entries (roles only)           |
-| `resolve_region`, `resolve_navigation` (menu profiles, preview)        |                                                            |
-| Feature storage: `StorageAdapter`, `MemoryStorage`, `PostgresStorage`  |                                                            |
-| Guards: `evaluate_guard` (never errors), `assert_allowed`              |                                                            |
-| Installation index and outage bypass, `runtime_health`                 |                                                            |
+| Covered                                                                                    |
+| ------------------------------------------------------------------------------------------ |
+| Registrations, `export_contract`, `export_catalog` (byte-equal to TS)                      |
+| Slot route: same-origin checks, signed `resolve-slot`, resource panels                     |
+| Records, collection and query panels; access classes; `now.today`                          |
+| Bounded aggregates in query panels (scan cap 1,000, `truncated` when hit)                  |
+| Submit and page-submit routes: field checks, compare-and-set, audit                        |
+| Host actions: `action_with`, `invoke`, panel buttons, a form's `thenAction`, the allowlist |
+| Action idempotency in feature storage, per-tenant quota, sweep; `on_audit` events          |
+| Board moves and step sequences (journaled, resumable) on page forms                        |
+| Pages route, `resolve_page`, `list_navigation`                                             |
+| `resolve_region`, `resolve_navigation` (menu profiles, preview)                            |
+| Feature storage: `StorageAdapter`, `MemoryStorage`, `PostgresStorage`                      |
+| Guards: `evaluate_guard` (never errors, cancellable), `assert_allowed`                     |
+| Guard fleet: per-member evaluation with receipts, readiness attestations (ADR-0021)        |
+| Installation index and outage bypass, `runtime_health`, the warm-up probe                  |
 
-Panels that need what is not here yet are dropped (fail closed) with a drop reason, never
-rendered half-resolved; a submit that would run a host action is refused `unavailable` before
-anything is written. The value functions (`values/*.json`) are `eachform_protocol::values`,
-checked in `crates/protocol/tests/host_sdk_values.rs`.
+Not covered: `visible` callbacks on menu entries (entries filter by roles only). The value
+functions (`values/*.json`) are `eachform_protocol::values`, checked in
+`crates/protocol/tests/host_sdk_values.rs`.
 
 ## Use
 
@@ -61,6 +65,71 @@ let page = server.resolve_page(resolved.as_ref(), &PageLookup { surface: "consol
 let region = server.resolve_region(resolved.as_ref(), "job.header", &context).await?;
 let menu = server.resolve_navigation(resolved.as_ref(), Some("console.sidebar"), false).await?;
 ```
+
+### Host actions
+
+```rust
+use eachform_server::{ActionCall, ActionHandler, ActionRunner, Authorization, Invocation};
+
+struct AddNote;
+impl ActionHandler<MySession> for AddNote {
+    fn authorize<'a>(&'a self, call: &'a ActionCall<'a, MySession>) -> BoxFuture<'a, Result<Authorization, HostError>> {
+        Box::pin(async move { Ok(if call.host.can_edit() { Authorization::Allow } else { Authorization::Deny }) })
+    }
+    fn run<'a>(&'a self, call: &'a ActionCall<'a, MySession>) -> BoxFuture<'a, Result<Value, HostError>> {
+        // One transaction of your own; `call.idempotency_key` names this attempt.
+        Box::pin(async move { Ok(json!({ "noteId": insert_note(call).await? })) })
+    }
+}
+
+let server = EachformServer::<MySession>::builder("console", "production")
+    .action_with("features.addNote", ActionOptions { /* version, input, output, permissions */ ..Default::default() },
+                 ActionRunner::new(Arc::new(AddNote)).timeout_ms(5_000))
+    .storage(storage)                                   // idempotency entries live here
+    .on_audit(|event: &ActionAuditEvent| { log(event); Ok(()) })
+    .build()?;
+
+// From host code (panels call it from buttons, `thenAction` and action steps):
+let output = server.invoke("features.addNote", &input, Invocation { context: &context, host: &session, idempotency_key: &key, trace_id: None }).await?;
+```
+
+An action runs at most once per (tenant, action, idempotency key): the claim, the output and an
+`unknown` outcome (`run` may have committed, no result could be stored) are kept 24 h in feature
+storage, under a per-tenant quota (`max_action_results_per_tenant`, default 100,000) swept on
+claims and by `sweep_action_results`. Without `storage` or `on_audit` every call answers
+`action_unavailable` (fail closed). Errors are `ActionError` with the TS problem codes
+(`to_problem_details()`).
+
+### Guards inside your own database transaction
+
+`evaluate_guard` and `assert_allowed` take no lock that outlives a synchronous check, touch no
+database and await only the runtime call, raced against the hook's deadline (at most 100 ms)
+and the optional `Cancellation`. So they can run between the statements of the host's own
+transaction: the transaction is held open for at most the deadline, and a runtime that is down
+or slow yields a decision (`unavailable`, blocking), never a panic, a hang or a transport error.
+The only `Err` of `assert_allowed` is `GuardBlocked`, the decision itself (422 denied, 503
+unavailable). With any database client:
+
+```rust
+let mut tx = db.begin().await?;                         // your transaction
+let job = load_job_for_update(&mut tx, job_id).await?;  // your own checks first
+let input = json!({ "job": job.snapshot(), "evidence": evidence });
+match server.assert_allowed("job.beforeComplete", &input, &context, GuardCall::default()).await {
+    Ok(_) => {
+        complete_job(&mut tx, job_id).await?;
+        tx.commit().await?;                             // you commit, the SDK never does
+    }
+    Err(blocked) => {
+        tx.rollback().await?;
+        return Err(problem(blocked.code, if blocked.is_denied() { 422 } else { 503 }));
+    }
+}
+```
+
+`tests/conformance/transaction.rs` runs this shape on Postgres. Pass a `Cancellation` in
+`GuardCall::cancel` to give up early (the decision is then `unavailable` / `cancelled`), and
+`GuardCall::member` to evaluate on a guard fleet member, whose allowed decision carries a
+`receipt` to store with the commit.
 
 - **Storage** is one trait, `StorageAdapter` (`get`, an atomic compare-and-set `commit` of up to
   32 ops, a byte-ordered paged prefix `scan`). `MemoryStorage` is for tests and single-process
@@ -110,8 +179,9 @@ case from `registrations/*.json`, answers from a scripted loopback runtime and c
 call and the submit audit events. It fails when the folder holds a case file or call kind it
 does not run, and lists the `values/` files (run by `crates/protocol`).
 
-The Postgres tests (`tests/storage_adapters.rs`, the adapter contract; and
-`store_cases_on_postgres` in the runner, every case with a `store` on `PostgresStorage`) use
+The Postgres tests (`tests/storage_adapters.rs`, the adapter contract;
+`store_cases_on_postgres` in the runner, every case with a `store` on `PostgresStorage`; and
+`transaction.rs`, guards between a transaction's statements) use
 `STORAGE_TEST_DATABASE_URL`, else `RUNTIME_DATABASE_URL` (set by mise for `infra:up`), in a
 scratch schema they drop. With neither, or no database answering within 5 s, they print
 `skipped: …` and pass.
@@ -121,8 +191,16 @@ scratch schema they drop. With neither, or no database answering within 5 s, the
 - Options are plain data plus a `ResourceHandler` trait; there is no `authorized()` grant value
   (`authorize` returns `Authorization::Allow`/`Deny`). No Zod, so no `catalog.meaning_unknown`
   diagnostics. Registration errors surface from `build()`, not from each call.
-- No warm-up probe at construction and no background index refresh unless you call
+- The warm-up probe is off by default (`warm_up(true)` starts it at `build()` on the current
+  Tokio runtime), and guards never wait for a pending one: TS guards wait for it, at most
+  1 s, before their deadline starts. No background index refresh unless you call
   `spawn_installation_index_refresh()`.
+- `ActionHandler` takes and returns `serde_json::Value` (input validated against the
+  registered schema before `authorize`, output after `run`); TS handlers are typed by Zod.
+- An action's `run` that overruns its timeout is dropped (cancelled at its next `.await`) and
+  recorded `unknown`; a TS promise keeps running in the background. Make `run`'s effect one
+  atomic commit either way.
+- `GuardCall::cancel` takes a `Cancellation` where TS takes an `AbortSignal`.
 - Catalog diagnostic texts are the TS SDK's word for word (they are part of the catalog bytes).
 - Authorization callbacks return `Authorization`; there is no denial reason text (the TS
   `{ allowed: false, said }`). A missing `authorize` refuses, as in TS.
@@ -131,5 +209,4 @@ scratch schema they drop. With neither, or no database answering within 5 s, the
 - A record body's member order is serde_json's (sorted unless `preserve_order`), not JavaScript
   insertion order; the envelope's own members are in the TS order. JSON object order carries
   no meaning and each SDK decodes the other's bytes.
-- Menu entries filter by `roles` only (no `visible` callback). Submit and page-submit refuse
-  buttons, `thenAction`, board moves and step sequences with `unavailable` (DF-6).
+- Menu entries filter by `roles` only (no `visible` callback).

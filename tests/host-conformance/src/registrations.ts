@@ -11,6 +11,7 @@
 import { authorized, createEachformServer, protocolSchema } from '@eachform/server';
 import type {
   AccessClassOptions,
+  ActionHandle,
   CatalogOptions,
   EachformServer,
   EachformServerOptions,
@@ -22,6 +23,9 @@ type JsonObject = { [key: string]: Json };
 
 /** `allow` (exactly `true`), `deny` (`false`) or `throw`. */
 export type Verdict = 'allow' | 'deny' | 'throw';
+
+/** An action's `authorize`: a verdict, or `never` (it never answers: the deadline decides). */
+export type ActionVerdict = Verdict | 'never';
 
 /** An access class's rule: a verdict, or allow only a null anchor and these anchors. */
 export type AccessVerdict = Verdict | { readonly anchors: readonly string[] };
@@ -66,9 +70,11 @@ export type Registration =
       readonly output: JsonObject;
       readonly permissions?: readonly string[];
       readonly timeoutMs?: number;
-      readonly authorize?: Verdict;
+      readonly authorize?: ActionVerdict;
       /** What `run` returns. Default `{}`. */
       readonly run?: Json;
+      /** `return` (default) `run`'s value, `throw`, or `never` answer. */
+      readonly runs?: 'return' | 'throw' | 'never';
     })
   | (Described & {
       readonly kind: 'hook';
@@ -159,6 +165,31 @@ function schema(value: JsonObject): SchemaSource {
   return protocolSchema(name as Parameters<typeof protocolSchema>[0]);
 }
 
+/**
+ * What the runner needs from a server beyond the SDK's API: each action's handle (`invoke`), and
+ * how many host callbacks are stalled (an `authorize: never` or `runs: never` that started), so
+ * it can advance the SDK's deadline clock once one is.
+ */
+export interface DriverState {
+  readonly actions: Map<string, ActionHandle<unknown, unknown, unknown>>;
+  stalled: number;
+}
+
+const DRIVER = new WeakMap<EachformServer, DriverState>();
+
+/** The driver state of a server {@link serverFor} built. */
+export function driverState(server: EachformServer): DriverState {
+  const state = DRIVER.get(server);
+  if (!state) throw new TypeError('not a server the driver built');
+  return state;
+}
+
+/** A promise that never settles, after telling the runner a callback stalled. */
+function stall(state: DriverState): Promise<never> {
+  state.stalled += 1;
+  return new Promise<never>(() => undefined);
+}
+
 /** The function a verdict stands for. */
 function verdict(value: Verdict | undefined): () => boolean {
   return () => {
@@ -216,7 +247,7 @@ function defined<T extends object>(value: T): Defined<T> {
 }
 
 /** Applies one registration to `server`. */
-export function register(server: EachformServer, entry: Registration): void {
+export function register(server: EachformServer, entry: Registration, state: DriverState): void {
   const common = defined({
     version: entry.version,
     description: entry.description,
@@ -238,8 +269,9 @@ export function register(server: EachformServer, entry: Registration): void {
       );
       return;
     }
-    case 'action':
-      server.action(
+    case 'action': {
+      const decide = entry.authorize;
+      const handle = server.action(
         entry.name,
         defined({
           ...common,
@@ -247,11 +279,17 @@ export function register(server: EachformServer, entry: Registration): void {
           output: schema(entry.output),
           permissions: entry.permissions,
           timeoutMs: entry.timeoutMs,
-          authorize: verdict(entry.authorize),
-          run: () => (entry.run === undefined ? {} : entry.run),
+          authorize: async () => (decide === 'never' ? stall(state) : verdict(decide)()),
+          run: async () => {
+            if (entry.runs === 'never') return stall(state);
+            if (entry.runs === 'throw') throw new Error('conformance: run throws');
+            return entry.run === undefined ? {} : entry.run;
+          },
         }),
       );
+      state.actions.set(entry.name, handle);
       return;
+    }
     case 'hook':
       server.hook(
         entry.name,
@@ -371,6 +409,8 @@ export function serverFor(registrations: Registrations, options: RunnerOptions):
             ),
     }),
   );
-  for (const entry of registrations.register) register(server, entry);
+  const state: DriverState = { actions: new Map(), stalled: 0 };
+  DRIVER.set(server, state);
+  for (const entry of registrations.register) register(server, entry, state);
   return server;
 }

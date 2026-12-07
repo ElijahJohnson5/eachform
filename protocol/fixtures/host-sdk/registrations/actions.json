@@ -1,0 +1,382 @@
+{
+  "description": "A host for the action, board, step-sequence and aggregate cases: host actions that succeed, are refused, throw or never answer in authorize or run, or return invalid output; a slot that allows them all (with a records rule for a checklist form), a slot that allows none, and a page surface whose access classes let dispatchers move issues (technicians may only read them) and whose pages may trigger some of the actions.",
+  "appId": "fieldservice",
+  "environment": "production",
+  "roles": {
+    "technician": {
+      "description": "Works on the jobs assigned to them"
+    },
+    "dispatcher": {
+      "description": "Assigns and schedules jobs"
+    }
+  },
+  "register": [
+    {
+      "kind": "resource",
+      "name": "jobs.get",
+      "version": "1.0.0",
+      "description": "One job by id.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "resolve": {
+        "id": "job_1",
+        "title": "Replace boiler"
+      }
+    },
+    {
+      "kind": "action",
+      "name": "jobs.addNote",
+      "version": "1.0.0",
+      "description": "Adds an internal note to a job.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "text"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteId"],
+        "properties": {
+          "noteId": {
+            "type": "string"
+          }
+        }
+      },
+      "run": {
+        "noteId": "note_1"
+      }
+    },
+    {
+      "kind": "action",
+      "name": "jobs.refuse",
+      "version": "1.0.0",
+      "description": "An action the host refuses.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "text"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "authorize": "deny"
+    },
+    {
+      "kind": "action",
+      "name": "jobs.authThrows",
+      "version": "1.0.0",
+      "description": "An action whose authorize throws.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "text"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "authorize": "throw"
+    },
+    {
+      "kind": "action",
+      "name": "jobs.authStalls",
+      "version": "1.0.0",
+      "description": "An action whose authorize never answers.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "text"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "authorize": "never",
+      "timeoutMs": 50
+    },
+    {
+      "kind": "action",
+      "name": "jobs.runThrows",
+      "version": "1.0.0",
+      "description": "An action whose run throws.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "text"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "runs": "throw"
+    },
+    {
+      "kind": "action",
+      "name": "jobs.runStalls",
+      "version": "1.0.0",
+      "description": "An action whose run never answers.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "text"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "runs": "never",
+      "timeoutMs": 100
+    },
+    {
+      "kind": "action",
+      "name": "jobs.badOutput",
+      "version": "1.0.0",
+      "description": "An action whose output fails its schema.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "text"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteId"],
+        "properties": {
+          "noteId": {
+            "type": "string"
+          }
+        }
+      },
+      "run": {
+        "noteId": 5
+      }
+    },
+    {
+      "kind": "slot",
+      "name": "job.actions",
+      "version": "1.0.0",
+      "description": "Beside a job: panels whose buttons and forms run host actions.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "resources": ["jobs.get"],
+      "actions": [
+        "jobs.addNote",
+        "jobs.refuse",
+        "jobs.authThrows",
+        "jobs.authStalls",
+        "jobs.runThrows",
+        "jobs.runStalls",
+        "jobs.badOutput"
+      ],
+      "records": {
+        "authorize": "allow",
+        "collections": {
+          "job-notes": ["checklist"]
+        }
+      }
+    },
+    {
+      "kind": "slot",
+      "name": "job.noActions",
+      "version": "1.0.0",
+      "description": "Beside a job, where no action may run.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "resources": ["jobs.get"]
+    },
+    {
+      "kind": "pageSurface",
+      "name": "custom.page",
+      "version": "1.0.0",
+      "description": "A feature page under /custom/<slug>.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "recordId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "resources": ["jobs.get"],
+      "actions": ["jobs.addNote", "jobs.refuse", "jobs.runThrows", "jobs.runStalls"],
+      "recordContext": "recordId",
+      "accessClasses": {
+        "issue-access": {
+          "description": "Issues of a job: whoever sees the job reads them, dispatchers move them.",
+          "anchor": {
+            "entity": "job",
+            "context": "jobId"
+          },
+          "operations": ["read", "list", "transition"],
+          "roles": {
+            "transition": ["dispatcher"]
+          }
+        },
+        "job-one": {
+          "description": "Records of job_1 only.",
+          "anchor": {
+            "entity": "job",
+            "context": "jobId"
+          },
+          "operations": ["read", "list"],
+          "authorize": {
+            "anchors": ["job_1"]
+          }
+        },
+        "job-refused": {
+          "description": "Records the host refuses every operation on.",
+          "anchor": {
+            "entity": "job",
+            "context": "jobId"
+          },
+          "operations": ["read", "list"],
+          "authorize": "deny"
+        }
+      },
+      "authorize": "allow"
+    }
+  ]
+}

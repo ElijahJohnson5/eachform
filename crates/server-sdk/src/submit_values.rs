@@ -56,6 +56,18 @@ pub(crate) fn find_form<'a>(root: &'a UiNode, id: &str) -> Option<&'a UiNode> {
     found
 }
 
+/// The button with `id`, first in document order.
+pub(crate) fn find_button<'a>(root: &'a UiNode, id: &str) -> Option<&'a UiNode> {
+    let mut found = None;
+    walk(root, &mut |node| {
+        if matches!(node, UiNode::Button { id: own, .. } if own == id) {
+            found = Some(node);
+        }
+        found.is_some()
+    });
+    found
+}
+
 /// The names of a form's fields.
 fn field_names(form: &UiNode) -> Vec<&str> {
     let mut names = Vec::new();

@@ -101,7 +101,7 @@ impl Clock for FixedWallClock {
     }
 }
 
-const PLACEHOLDERS: [&str; 10] = [
+const PLACEHOLDERS: [&str; 11] = [
     "<traceId>",
     "<traceId2>",
     "<traceId3>",
@@ -112,7 +112,11 @@ const PLACEHOLDERS: [&str; 10] = [
     "<timestamp>",
     "<signature>",
     "<any>",
+    "<epochMs>",
 ];
+
+/// The smallest number `<epochMs>` accepts (2001-09-09), so a duration or count never passes.
+const MIN_EPOCH_MS: u64 = 1_000_000_000_000;
 
 fn is_lower_hex(text: &str, len: usize) -> bool {
     text.len() == len && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -143,6 +147,11 @@ fn is_instant(text: &str) -> bool {
 }
 
 fn matches_placeholder(placeholder: &str, actual: &Value) -> bool {
+    if placeholder == "<epochMs>" {
+        return actual
+            .as_u64()
+            .is_some_and(|ms| (MIN_EPOCH_MS..=9_007_199_254_740_991).contains(&ms));
+    }
     let Some(text) = actual.as_str() else {
         return placeholder == "<any>";
     };

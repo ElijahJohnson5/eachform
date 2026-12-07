@@ -317,6 +317,13 @@ async fn serve(mut stream: TcpStream, script: Arc<Script>, state: Arc<Mutex<Stat
     for (name, value) in mac {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
+    // Extra headers (e.g. `x-eachform-guard-attestation`), sent as they are.
+    for (name, value) in answer["headers"].as_object().into_iter().flatten() {
+        head.push_str(&format!(
+            "{name}: {}\r\n",
+            value.as_str().unwrap_or_default()
+        ));
+    }
     head.push_str("\r\n");
     let _ = stream.write_all(head.as_bytes()).await;
     let _ = stream.write_all(&body).await;

@@ -49,6 +49,8 @@ export interface RuntimeAnswer {
   readonly path?: string;
   /** Pad the body with trailing spaces (still the same JSON) to this many bytes. */
   readonly padTo?: number;
+  /** Extra response headers (e.g. `x-eachform-guard-attestation`), sent as they are. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 /** A request as the scripted runtime received it, and whether its signature verified. */
@@ -186,7 +188,11 @@ export async function startScriptedRuntime(options: {
           'x-eachform-key-id': 'other-key',
         };
       }
-      response.writeHead(status, { 'content-type': 'application/json', ...macHeaders });
+      response.writeHead(status, {
+        'content-type': 'application/json',
+        ...answer.headers,
+        ...macHeaders,
+      });
       response.end(bytes);
     });
   });

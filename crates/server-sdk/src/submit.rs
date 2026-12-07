@@ -11,11 +11,15 @@
 //! (409 with the current record on conflict; a transport retry of the same attempt counts as
 //! done) → 200 with the refreshed panel.
 //!
-//! Buttons and a form's `thenAction` trigger host actions, which the Rust SDK does not run yet
-//! (DF-6): such a submit is refused `unavailable`, and nothing is written.
+//! A button press calls its host action; a form's `thenAction` is authorized before the write
+//! and runs after it (`submit_actions.rs`). An action's own refusal is its problem (before the
+//! write: nothing written, no panel); a failure after the write carries the refreshed panel.
 
 use bytes::Bytes;
-use eachform_protocol::{Document, ResolvedPanel, parse_document, validate_value};
+use eachform_protocol::values::EvalScope;
+use eachform_protocol::{
+    Document, ResolvedPanel, TriggerKind, UiNode, parse_document, validate_value,
+};
 use http::Response;
 use serde_json::{Map, Value, json};
 
@@ -29,9 +33,10 @@ use crate::panel_checks::{CheckedPanel, authorize_record, check_panel};
 use crate::panels::{Scope, log_drop, refresh_panel, typed_panel};
 use crate::server::Inner;
 use crate::storage::StorageErrorCode;
+use crate::submit_actions::{finish, map_input, no_values, panel_call, prepare};
 use crate::submit_audit::{SubmitTrail, audit_submit, refuse};
 use crate::submit_values::{
-    RuleScope, attempt_tag, check_submission, find_form, same_write, storage_failure,
+    RuleScope, attempt_tag, check_submission, find_button, find_form, same_write, storage_failure,
 };
 
 /// Largest submit body: the protocol's `submit-request` pre-parse limit.
@@ -56,10 +61,9 @@ pub(crate) fn text<'b>(body: &'b Map<String, Value>, key: &str) -> &'b str {
 }
 
 pub(crate) fn object<'b>(body: &'b Map<String, Value>, key: &str) -> &'b Map<String, Value> {
-    static EMPTY: std::sync::OnceLock<Map<String, Value>> = std::sync::OnceLock::new();
     body.get(key)
         .and_then(Value::as_object)
-        .unwrap_or_else(|| EMPTY.get_or_init(Map::new))
+        .unwrap_or_else(|| no_values())
 }
 
 /// `{ panel }`, validated as a `submit-response`.
@@ -152,19 +156,47 @@ async fn submit<H: Send + Sync>(
     trail.panel_id = Some(panel.panel_id.clone());
     let scope = Scope::slot(inner, slot, &resolved, trace_id);
     let checked = checked_panel(&scope, &panel, value)?;
+    let idempotency_key = text(&body, "idempotencyKey");
     let Some(form_id) = body.get("formId").and_then(Value::as_str) else {
-        trail.trigger = body
-            .get("buttonId")
-            .and_then(Value::as_str)
-            .map(|id| ("button", id.to_owned()));
-        return Err(route_error(
-            "unavailable",
-            "buttons run host actions (DF-6)",
-        ));
+        let button_id = text(&body, "buttonId");
+        let Some(UiNode::Button {
+            id, action, input, ..
+        }) = find_button(&panel.tree.root, button_id)
+        else {
+            return Err(route_error("not_found", "no such button in the panel"));
+        };
+        trail.trigger = Some(("button", id.clone()));
+        // `data.*` inputs come from the SDK's own resolution of the panel, never the browser.
+        let rendered = refresh(&scope, value)
+            .await
+            .ok_or_else(|| route_error("not_found", "the panel does not render for this user"))?;
+        let data = rendered["data"].as_object().unwrap_or(no_values());
+        let input = map_input(input, &EvalScope::new(data, slot_context));
+        let call = panel_call(
+            &scope,
+            &panel.feature,
+            &panel.panel_id,
+            idempotency_key,
+            (TriggerKind::Button, id),
+        );
+        return match prepare(&scope, action, &input, call).await {
+            Ok(prepared) => finish(&scope, value, Some(prepared)).await,
+            Err(answer) => Ok(answer),
+        };
     };
-    let form = find_form(&panel.tree.root, form_id)
-        .filter(|f| !matches!(f, eachform_protocol::UiNode::Form { submit, .. } if submit.steps.is_some()))
-        .ok_or_else(|| route_error("not_found", "no such form in the panel"))?;
+    let Some(
+        form @ UiNode::Form {
+            submit: form_submit,
+            ..
+        },
+    ) = find_form(&panel.tree.root, form_id)
+    else {
+        return Err(route_error("not_found", "no such form in the panel"));
+    };
+    // Action sequences exist on pages only (the runtime refuses them in slot trees).
+    if form_submit.steps.is_some() {
+        return Err(route_error("not_found", "no such form in the panel"));
+    }
     trail.trigger = Some(("form", form_id.to_owned()));
 
     let rendered = refresh(&scope, value)
@@ -173,7 +205,7 @@ async fn submit<H: Send + Sync>(
     let values = check_submission(
         form,
         object(&body, "values"),
-        rendered["data"].as_object().unwrap_or(object(&body, "")),
+        rendered["data"].as_object().unwrap_or(no_values()),
         &RuleScope {
             slot: slot_context,
             now: rendered.get("now"),
@@ -185,95 +217,101 @@ async fn submit<H: Send + Sync>(
         trail.record = Some((target.collection.clone(), target.id.clone(), None));
     }
     let expected = body.get("expectedVersion");
-    let then_action = panel
-        .forms
-        .get(form_id)
-        .is_some_and(|f| f.then_action.is_some());
-    let Some(target) = target else {
-        if expected.is_some() {
+    let mut write = None;
+    if let Some(target) = &target {
+        let Some(expected) = expected else {
             return Err(route_error(
                 "bad_request",
-                "expectedVersion without saveRecord",
+                "expectedVersion is required to save a record",
             ));
-        }
-        if then_action {
-            return Err(route_error(
-                "unavailable",
-                "thenAction runs a host action (DF-6)",
-            ));
-        }
-        return submit_response(refresh(&scope, value).await.as_ref());
-    };
-    let Some(expected) = expected else {
+        };
+        let store = checked
+            .store
+            .as_ref()
+            .ok_or_else(|| route_error("unavailable", "storage is not configured"))?;
+        let records = store
+            .collection(&target.collection)
+            .map_err(|e| storage_failure(&e, form))?;
+        let body_values = Value::Object(values.clone());
+        let validated = records
+            .validate(&body_values)
+            .await
+            .map_err(|e| storage_failure(&e, form))?;
+        let rules = checked
+            .records
+            .ok_or_else(|| route_error("not_found", "records are not allowed in the slot"))?;
+        authorize_record(
+            &scope,
+            rules,
+            &panel.feature,
+            &target.collection,
+            &target.id,
+            RecordAccess::Write,
+        )
+        .await
+        .map_err(|why| {
+            if why.reason == "record_unauthorized" {
+                route_error("forbidden", "records.authorize refused the write")
+            } else {
+                route_error("unavailable", format!("records.authorize: {}", why.reason))
+            }
+        })?;
+        write = Some((records, body_values, validated, expected.as_u64()));
+    } else if expected.is_some() {
         return Err(route_error(
             "bad_request",
-            "expectedVersion is required to save a record",
-        ));
-    };
-    let expected = expected.as_u64();
-    let store = checked
-        .store
-        .as_ref()
-        .ok_or_else(|| route_error("unavailable", "storage is not configured"))?;
-    let records = store
-        .collection(&target.collection)
-        .map_err(|e| storage_failure(&e, form))?;
-    let body_values = Value::Object(values);
-    let validated = records
-        .validate(&body_values)
-        .await
-        .map_err(|e| storage_failure(&e, form))?;
-    let rules = checked
-        .records
-        .ok_or_else(|| route_error("not_found", "records are not allowed in the slot"))?;
-    authorize_record(
-        &scope,
-        rules,
-        &panel.feature,
-        &target.collection,
-        &target.id,
-        RecordAccess::Write,
-    )
-    .await
-    .map_err(|why| {
-        if why.reason == "record_unauthorized" {
-            route_error("forbidden", "records.authorize refused the write")
-        } else {
-            route_error("unavailable", format!("records.authorize: {}", why.reason))
-        }
-    })?;
-    if then_action {
-        return Err(route_error(
-            "unavailable",
-            "thenAction runs a host action (DF-6)",
+            "expectedVersion without saveRecord",
         ));
     }
-    let attempt = attempt_tag(text(&body, "idempotencyKey"));
-    let (version, replayed) = match records
-        .save(&target.id, &body_values, expected, Some(&attempt))
-        .await
-    {
-        Ok(written) => (Some(written.version), false),
-        Err(error) if error.code == StorageErrorCode::Conflict => {
-            let current = error.current.as_deref();
-            if !same_write(
-                current,
-                expected,
-                &resolved.context.actor.id,
-                &validated,
-                &attempt,
-            ) {
-                return Err(conflict(&scope, value, current, expected).await);
-            }
-            (current.map(|c| c.version), true)
+
+    // Authorize the action before anything is written: a refusal leaves no record behind.
+    let mut prepared = None;
+    if let Some(then) = &form_submit.then_action {
+        let input = map_input(
+            &then.input,
+            &EvalScope::new(no_values(), slot_context).with_form(&values),
+        );
+        let call = panel_call(
+            &scope,
+            &panel.feature,
+            &panel.panel_id,
+            idempotency_key,
+            (TriggerKind::Form, form_id),
+        );
+        match prepare(&scope, &then.name, &input, call).await {
+            Ok(action) => prepared = Some(action),
+            Err(answer) => return Ok(answer),
         }
-        Err(error) => return Err(storage_failure(&error, form)),
-    };
-    tracing::info!(trace_id, feature = %panel.feature, form = form_id, version, replayed, "eachform.submit.record_written");
-    trail.record = Some((target.collection.clone(), target.id.clone(), version));
-    let outcome = if replayed { "replayed" } else { "written" };
-    audit_submit(inner, trail, trace_id, outcome, None).await;
-    submit_response(refresh(&scope, value).await.as_ref())
+    }
+
+    if let (Some(target), Some((records, body_values, validated, expected))) = (&target, write) {
+        let attempt = attempt_tag(idempotency_key);
+        let (version, replayed) = match records
+            .save(&target.id, &body_values, expected, Some(&attempt))
+            .await
+        {
+            Ok(written) => (Some(written.version), false),
+            Err(error) if error.code == StorageErrorCode::Conflict => {
+                let current = error.current.as_deref();
+                if !same_write(
+                    current,
+                    expected,
+                    &resolved.context.actor.id,
+                    &validated,
+                    &attempt,
+                ) {
+                    return Err(conflict(&scope, value, current, expected).await);
+                }
+                (current.map(|c| c.version), true)
+            }
+            Err(error) => return Err(storage_failure(&error, form)),
+        };
+        tracing::info!(trace_id, feature = %panel.feature, form = form_id, version, replayed, "eachform.submit.record_written");
+        trail.record = Some((target.collection.clone(), target.id.clone(), version));
+        let outcome = if replayed { "replayed" } else { "written" };
+        audit_submit(inner, trail, trace_id, outcome, None).await;
+    }
+    finish(&scope, value, prepared).await
 }
 
 /// The submit route handler. Never fails: refusals are `application/problem+json`.

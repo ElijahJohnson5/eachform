@@ -23,6 +23,9 @@ export const OPERATION_FILES = [
   'submit.json',
   'storage.json',
   'regions.json',
+  'actions.json',
+  'sequences.json',
+  'guard-fleet.json',
 ] as const;
 
 /** The values case files (`values/`), by the `@eachform/protocol/values` function they check. */
@@ -99,8 +102,33 @@ export type OperationCall =
         readonly hook: string;
         readonly input: unknown;
         readonly traceId?: string;
+        /** Evaluate on this guard fleet member instead of the runtime. */
+        readonly member?: string;
+        /** Cancel the evaluation `before` it starts, or `during` its runtime call. */
+        readonly cancel?: 'before' | 'during';
       };
     }
+  | {
+      /** A host action invoked from host code (`invoke`), with the case's context. */
+      readonly invokeAction: {
+        readonly action: string;
+        readonly input: unknown;
+        readonly idempotencyKey: string;
+        readonly traceId?: string;
+      };
+    }
+  | {
+      readonly sweepActionResults: { readonly tenantId: string; readonly maxPages?: number };
+    }
+  | {
+      readonly attestGuardReadiness: {
+        readonly member: string;
+        readonly tenant: string;
+        readonly hook: string;
+        readonly challenge: string;
+      };
+    }
+  | { readonly openGuardAttestation: { readonly member: string; readonly token: string } }
   | { readonly health: Readonly<Record<string, never>> }
   | { readonly refreshInstallationIndex: Readonly<Record<string, never>> }
   | {
@@ -140,6 +168,8 @@ export interface ExpectedRequest {
   readonly headers: Readonly<Record<string, string>>;
   /** The body as JSON; the bytes sent are its RFC 8785 canonical form. Absent: no body. */
   readonly json?: unknown;
+  /** The exact body, for a body that is not the canonical form of `json` (a readiness request). */
+  readonly text?: string;
   /** The request signature with the suite's `signatureVector` values in place of the fresh ones. */
   readonly signature?: string;
 }
@@ -160,6 +190,8 @@ export interface OperationExpect {
   readonly store?: StoreState;
   /** The `submit-audit-event`s the host's sink received, in order (cases with a `store`). */
   readonly audit?: readonly unknown[];
+  /** The `action-audit-event`s the host's `onAudit` received, in order (cases with a `store`). */
+  readonly actionAudit?: readonly unknown[];
 }
 
 export interface OperationCase {
@@ -184,6 +216,10 @@ export interface OperationCase {
    * once). Default `arrival`.
    */
   readonly requestOrder?: 'arrival' | 'path';
+  /** Guard fleet members, each a runtime connection to the scripted runtime with the suite key. */
+  readonly guardFleet?: readonly string[];
+  /** Turns on the runtime warm-up probe at start (default off). */
+  readonly warmUp?: boolean;
   readonly runtime: readonly RuntimeAnswer[];
   readonly call: OperationCall;
   /** Generated. */
