@@ -1,8 +1,9 @@
 /**
  * The plan checker's pages (ADR-0015, ADR-0016): each page has its own slug and an authorable
- * surface (whose permissions it needs), navigation only where the surface has it and only when
- * no view reads the route context, view ids where a page has several views, and at most the
- * forms a page holds. Each view is checked by its kind: `check-resource-views.ts`,
+ * surface (whose own permissions it needs, possibly none; each view adds those of what it reads
+ * and calls, as the runtime checks them per page), navigation only where the surface has it and
+ * only when no view reads the route context, view ids where a page has several views, and at
+ * most the forms a page holds. Each view is checked by its kind: `check-resource-views.ts`,
  * `check-collection-views.ts`, `check-summary-views.ts` or `check-board-views.ts`.
  */
 

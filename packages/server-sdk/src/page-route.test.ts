@@ -175,15 +175,19 @@ describe('pageSurface registration', () => {
     expect(Object.hasOwn(plain.exportContract().bundle, 'pageSurfaces')).toBe(false);
   });
 
-  it('requires authorize and allowlisted resources covered by the surface permissions', () => {
+  it('requires authorize and registered allowlisted resources, whatever their permissions', () => {
     const register = registerOther;
     expect(register({ authorize: undefined })).toThrow(EachformConfigError);
-    expect(register({ resources: ['jobs.list'] })).toThrow(/permissions the slot does not require/);
     expect(register({ resources: ['jobs.missing'] })).toThrow(/is not registered/);
     expect(register({ navigation: { placement: 'Main Nav', description: 'x' } })).toThrow(
       /navigation must be/,
     );
     expect(register({})).not.toThrow();
+  });
+
+  it('allows a resource whose permissions the surface does not list', () => {
+    expect(registerOther({ permissions: [], resources: ['jobs.list'] })).not.toThrow();
+    expect(eachform.exportContract().bundle.pageSurfaces?.['other.page']?.permissions).toEqual([]);
   });
 });
 

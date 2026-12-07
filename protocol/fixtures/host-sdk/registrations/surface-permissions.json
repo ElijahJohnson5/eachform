@@ -1,0 +1,103 @@
+{
+  "description": "A slot and a page surface that list no permissions of their own but allow a resource and an action that need some: each allowlisted resource and action keeps its own permissions (granted per installation and checked by the runtime per panel and page), so the SDK accepts them, and both surfaces stay authorable.",
+  "appId": "surfaces",
+  "environment": "development",
+  "permissions": {
+    "jobs.read": { "description": "Read jobs" },
+    "notes.write": { "description": "Add notes to jobs" }
+  },
+  "register": [
+    {
+      "kind": "resource",
+      "name": "jobs.get",
+      "version": "1.0.0",
+      "description": "One job by id.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string", "maxLength": 200 }
+        }
+      },
+      "permissions": ["jobs.read"],
+      "catalog": {
+        "authorable": true,
+        "relationships": [{ "type": "names", "field": "/id", "entity": "job" }]
+      }
+    },
+    {
+      "kind": "action",
+      "name": "jobs.addNote",
+      "version": "1.0.0",
+      "description": "Adds an internal note to a job.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "note"],
+        "properties": {
+          "jobId": { "type": "string", "maxLength": 64 },
+          "note": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteId"],
+        "properties": { "noteId": { "type": "string" } }
+      },
+      "permissions": ["notes.write"],
+      "catalog": {
+        "authorable": true,
+        "effect": { "description": "Stores a note on the job, visible to staff only." }
+      }
+    },
+    {
+      "kind": "slot",
+      "name": "job.details.sidebar",
+      "version": "1.0.0",
+      "description": "Sidebar of the job details page.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": { "jobId": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      },
+      "permissions": [],
+      "resources": ["jobs.get"],
+      "actions": ["jobs.addNote"],
+      "accessClasses": {
+        "job-anchored": {
+          "description": "Records about a job, visible to whoever can see the job.",
+          "anchor": { "entity": "job", "context": "jobId" },
+          "operations": ["read", "list"]
+        }
+      },
+      "catalog": { "authorable": true, "meaning": "Shown beside the job's details." }
+    },
+    {
+      "kind": "pageSurface",
+      "name": "custom.page",
+      "version": "1.0.0",
+      "description": "A feature page under /custom/<slug>.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": { "jobId": { "type": "string", "maxLength": 64 } }
+      },
+      "permissions": [],
+      "resources": ["jobs.get"],
+      "actions": ["jobs.addNote"],
+      "navigation": { "placement": "main", "description": "The app's main navigation." },
+      "authorize": "allow",
+      "catalog": { "authorable": true, "meaning": "A page of its own in the app." }
+    }
+  ]
+}

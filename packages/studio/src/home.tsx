@@ -413,13 +413,22 @@ export function Home({
         </p>
       ) : null}
       <section className="ef-section" aria-labelledby={`${uid}-customizations`}>
-        <h2
-          id={`${uid}-customizations`}
-          className="ef-section__title"
-          {...(prompting ? {} : { 'data-screen-heading': true, tabIndex: -1 })}
-        >
-          Your customizations
-        </h2>
+        <div className="ef-section__head">
+          <h2
+            id={`${uid}-customizations`}
+            className="ef-section__title"
+            {...(prompting ? {} : { 'data-screen-heading': true, tabIndex: -1 })}
+          >
+            Your customizations
+          </h2>
+          {session.bootstrap.canDraft ? null : (
+            <p className="ef-hint" data-testid="studio-no-drafting">
+              {session.bootstrap.canPublish
+                ? 'You can publish, restore and turn off customizations here. Teammates who can draft make changes.'
+                : 'Your organization’s customizations and their history. Teammates who can draft and publish make changes.'}
+            </p>
+          )}
+        </div>
         {customizations.length === 0 ? (
           <p className="ef-empty">
             Nothing is customized yet.

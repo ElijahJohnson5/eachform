@@ -367,6 +367,7 @@ async fn a_blank_feature_is_drafted_through_the_engine_process() {
     let context = TrustedContext::new("tenant-a", Actor::new("admin_1", vec!["admin".to_owned()]));
     let author = StudioAuthor {
         context: context.clone(),
+        can_draft: true,
         can_publish: true,
     };
     let server = host()

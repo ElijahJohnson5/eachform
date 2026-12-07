@@ -147,14 +147,17 @@ export function StudioApp({
           },
           { signal: controller.signal },
         );
-        // Reported: off (`null`), or these features (`null`: any installed one).
-        const drafts = reported
-          ? read.authoring
-            ? read.authoring.features
-            : []
-          : (fallback.current ?? []);
+        // Reported: off (`null`), or these features (`null`: any installed one). Someone who may
+        // not draft gets no drafting at all, whatever the host's engine could do.
+        const drafts = !read.canDraft
+          ? []
+          : reported
+            ? read.authoring
+              ? read.authoring.features
+              : []
+            : (fallback.current ?? []);
         // New features of the organization's own: only when the relay says so.
-        const blank = reported && read.authoring !== null && read.authoring.blank;
+        const blank = read.canDraft && reported && read.authoring !== null && read.authoring.blank;
         setConnection({ kind: 'ready', bootstrap: read, authoring: drafts, blank });
       } catch (error) {
         if (controller.signal.aborted) return;

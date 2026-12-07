@@ -84,15 +84,16 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
   validateValue('contract-bundle', options.contract);
   const catalog: CapabilityCatalog = options.catalog;
   const contract = options.contract;
+  const words: TenantWords =
+    options.provider === undefined ? DEFAULT_TENANT_WORDS : { provider: options.provider };
   const plans = createEnginePlans({
     catalog,
     contract,
     plans: options.plans ?? [],
     fixtures: options.fixtures ?? [],
+    words,
   });
   const { pins } = plans;
-  const words: TenantWords =
-    options.provider === undefined ? DEFAULT_TENANT_WORDS : { provider: options.provider };
   const context = { catalog, contract, plans, words };
   const tools = catalogTools(catalog);
   const declaredRoles = new Set(Object.keys(catalog.roles ?? {}));
@@ -246,6 +247,7 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
             evaluate: plans.evaluate(conversation.feature),
             fixtures: plans.fixturesFor(conversation),
             blank,
+            words,
           });
       options.log?.('studio.authoring.candidate', {
         outcome: result.kind === 'build' ? 'build' : result.refusal.code,

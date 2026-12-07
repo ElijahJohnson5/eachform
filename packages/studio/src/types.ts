@@ -17,6 +17,11 @@ export interface Bootstrap {
   readonly contractDigest: string | null;
   /** The relay binding for this tenant and actor (absent from an older relay). */
   readonly instance?: string;
+  /**
+   * Whether this person may draft changes (the relay re-checks it). Without it Studio shows what
+   * is live and its history, and offers no way to start or change a draft.
+   */
+  readonly canDraft: boolean;
   /** Whether this person may publish and restore (the relay re-checks it). */
   readonly canPublish: boolean;
   /**

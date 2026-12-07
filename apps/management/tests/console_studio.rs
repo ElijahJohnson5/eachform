@@ -127,13 +127,18 @@ async fn owners_and_engineers_author_publishers_and_viewers_do_not(app: Applicat
         shown.assert_status(404);
     }
     let sessions = fake_plane::exchanges().len();
-    for user in [&fx.publisher, &fx.viewer] {
+    // A publisher uses Studio but may not draft (the relay re-checks it); a viewer gets nothing.
+    for (user, refusal) in [
+        (&fx.publisher, "studio_drafter_required"),
+        (&fx.viewer, "studio_author_required"),
+    ] {
         let draft = studio(&app, "POST", &studio_url(&acme, "drafts"), Some(user), None).await;
         draft.assert_status(403);
-        assert_eq!(code_of(&draft), "studio_author_required");
+        assert_eq!(code_of(&draft), refusal);
         let path = format!("authoring/conversations/{CONVERSATION}");
         let shown = studio(&app, "GET", &studio_url(&acme, &path), Some(user), None).await;
         shown.assert_status(403);
+        assert_eq!(code_of(&shown), refusal);
     }
     assert_eq!(
         fake_plane::exchanges().len(),
@@ -155,10 +160,12 @@ async fn owners_engineers_and_publishers_may_publish_and_it_is_checked_every_tim
     let fx = support::fixture().await;
     let acme = fx.organization.slug.clone();
 
-    for user in [&fx.owner, &fx.engineer, &fx.publisher] {
+    for (user, can_draft) in [(&fx.owner, true), (&fx.engineer, true), (&fx.publisher, false)] {
         let capabilities = studio(&app, "GET", &studio_url(&acme, "capabilities"), Some(user), None).await;
         capabilities.assert_ok();
         let body = capabilities.json();
+        // D8: Studio hides the prompt from a publisher.
+        assert_eq!(body["canDraft"], can_draft);
         assert_eq!(body["canPublish"], true);
         assert_eq!(body["tenantId"], fx.organization.id.to_string());
         assert_eq!(body["instance"], instance(&fx.organization, user));

@@ -62,6 +62,15 @@ The runtime refused queries and links in slot trees for the same reason.
   it would mean dropping that action from the slot (breaking the inspection panel) or weakening
   that rule, so Studio's changelog says why instead ("…, needed to show a panel in the sidebar of
   the job details page"). A read-only slot for tenant panels is the follow-up.
+  **Amended (DF-8c, 2026-12-06):** both host SDKs dropped that rule. A slot's or page surface's
+  allowlisted resources and actions must only be registered; each keeps its own permissions, which
+  the installation grants and the runtime checks per panel or page (it withholds one that reads
+  or calls something not granted). A surface's own `permissions` are what every panel or page
+  there needs whatever it reads, and may be empty; the catalog requires permissions only of
+  resources and actions. The reference sidebar still lists `inspections.write` (its contract is
+  unchanged); a host that wants read-only panels there can now list none (the Console's slots,
+  `custom.page` and `overview.main` do). Conformance: `contract.json`, "surfaces without
+  permissions of their own allow resources and actions that need some".
 - Forms in panels are not supported. Writing from a host page means linking to a feature page.
 
 ## Verification

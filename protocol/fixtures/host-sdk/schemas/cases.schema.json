@@ -740,7 +740,7 @@
           "$ref": "#/$defs/registrationsName"
         },
         "context": {
-          "description": "What the host's session resolves to, or null (no session). The Studio author is this context with `studio.canPublish`.",
+          "description": "What the host's session resolves to, or null (no session). The Studio author is this context with `studio.canPublish` and `studio.canDraft`.",
           "type": ["object", "null"]
         },
         "studio": {
@@ -749,6 +749,10 @@
           "required": ["canPublish"],
           "properties": {
             "canPublish": {
+              "type": "boolean"
+            },
+            "canDraft": {
+              "description": "Whether the author may draft changes; default true.",
               "type": "boolean"
             },
             "engine": {

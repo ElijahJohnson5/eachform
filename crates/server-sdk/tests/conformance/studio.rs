@@ -89,8 +89,10 @@ pub(crate) async fn studio_problems(test: &Value) -> Vec<String> {
     };
     let context = context_of(&test["context"]);
     let can_publish = settings["canPublish"].as_bool().unwrap_or(false);
+    let can_draft = settings["canDraft"].as_bool().unwrap_or(true);
     let author = context.clone().map(|context| StudioAuthor {
         context,
+        can_draft,
         can_publish,
     });
     let resolve_author = Arc::new(

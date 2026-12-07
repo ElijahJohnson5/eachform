@@ -105,14 +105,18 @@ async fn setup_twice_reuses_everything_and_leaves_other_tokens_alone(app: Applic
         .await?;
     assert_eq!(catalogs.len(), 1);
     assert_eq!(catalogs[0].contract_digest, digest);
-    // The catalog offers features.addNote to authors, and the environment's policy reviews
-    // every change (a page that adds notes included) until a provider says otherwise.
+    // The catalog offers features.addNote to authors; the environment's policy is Recommended
+    // with no action switched on, so a page that adds notes is reviewed
+    // (`console_setup_policy.rs`).
     assert_eq!(
         catalogs[0].catalog["capabilities"]["action:features.addNote"]["authorable"],
         true
     );
     let policy = app::actions::publish_policies::current(&environment).await?;
-    assert_eq!(policy.policy, eachform_server::protocol::review_everything_policy());
+    assert_eq!(policy.policy, eachform_server::protocol::recommended_policy(Vec::new()));
+    assert_eq!(first["policy"]["set"], true);
+    assert_eq!(second["policy"]["set"], false);
+    assert_eq!(second["policy"]["revision"], first["policy"]["revision"]);
 
     // One runtime credential for the Console's environment; the dev seed's CLI token untouched.
     assert_eq!(live_credentials("console runtime (development)").await, 1);

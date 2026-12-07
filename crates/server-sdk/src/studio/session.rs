@@ -1,7 +1,8 @@
 //! Who is using Studio, and a fresh single-use control-plane session for them: the TS relay's
 //! `open`. The host's `resolve_author` decides from its own session (an administrator, and
-//! whether they may publish); the instance header catches a page rendered for another tenant or
-//! actor; publishing re-checks `can_publish` now, whatever the page showed. Only then is the
+//! whether they may draft and publish); the instance header catches a page rendered for another
+//! tenant or actor; drafting re-checks `can_draft` and publishing `can_publish` now, whatever the
+//! page showed. Only then is the
 //! broker token exchanged for a session token, bound to that tenant and actor.
 
 use base64::Engine as _;
@@ -23,10 +24,15 @@ use crate::error::HostError;
 pub const STUDIO_INSTANCE_HEADER: &str = "x-eachform-studio-instance";
 
 /// Who is using Studio, as the host decides it on every request: the trusted context of a
-/// currently authorized administrator, and whether they may publish and restore.
+/// currently authorized administrator, whether they may draft changes, and whether they may
+/// publish and restore.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StudioAuthor {
     pub context: TrustedContext,
+    /// Whether this person may draft changes (authoring conversations and drafts). Without it,
+    /// Studio shows what is live and its history, and the relay refuses every drafting request
+    /// (403 `studio_drafter_required`), whatever the page showed.
+    pub can_draft: bool,
     /// Whether this person may publish (make a change live for the organization) and restore.
     /// Re-checked by the relay on every publish, restore and turn-off/on.
     pub can_publish: bool,
@@ -76,6 +82,7 @@ pub fn studio_instance_for(context: &TrustedContext) -> String {
 #[derive(Debug, Clone)]
 pub(crate) struct Session {
     pub(crate) context: TrustedContext,
+    pub(crate) can_draft: bool,
     pub(crate) can_publish: bool,
     pub(crate) token: String,
 }
@@ -89,11 +96,19 @@ fn upstream_error(status: u16) -> Failure {
     }
 }
 
+/// What a request needs of its author beyond using Studio at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Need {
+    Author,
+    Drafter,
+    Publisher,
+}
+
 /// The author of `request` and a fresh session for them, or the answer that refuses it.
 pub(crate) async fn open(
     relay: &StudioRelay,
     request: &http::Request<Bytes>,
-    require_publisher: bool,
+    need: Need,
 ) -> Result<Session, Failure> {
     let author = relay
         .resolve_author
@@ -122,7 +137,10 @@ pub(crate) async fn open(
     {
         return Err(Failure::code(409, "studio_context_changed"));
     }
-    if require_publisher && !author.can_publish {
+    if need == Need::Drafter && !author.can_draft {
+        return Err(Failure::code(403, "studio_drafter_required"));
+    }
+    if need == Need::Publisher && !author.can_publish {
         return Err(Failure::code(403, "studio_publisher_required"));
     }
     let nonce = format!("{}{}", relay.ids.nonce(), relay.ids.nonce());
@@ -158,19 +176,20 @@ pub(crate) async fn open(
         .ok_or_else(Failure::unavailable)?;
     Ok(Session {
         context: author.context,
+        can_draft: author.can_draft,
         can_publish: author.can_publish,
         token,
     })
 }
 
-/// A fresh session for the same tenant and actor as `context` (a write's own session: the host
+/// A fresh drafting session for the same tenant and actor as `context` (a turn's write: the host
 /// session may have changed meanwhile), or the failure the browser gets.
 pub(crate) async fn reopen(
     relay: &StudioRelay,
     request: &http::Request<Bytes>,
     context: &TrustedContext,
 ) -> Result<String, Failure> {
-    let session = open(relay, request, false).await?;
+    let session = open(relay, request, Need::Drafter).await?;
     if session.context.tenant_id == context.tenant_id
         && session.context.actor.id == context.actor.id
     {

@@ -1,20 +1,27 @@
 /**
  * Who is using Studio, as the host decides it: the host's `resolveAuthor` returns the trusted
- * context of a currently authorized administrator, and optionally whether that person may publish
- * (make a change live for the organization, or restore an earlier revision). Both come from the
- * host session on every request; nothing the browser sends can raise them.
+ * context of a currently authorized administrator, and optionally whether that person may draft
+ * changes and whether they may publish (make a change live for the organization, or restore an
+ * earlier revision). All of it comes from the host session on every request; nothing the browser
+ * sends can raise it.
  */
 import { createHash } from 'node:crypto';
 
 import type { TrustedContext } from './context.ts';
 
 /**
- * What `resolveAuthor` may return besides a bare {@link TrustedContext}: the context and the
- * person's publisher eligibility. `canPublish` defaults to `true`, so a host that returns only a
- * context keeps today's behavior (whoever may author may publish).
+ * What `resolveAuthor` may return besides a bare {@link TrustedContext}: the context and what the
+ * person may do. `canDraft` and `canPublish` default to `true`, so a host that returns only a
+ * context keeps today's behavior (whoever may use Studio may draft and publish).
  */
 export interface StudioAuthor {
   readonly context: TrustedContext;
+  /**
+   * Whether this person may draft changes (authoring conversations and drafts). Without it,
+   * Studio shows what is live and its history, and the relay refuses every drafting request
+   * (403 `studio_drafter_required`), whatever the page showed.
+   */
+  readonly canDraft?: boolean;
   /** Whether this person may publish and restore. Re-checked by the relay on every publish. */
   readonly canPublish?: boolean;
 }
@@ -22,6 +29,7 @@ export interface StudioAuthor {
 /** A resolved author, normalized. */
 export interface ResolvedAuthor {
   readonly context: TrustedContext;
+  readonly canDraft: boolean;
   readonly canPublish: boolean;
 }
 
@@ -29,10 +37,14 @@ export interface ResolvedAuthor {
 export function resolvedAuthor(value: TrustedContext | StudioAuthor | null): ResolvedAuthor | null {
   if (value === null || typeof value !== 'object') return null;
   if ('context' in value) {
-    // Only a literal `false` withholds publishing; anything else from a host keeps the default.
-    return { context: value.context, canPublish: value.canPublish !== false };
+    // Only a literal `false` withholds drafting or publishing; anything else keeps the default.
+    return {
+      context: value.context,
+      canDraft: value.canDraft !== false,
+      canPublish: value.canPublish !== false,
+    };
   }
-  return { context: value, canPublish: true };
+  return { context: value, canDraft: true, canPublish: true };
 }
 
 /**

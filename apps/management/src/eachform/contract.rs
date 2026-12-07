@@ -7,7 +7,8 @@
 //!   abilities and scoped to their organization; one action, `features.addNote`
 //!   (`notes.rs`), which pages of `custom.page` may call.
 //! - **Slots** on the feature page, the review page and the overview; the `custom.page`
-//!   surface; the main menu; the overview's `overview.main` region.
+//!   surface; the main menu; the overview's `overview.main` region. None lists permissions of
+//!   its own: a panel, page or layout needs exactly the permissions of what it reads and calls.
 //! - **Guard hooks** only on `publication.approve` and `installation.install`, evaluated inside
 //!   those writes' transactions (`guards.rs`).
 //! - **D4**: no hook and no region ever sits on a recovery path ([`RECOVERY_PATHS`]); the
@@ -65,16 +66,6 @@ pub const PERMISSIONS: [(&str, &str); 8] = [
         "See who belongs to the organization and their role (names only, no emails).",
     ),
     ("features.notes.write", "Add internal notes to a feature."),
-];
-
-const READ_PERMISSIONS: [&str; 7] = [
-    "apps.read",
-    "environments.read",
-    "features.read",
-    "installations.read",
-    "reviews.read",
-    "activity.read",
-    "members.read",
 ];
 
 /// Operations that remove a feature or let people back in (D4). A broken Console feature must
@@ -154,10 +145,6 @@ pub fn register(builder: EachformServerBuilder<ConsoleSession>) -> EachformServe
         .navigation("console.main", menu())
 }
 
-fn read_only() -> Vec<String> {
-    READ_PERMISSIONS.iter().map(|&name| name.to_owned()).collect()
-}
-
 fn resource_names() -> Vec<String> {
     RESOURCES.iter().map(|kind| kind.name().to_owned()).collect()
 }
@@ -233,7 +220,9 @@ fn slot(description: &str, context: Value) -> SlotOptions<ConsoleSession> {
         version: VERSION.to_owned(),
         description: description.to_owned(),
         context,
-        permissions: read_only(),
+        // None of their own: a panel needs the permissions of what it reads, each granted per
+        // installation and checked by the runtime per panel.
+        permissions: Vec::new(),
         resources: resource_names(),
         ..SlotOptions::default()
     }
@@ -244,7 +233,9 @@ fn custom_page() -> PageSurfaceOptions<ConsoleSession> {
         version: VERSION.to_owned(),
         description: "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, read and write feature records only through the app-records access class, and may add notes to a feature (features.addNote).".to_owned(),
         context: schemas::optional_app(),
-        permissions: read_only(),
+        // None of its own: a page needs the permissions of what it reads and calls, each granted
+        // per installation and checked by the runtime per page.
+        permissions: Vec::new(),
         resources: resource_names(),
         actions: vec![notes::ACTION.to_owned()],
         navigation: Some(PageNavigation {
@@ -298,7 +289,8 @@ fn overview() -> RegionOptions<ConsoleSession> {
         label: "Application overview".to_owned(),
         context: schemas::app(),
         blocks: vec!["needsAttention".to_owned(), "recentActivity".to_owned()],
-        permissions: read_only(),
+        // None of its own, as for the slots: a layout needs the permissions of what it reads.
+        permissions: Vec::new(),
         resources: resource_names(),
         catalog: Some(CatalogOptions {
             authorable: Some(true),

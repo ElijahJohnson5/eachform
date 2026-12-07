@@ -65,10 +65,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('Studio publisher eligibility (canPublish)', () => {
   it('defaults to publishing for a bare context and withholds it only on an explicit false', () => {
-    expect(resolvedAuthor(author)).toEqual({ context: author, canPublish: true });
-    expect(resolvedAuthor({ context: author })).toEqual({ context: author, canPublish: true });
+    const both = { context: author, canDraft: true, canPublish: true };
+    expect(resolvedAuthor(author)).toEqual(both);
+    expect(resolvedAuthor({ context: author })).toEqual(both);
     expect(resolvedAuthor({ context: author, canPublish: false })).toEqual({
-      context: author,
+      ...both,
       canPublish: false,
     });
     expect(resolvedAuthor(null)).toBeNull();
@@ -86,6 +87,7 @@ describe('Studio publisher eligibility (canPublish)', () => {
     expect(await answer.json()).toEqual({
       ...capabilities,
       instance: studioInstanceFor(author),
+      canDraft: true,
       canPublish: false,
       authoring: { features: ['equipment-management'], blank: true, places: [] },
       preview: { data: 'synthetic' },
@@ -155,5 +157,68 @@ describe('Studio publisher eligibility (canPublish)', () => {
       'features',
     ]);
     expect(listed.status).toBe(200);
+  });
+});
+
+/** A publisher the host does not let draft. */
+const publisher = async () => ({ context: author, canDraft: false });
+
+describe('Studio drafter eligibility (canDraft)', () => {
+  it('defaults to drafting and withholds it only on an explicit false', () => {
+    expect(resolvedAuthor({ context: author, canDraft: false })).toEqual({
+      context: author,
+      canDraft: false,
+      canPublish: true,
+    });
+  });
+
+  it('tells Studio the author may not draft, with authoring still on in the host', async () => {
+    const transport = stubTransport();
+    transport.mockResolvedValueOnce(session()).mockResolvedValueOnce(Response.json(capabilities));
+    const answer = await relay(publisher, { authoring: true, blank: true }).handle(get(), [
+      'capabilities',
+    ]);
+    expect(await answer.json()).toMatchObject({
+      canDraft: false,
+      canPublish: true,
+      authoring: { features: null, blank: true, places: [] },
+    });
+  });
+
+  it('refuses every drafting request before any exchange, whatever the page showed', async () => {
+    const transport = stubTransport();
+    const studio = relay(publisher, { authoring: true, blank: true });
+    const started = await studio.handle(post({ start: 'blank', name: 'Visits' }), [
+      'authoring',
+      'conversations',
+    ]);
+    const drafted = await studio.handle(
+      new Request(`${origin}/api/eachform/studio`, {
+        method: 'POST',
+        headers: { origin, 'x-eachform-request': '1' },
+      }),
+      ['drafts'],
+    );
+    for (const response of [started, drafted]) {
+      expect(response.status).toBe(403);
+      // oxlint-disable-next-line no-await-in-loop -- two responses
+      expect(await response.json()).toEqual({ code: 'studio_drafter_required' });
+    }
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('lets a non-drafter publish', async () => {
+    const transport = stubTransport();
+    transport
+      .mockResolvedValueOnce(session())
+      .mockResolvedValueOnce(
+        Response.json({ id: publication, state: 'awaiting_approval' }, { status: 201 }),
+      );
+    const requested = await relay(publisher).handle(post({ bindingDigest: digest }), [
+      'offers',
+      offer,
+      'publication',
+    ]);
+    expect(requested.status).toBe(201);
   });
 });

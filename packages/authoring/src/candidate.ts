@@ -19,6 +19,8 @@ import { featureLabel } from './feature-label.ts';
 import type { PreviewFixtures } from './fixtures.ts';
 import type { LoweredBundle } from './plan/lower.ts';
 import { loweredSource } from './plan/lowered-bundle.ts';
+import { capitalized } from './tenant-text.ts';
+import type { TenantWords } from './tenant-text.ts';
 import type { Evaluation } from './turn.ts';
 
 export interface CandidateInput {
@@ -34,6 +36,8 @@ export interface CandidateInput {
   readonly fixtures: PreviewFixtures | undefined;
   /** A new feature (ADR-0033): no base, nothing installed to compare (the relay sends no base). */
   readonly blank?: boolean;
+  /** The host's name in what the administrator reads. */
+  readonly words: TenantWords;
 }
 
 const refuse = (code: string, message: string): AuthoringCandidateResponse => ({
@@ -44,6 +48,7 @@ const refuse = (code: string, message: string): AuthoringCandidateResponse => ({
 /** The pinned build input of draft `draftVersion`, or why it cannot be built now. */
 export function prepareCandidate(input: CandidateInput): AuthoringCandidateResponse {
   const { conversation, draftVersion, pins } = input;
+  const host = capitalized(input.words.provider);
   const { base, installed, draft } = conversation;
   if (draft === null) return refuse('no_draft', 'This conversation has no draft to build yet.');
   if (draft.version !== draftVersion) {
@@ -62,13 +67,13 @@ export function prepareCandidate(input: CandidateInput): AuthoringCandidateRespo
   if (conversation.pins.catalog !== pins.catalog || conversation.pins.contract !== pins.contract) {
     return refuse(
       'stale_catalog',
-      'FieldOps changed what features can use since this draft was written. Nothing was built; start a new conversation to continue.',
+      `${host} changed what features can use since this draft was written. Nothing was built; start a new conversation to continue.`,
     );
   }
   if (!input.fixtures) {
     return refuse(
       'no_fixtures',
-      `FieldOps has no sample data for ${featureLabel(conversation)}, so a build of it cannot be reviewed.`,
+      `${host} has no sample data for ${featureLabel(conversation)}, so a build of it cannot be reviewed.`,
     );
   }
   const evaluation = input.evaluate(draft.plan);

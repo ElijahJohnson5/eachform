@@ -76,15 +76,7 @@
       "description": "An entry in the Console's main menu (placement `main`)",
       "kind": "navigation",
       "name": "custom.page",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "relationships": [
         {
           "target": "pageSurface:custom.page",
@@ -101,15 +93,7 @@
       "kind": "pageSurface",
       "meaning": "A page of its own in the organization's Console, listed in its main menu, for every member of the organization; a page's audience can narrow it to roles. The context may name one of the organization's applications by slug.",
       "name": "custom.page",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "relationships": [
         {
           "target": "resource:apps.list",
@@ -297,15 +281,7 @@
       "description": "Beside a feature's page, under its status. The context names the application and the feature.",
       "kind": "slot",
       "name": "feature.details.sidebar",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "relationships": [
         {
           "target": "resource:apps.list",
@@ -346,15 +322,7 @@
       "description": "On an application's overview, above \"Needs your attention\". The context names the application.",
       "kind": "slot",
       "name": "overview.attention",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "relationships": [
         {
           "target": "resource:apps.list",
@@ -397,15 +365,7 @@
       "label": "Application overview",
       "meaning": "The body of one application's overview, for every member: what needs the provider's attention, then what tenants did lately. A layout may reorder these two blocks, put them in columns and add read-only content around them.",
       "name": "overview.main",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "relationships": [
         {
           "target": "resource:apps.list",
@@ -454,15 +414,7 @@
       "description": "Beside a publication request, next to Approve and Refuse. The context names the application, the environment and the request.",
       "kind": "slot",
       "name": "review.request.sidebar",
-      "permissions": [
-        "apps.read",
-        "environments.read",
-        "features.read",
-        "installations.read",
-        "reviews.read",
-        "activity.read",
-        "members.read"
-      ],
+      "permissions": [],
       "relationships": [
         {
           "target": "resource:apps.list",
@@ -500,7 +452,7 @@
     }
   },
   "catalogVersion": 2,
-  "contract": "sha256:286ec0e35740c0527af4bad7c9b92d295d07befd9463ed84d21b571012904306",
+  "contract": "sha256:9baf173250651dd4a994c76956dbdb3efdb4721541da41a6ee9b637fb2a3ac9f",
   "diagnostics": [],
   "environment": "development",
   "renderer": {

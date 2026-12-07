@@ -1,3 +1,4 @@
+import { digestJson } from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { HOST, check, codes } from './check-test-support.ts';
@@ -166,6 +167,33 @@ describe('checkPlan', () => {
     expect(extra.diagnostics.find((d) => d.code === 'plan.permission.unused')?.severity).toBe(
       'warning',
     );
+  });
+
+  it('asks a page on a surface without permissions only for what it reads', () => {
+    // A surface's own permissions are what every page there needs; each read brings its own
+    // (the runtime checks each page read's resource permissions against the installation).
+    const catalog = structuredClone(HOST.catalog);
+    const surface = catalog.capabilities['pageSurface:custom.page'];
+    if (surface) surface.permissions = [];
+    const pins = { catalog: digestJson(catalog), contract: HOST.contractDigest };
+    const reads = check(
+      (plan) => {
+        plan.pins = pins;
+      },
+      { catalog },
+    );
+    expect(reads.ok).toBe(true);
+    const missing = check(
+      (plan) => {
+        plan.pins = pins;
+        plan.permissions = [];
+      },
+      { catalog },
+    );
+    expect(codes(missing)).toEqual(
+      expect.arrayContaining(['plan.permission.missing /pages/list/view/source/resource']),
+    );
+    expect(codes(missing)).not.toContain('plan.permission.missing /pages/list/surface');
   });
 
   it('refuses two pages with one slug and a schema-invalid plan', () => {

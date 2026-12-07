@@ -130,23 +130,23 @@ describe('a Studio-published base', () => {
       [
         { ...base, plan: null },
         'base_missing',
-        'Studio cannot refine revision 1.1.0 (your Studio draft 1) of Equipment management: the saved plan of your Studio draft 1 is not on record. Nothing was changed and your installed revision keeps running. Restore a revision your provider published, or ask your FieldOps provider to publish this change as a revision, then start a new conversation.',
+        'Studio cannot refine revision 1.1.0 (your Studio draft 1) of Equipment management: the saved plan of your Studio draft 1 is not on record. Nothing was changed and your installed revision keeps running. Restore a revision your provider published, or ask your provider to publish this change as a revision, then start a new conversation.',
       ],
       [
         { ...base, plan: tampered },
         'base_mismatch',
-        'Studio cannot refine revision 1.1.0 (your Studio draft 1) of Equipment management: the saved plan of your Studio draft 1 does not match the installed build (plan digest). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your FieldOps provider to check it.',
+        'Studio cannot refine revision 1.1.0 (your Studio draft 1) of Equipment management: the saved plan of your Studio draft 1 does not match the installed build (plan digest). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your provider to check it.',
       ],
       [
         // A plan that has its recorded digest but does not lower to the installed manifest.
         { ...base, plan: tampered, origin: { ...base.origin, planDigest: digestJson(tampered) } },
         'base_mismatch',
-        'Studio cannot refine revision 1.1.0 (your Studio draft 1) of Equipment management: the saved plan of your Studio draft 1 does not match the installed build (manifest digest). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your FieldOps provider to check it.',
+        'Studio cannot refine revision 1.1.0 (your Studio draft 1) of Equipment management: the saved plan of your Studio draft 1 does not match the installed build (manifest digest). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your provider to check it.',
       ],
       [
         { ...base, plan: otherPins, origin: { ...base.origin, planDigest: digestJson(otherPins) } },
         'base_pins_changed',
-        'Revision 1.1.0 (your Studio draft 1) of Equipment management was written for an earlier version of what FieldOps offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask your FieldOps provider for a revision of the current version, or restore one, then start a new conversation.',
+        'Revision 1.1.0 (your Studio draft 1) of Equipment management was written for an earlier version of what your provider offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask your provider for a revision of the current version, or restore one, then start a new conversation.',
       ],
       [
         {

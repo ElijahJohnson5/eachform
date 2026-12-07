@@ -13,14 +13,15 @@ policy. DF-8a gave a Rust host the relay and the engine process; DF-8b mounts th
 | --------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Studio relay    | `crates/server-sdk/src/studio/`                 | `{base}/studio/...` on `handle` / `handle_streaming`, enabled by `.studio(StudioOptions)`. Same browser behavior as the TS relay (`studio.json`) |
 | Engine process  | `packages/authoring/src/serve/`, `packages/cli` | `eachform authoring serve`: the authoring engine over loopback, signed requests, MAC'd answers, bounded turns read by long poll                  |
-| Conformance     | `protocol/fixtures/host-sdk/studio.json`        | 48 cases: refusals, `canPublish`, error mapping, turn events, live preview; TS and Rust runners both pass                                        |
+| Conformance     | `protocol/fixtures/host-sdk/studio.json`        | 51 cases: refusals, `canPublish`, `canDraft`, error mapping, turn events, live preview; TS and Rust runners both pass                            |
 | End-to-end test | `crates/server-sdk/tests/studio_engine.rs`      | The Rust relay drives a real engine process from blank to a saved draft, streamed, against a fake control plane                                  |
 
 ## Who (D8)
 
 |                                                             | Owner | Engineer | Publisher | Viewer |
 | ----------------------------------------------------------- | :---: | :------: | :-------: | :----: |
-| Sees **Customize** and the drawer; drafts (`authoring/…`)   |  yes  |   yes    |    no     |   no   |
+| Sees **Customize** and the drawer                           |  yes  |   yes    |    no     |   no   |
+| `canDraft`: drafts (`authoring/…`, `drafts`), the prompt    |  yes  |   yes    |    no     |   no   |
 | `canPublish`: publish, restore, turn off/on                 |  yes  |   yes    |    yes    |   no   |
 | **Customize** page under Settings (`/orgs/{org}/customize`) |  yes  |   yes    |    yes    | `404`  |
 
@@ -29,8 +30,11 @@ of the organization the URL names, never anything the browser says. The adapter 
 `orgs/{org}`, so it hands the relay a `StudioCaller` request extension (user, organization, and
 the request's Laravel context); `resolve_author` looks the membership up again on every call,
 including a turn's later calls after the request is over, so a demotion takes effect on the next
-call. Paths below `studio/authoring/` and `studio/drafts` need owner or engineer; every other
-Studio path needs owner, engineer or publisher. The author context is the membership role, then
+call. Owners, engineers and publishers are Studio authors; `canDraft` is owner or engineer and
+`canPublish` owner, engineer or publisher (DF-8c). The relay re-checks `canDraft` on every drafting
+call (`authoring/…`, `POST drafts`, `GET drafts/{id}`) and refuses `403 studio_drafter_required`;
+Studio's bootstrap carries it, so a publisher's Customize page shows the customizations, their
+history and publishing, with no prompt and no **Change** (D8). The author context is the membership role, then
 `admin` (the relay requires `admin`; the Console's own authorizers keep checking the membership
 role, so live preview reads as the member). A signed-in non-member, an unknown organization and a
 URL with no organization get the slot route's uniform `404`; a guest gets `403`.
@@ -120,29 +124,25 @@ Then, in Chromium (Playwright 1.65.1), as `owner@acme.test`:
 5. The provider (`owner@eachform.test`) sees it in the `console` app's **Reviews**: "Acme Field
    Software wants to publish Application directory 1.0.0".
 
-**It went to review, not live.** The Console's own publish policy for `development` is
-**Review everything** (D5: the Console starts at review, like any provider's environment before it
-picks a preset), so no rule lets a new feature or page go live on its own. Switching the
-`console` app's policy to **Recommended** would publish a new page within what the Console exposed
-on its own.
+**It went to review, not live.** The Console's own publish policy for `development` was then
+**Review everything**, so no rule let a new feature or page go live on its own. Since DF-8c
+`console:setup` sets **Recommended** (no action switched on, D5), so a new page within what the
+Console exposes now goes live on its own; one that uses `features.addNote`, and any guard, still
+waits for review (`apps/management/tests/console_setup_policy.rs`).
 
 The first publish attempt was refused with `no_fixtures` ("FieldOps has no sample data for
 Application directory, so a build of it cannot be reviewed."): the engine had no preview fixtures
-for the Console. `console.preview.json` fixed it; the message still names the reference app
-(`packages/authoring/src/candidate.ts`, a gap below).
+for the Console. `console.preview.json` fixed it. Since DF-8c the engine names the host it is
+given, or says "your provider" (`eachform authoring serve` gives none).
 
 Screenshots of this run are not committed (they show seeded dev data only).
 
 ## Gaps
 
-- **Authoring per author.** Studio's `capabilities` say whether authoring is available, not whether
-  this author may draft, so a publisher's Customize page shows the "What do you want to change?"
-  box and the relay answers `403` when they start. `@eachform/studio` has no option to hide
-  authoring; the SDK could report `authoring: false` for an author the host refuses.
 - **One origin.** `StudioOptions.allowed_origin` is a single origin; the Console uses the first of
   `EACHFORM_CONSOLE_ALLOWED_ORIGINS` (or `APP_URL`).
 - **Session revocation mid-turn.** A turn's later calls re-check the membership, not the session.
-- **Engine wording.** `candidate.ts` says "FieldOps" in the `no_fixtures` and `stale_catalog`
-  refusals whatever the host is.
+- **Engine host name.** `eachform authoring serve` has no option for the host's name, so the
+  Console's engine says "your provider" rather than "Eachform".
 - **mise.** `console:dev`'s description should mention the engine; a `console:studio-engine` task
   is not needed while `console:dev` starts it.

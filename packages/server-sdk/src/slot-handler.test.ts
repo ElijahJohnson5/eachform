@@ -582,12 +582,6 @@ describe('slot resource allowlist registration', () => {
   const BOTH = ['jobs.read', 'customers.export'];
   it.each<[string, unknown, string[], RegExp]>([
     ['an unregistered resource', ['jobs.get'], BOTH, /jobs\.get is not registered/],
-    [
-      'a resource needing a permission the slot does not require',
-      ['customers.export'],
-      ['jobs.read'],
-      /needs permissions the slot does not require \(customers\.export\)/,
-    ],
     ['a duplicate', ['customers.export', 'customers.export'], BOTH, /listed twice/],
     ['a string instead of an array', 'customers.export', BOTH, /must be an array/],
     ['a non-string name', [1], BOTH, /must be an array/],
@@ -602,6 +596,12 @@ describe('slot resource allowlist registration', () => {
     server.slot('job.details.sidebar', allowlistSlot(['customers.export'], ['customers.export']));
     const exported = JSON.stringify(server.exportContract().bundle.slots);
     expect(exported).not.toContain('resources');
+  });
+
+  it('accepts a resource needing permissions the slot does not list (granted per resource)', () => {
+    const server = allowlistRegistry();
+    server.slot('job.details.sidebar', allowlistSlot(['customers.export'], []));
+    expect(server.exportContract().bundle.slots['job.details.sidebar']?.permissions).toEqual([]);
   });
 });
 

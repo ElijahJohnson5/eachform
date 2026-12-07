@@ -1344,6 +1344,425 @@
       }
     },
     {
+      "name": "surfaces without permissions of their own allow resources and actions that need some",
+      "registrations": "surface-permissions",
+      "expect": {
+        "contract": {
+          "digest": "sha256:d39996848154fb84ededfc1c5f79452448b1c56b0bb9d7ba5441fb939d0582d5",
+          "bundle": {
+            "actions": {
+              "jobs.addNote": {
+                "description": "Adds an internal note to a job.",
+                "input": "action.jobs.addNote.input",
+                "output": "action.jobs.addNote.output",
+                "permissions": ["notes.write"],
+                "version": "1.0.0"
+              }
+            },
+            "appId": "surfaces",
+            "components": {},
+            "environment": "development",
+            "hooks": {},
+            "pageSurfaces": {
+              "custom.page": {
+                "context": "pageSurface.custom.page.context",
+                "description": "A feature page under /custom/<slug>.",
+                "permissions": [],
+                "version": "1.0.0"
+              }
+            },
+            "permissions": {
+              "jobs.read": {
+                "description": "Read jobs"
+              },
+              "notes.write": {
+                "description": "Add notes to jobs"
+              }
+            },
+            "protocolVersion": 1,
+            "resources": {
+              "jobs.get": {
+                "description": "One job by id.",
+                "input": "resource.jobs.get.input",
+                "output": "resource.jobs.get.output",
+                "permissions": ["jobs.read"],
+                "version": "1.0.0"
+              }
+            },
+            "schemas": {
+              "action.jobs.addNote.input": {
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "maxLength": 64,
+                    "type": "string"
+                  },
+                  "note": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": ["jobId", "note"],
+                "type": "object"
+              },
+              "action.jobs.addNote.output": {
+                "additionalProperties": false,
+                "properties": {
+                  "noteId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["noteId"],
+                "type": "object"
+              },
+              "pageSurface.custom.page.context": {
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "maxLength": 64,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "resource.jobs.get.input": {
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": ["jobId"],
+                "type": "object"
+              },
+              "resource.jobs.get.output": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "title"],
+                "type": "object"
+              },
+              "slot.job.details.sidebar.context": {
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": ["jobId"],
+                "type": "object"
+              }
+            },
+            "slots": {
+              "job.details.sidebar": {
+                "context": "slot.job.details.sidebar.context",
+                "description": "Sidebar of the job details page.",
+                "permissions": [],
+                "version": "1.0.0"
+              }
+            }
+          }
+        },
+        "catalog": {
+          "digest": "sha256:0dc2c64217839a173fa5a685894160f6e9e1b7f6de5f8034992154ee364f1950",
+          "catalog": {
+            "appId": "surfaces",
+            "capabilities": {
+              "action:jobs.addNote": {
+                "authorable": true,
+                "description": "Adds an internal note to a job.",
+                "effect": {
+                  "description": "Stores a note on the job, visible to staff only.",
+                  "idempotency": "key",
+                  "transactional": false
+                },
+                "kind": "action",
+                "name": "jobs.addNote",
+                "permissions": ["notes.write"],
+                "relationships": [],
+                "schemas": {
+                  "input": "action.jobs.addNote.input",
+                  "output": "action.jobs.addNote.output"
+                },
+                "version": "1.0.0"
+              },
+              "navigation:custom.page": {
+                "authorable": true,
+                "description": "The app's main navigation. (placement `main`)",
+                "kind": "navigation",
+                "name": "custom.page",
+                "permissions": [],
+                "relationships": [
+                  {
+                    "target": "pageSurface:custom.page",
+                    "type": "opens"
+                  }
+                ],
+                "schemas": {},
+                "version": "1.0.0"
+              },
+              "pageSurface:custom.page": {
+                "authorable": true,
+                "description": "A feature page under /custom/<slug>.",
+                "kind": "pageSurface",
+                "meaning": "A page of its own in the app.",
+                "name": "custom.page",
+                "permissions": [],
+                "relationships": [
+                  {
+                    "target": "resource:jobs.get",
+                    "type": "reads"
+                  },
+                  {
+                    "target": "action:jobs.addNote",
+                    "type": "triggers"
+                  }
+                ],
+                "schemas": {
+                  "context": "pageSurface.custom.page.context"
+                },
+                "version": "1.0.0"
+              },
+              "resource:jobs.get": {
+                "authorable": true,
+                "description": "One job by id.",
+                "kind": "resource",
+                "name": "jobs.get",
+                "permissions": ["jobs.read"],
+                "relationships": [
+                  {
+                    "entity": "job",
+                    "field": "/id",
+                    "type": "names"
+                  }
+                ],
+                "schemas": {
+                  "input": "resource.jobs.get.input",
+                  "output": "resource.jobs.get.output"
+                },
+                "version": "1.0.0"
+              },
+              "slot:job.details.sidebar": {
+                "authorable": true,
+                "description": "Sidebar of the job details page.",
+                "kind": "slot",
+                "meaning": "Shown beside the job's details.",
+                "name": "job.details.sidebar",
+                "permissions": [],
+                "relationships": [
+                  {
+                    "target": "resource:jobs.get",
+                    "type": "reads"
+                  },
+                  {
+                    "target": "action:jobs.addNote",
+                    "type": "triggers"
+                  }
+                ],
+                "schemas": {
+                  "context": "slot.job.details.sidebar.context"
+                },
+                "version": "1.0.0"
+              }
+            },
+            "catalogVersion": 2,
+            "contract": "sha256:d39996848154fb84ededfc1c5f79452448b1c56b0bb9d7ba5441fb939d0582d5",
+            "diagnostics": [],
+            "environment": "development",
+            "renderer": {
+              "nodes": [
+                "stack",
+                "text",
+                "badge",
+                "alert",
+                "keyValue",
+                "when",
+                "form",
+                "checkbox",
+                "input",
+                "select",
+                "dateInput",
+                "dateTimeInput",
+                "moneyInput",
+                "textArea",
+                "referenceSelect",
+                "list",
+                "button",
+                "link",
+                "summary",
+                "board",
+                "hostBlock",
+                "columns",
+                "menu"
+              ],
+              "pageNodes": [
+                "stack",
+                "text",
+                "badge",
+                "alert",
+                "keyValue",
+                "when",
+                "form",
+                "checkbox",
+                "input",
+                "select",
+                "dateInput",
+                "dateTimeInput",
+                "moneyInput",
+                "textArea",
+                "referenceSelect",
+                "list",
+                "link",
+                "summary",
+                "board",
+                "menu"
+              ],
+              "uiTree": 1
+            },
+            "schemas": {
+              "action.jobs.addNote.input": {
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "maxLength": 64,
+                    "type": "string"
+                  },
+                  "note": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": ["jobId", "note"],
+                "type": "object"
+              },
+              "action.jobs.addNote.output": {
+                "additionalProperties": false,
+                "properties": {
+                  "noteId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["noteId"],
+                "type": "object"
+              },
+              "pageSurface.custom.page.context": {
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "maxLength": 64,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "resource.jobs.get.input": {
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": ["jobId"],
+                "type": "object"
+              },
+              "resource.jobs.get.output": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "title"],
+                "type": "object"
+              },
+              "slot.job.details.sidebar.context": {
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": ["jobId"],
+                "type": "object"
+              }
+            },
+            "storage": {
+              "expressions": ["conditions", "computed"],
+              "fieldTypes": [
+                "boolean",
+                "enum",
+                "integer",
+                "number",
+                "string",
+                "date",
+                "dateTime",
+                "longText",
+                "money",
+                "reference"
+              ],
+              "limits": {
+                "boardCardFields": 5,
+                "boardColumns": 12,
+                "boardMoves": 12,
+                "collections": 16,
+                "fieldsPerCollection": 64,
+                "formsPerPage": 4,
+                "indexes": 4,
+                "listLimit": 50,
+                "maxRecordBytes": 65536,
+                "maxRecordsPerTenant": 1000000,
+                "summaryGroupTop": 12,
+                "summaryGroups": 2,
+                "summaryTiles": 6,
+                "textLength": 500,
+                "viewsPerPage": 4,
+                "whereFields": 2
+              },
+              "surfaces": {
+                "custom.page": {
+                  "accessClasses": {}
+                },
+                "job.details.sidebar": {
+                  "accessClasses": {
+                    "job-anchored": {
+                      "anchor": {
+                        "context": "jobId",
+                        "entity": "job"
+                      },
+                      "description": "Records about a job, visible to whoever can see the job.",
+                      "operations": ["list", "read"]
+                    }
+                  }
+                }
+              },
+              "viewKinds": ["action", "board", "create", "detail", "edit", "list", "summary"]
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "a slot allowing an unregistered resource is refused",
       "registrations": "refused-unregistered-resource",
       "expect": {

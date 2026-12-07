@@ -28,12 +28,22 @@ function readAuthoring(value: unknown): Bootstrap['authoring'] | undefined {
 }
 
 /**
- * The relay's capabilities answer. An older relay sends no `canPublish` (publishing allowed, as
- * before) and no `authoring` (taken from the host's `authoring` prop instead, `undefined` here).
+ * The relay's capabilities answer. An older relay sends no `canDraft` or `canPublish` (drafting
+ * and publishing allowed, as before) and no `authoring` (taken from the host's `authoring` prop
+ * instead, `undefined` here).
  */
 export function readBootstrap(value: unknown): Bootstrap | undefined {
   if (!isRecord(value)) return undefined;
-  const { appId, environmentId, tenantId, actorId, contractDigest, instance, canPublish } = value;
+  const {
+    appId,
+    environmentId,
+    tenantId,
+    actorId,
+    contractDigest,
+    instance,
+    canDraft,
+    canPublish,
+  } = value;
   const authoring = readAuthoring(value['authoring']);
   if (
     typeof appId !== 'string' ||
@@ -42,6 +52,7 @@ export function readBootstrap(value: unknown): Bootstrap | undefined {
     typeof actorId !== 'string' ||
     (contractDigest !== null && typeof contractDigest !== 'string') ||
     (instance !== undefined && typeof instance !== 'string') ||
+    (canDraft !== undefined && typeof canDraft !== 'boolean') ||
     (canPublish !== undefined && typeof canPublish !== 'boolean') ||
     authoring === undefined
   ) {
@@ -54,6 +65,7 @@ export function readBootstrap(value: unknown): Bootstrap | undefined {
     actorId,
     contractDigest,
     ...(typeof instance === 'string' ? { instance } : {}),
+    canDraft: canDraft !== false,
     canPublish: canPublish !== false,
     authoring,
     // Live only when the relay says so; anything else (or nothing) keeps sample data.

@@ -14,16 +14,28 @@ use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use std::sync::Mutex;
 use support::fake_guards::{self, Guard};
 use support::*;
+use tempfile::TempDir;
 
 /// The Console's own environment, by a fixed id the app is configured with.
 const CONSOLE_ENVIRONMENT: &str = "0190f0f0-0000-7000-8000-00000000c0de";
 
-/// The test keys' trust root, as a file `EACHFORM_TRUST_ROOT_FILE` can name.
+/// The directory holding the trust root file, until the test that configured it takes it
+/// (and deletes it when it ends, panics included).
+static TRUST_DIR: Mutex<Option<TempDir>> = Mutex::new(None);
+
+/// The test keys' trust root, as a file `EACHFORM_TRUST_ROOT_FILE` can name. The Console reads
+/// it when the host is first resolved, inside the test, so the test holds its directory.
 fn trust_root_file() -> String {
-    let path = std::env::temp_dir().join(format!("eachform-console-trust-{}.json", std::process::id()));
+    let dir = tempfile::Builder::new()
+        .prefix("eachform-console-trust-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("trust-root.json");
     std::fs::write(&path, serde_json::to_vec(&app::testing::trust_root()).unwrap()).unwrap();
+    *TRUST_DIR.lock().unwrap() = Some(dir);
     path.to_string_lossy().into_owned()
 }
 
@@ -98,6 +110,7 @@ async fn console_index(app: &Application) -> Value {
 
 #[laravel::test(app = with_index)]
 async fn a_proved_outage_lets_an_install_through(app: Application) -> laravel::Result<()> {
+    let _trust_dir = TRUST_DIR.lock().unwrap().take();
     let _disk = laravel::storage::fake("s3")?;
     console::start().await;
     let fx = fixture().await;

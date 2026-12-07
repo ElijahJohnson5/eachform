@@ -178,7 +178,8 @@ let server = builder
     .studio(StudioOptions {
         allowed_origin: "https://console.example.com".into(),
         control_plane: StudioControlPlane { url, broker_token, ca_file: None },
-        // From your own session, never from the browser; `can_publish` gates every publish.
+        // From your own session, never from the browser; `can_draft` gates every drafting
+        // request and `can_publish` every publish.
         resolve_author: Arc::new(|request: &http::Request<Bytes>| Ok(author_of(request))),
         authoring: Some(StudioAuthoringOptions {
             engine: StudioEngine::new("http://127.0.0.1:8790", "relay-1", engine_secret_hex),
@@ -197,10 +198,12 @@ let response = server.handle_streaming(request, &resolver).await; // body: Eachf
 is the opaque id a host renders into its Studio page (`x-eachform-studio-instance`).
 
 **Who holds what.** The relay keeps everything that needs authority: `resolve_author` (the
-trusted context and `can_publish`, on every request), the same-origin, CSRF and instance checks, a
-fresh single-use control-plane session per call (the broker token never leaves the host), the
-conversation's tenant check, the turn lease (renewed every 30 s), the compare-and-set save (one
-rebase on `stale_draft`), the `can_publish` re-check on publish, restore and turn off/on, and live
+trusted context, `can_draft` and `can_publish`, on every request), the same-origin, CSRF and
+instance checks, a fresh single-use control-plane session per call (the broker token never leaves
+the host), the conversation's tenant check, the turn lease (renewed every 30 s), the
+compare-and-set save (one rebase on `stale_draft`), the `can_draft` re-check on every authoring
+and draft request (403 `studio_drafter_required`; the bootstrap's `canDraft` tells Studio to hide
+drafting), the `can_publish` re-check on publish, restore and turn off/on, and live
 preview, which reads only authorable resources as the admin. The engine gets the checked
 conversation, the admin's message and edits; it answers with a draft, a refusal or a build and
 never sees a token, a record or preview data. Its contract and catalog digests must equal this

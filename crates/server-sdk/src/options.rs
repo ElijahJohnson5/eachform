@@ -234,12 +234,14 @@ pub struct SlotOptions<H> {
     pub description: String,
     /// Slot context JSON Schema (what the page passes, e.g. `{ jobId }`).
     pub context: Value,
-    /// Permissions a panel here may need; every allowlisted resource's and action's permissions
-    /// must be among them.
+    /// Permissions every panel here needs, whatever it reads or calls; may be empty.
     pub permissions: Vec<String>,
-    /// Resources panels may read (registered before the slot).
+    /// Resources panels may read (registered before the slot). Each keeps its own permissions,
+    /// which need not be among the slot's: the runtime withholds a panel reading a resource
+    /// whose permissions its installation was not granted.
     pub resources: Vec<String>,
-    /// Actions panels may trigger (registered before the slot).
+    /// Actions panels may trigger (registered before the slot; their permissions as for
+    /// resources).
     pub actions: Vec<String>,
     /// Feature-owned records.
     pub records: Option<SlotRecords<H>>,
@@ -278,11 +280,13 @@ pub struct PageSurfaceOptions<H> {
     pub description: String,
     /// Page context JSON Schema.
     pub context: Value,
-    /// Permissions a page may need.
+    /// Permissions every page here needs, whatever it reads or calls; may be empty.
     pub permissions: Vec<String>,
-    /// Resources pages may read.
+    /// Resources pages may read. Each keeps its own permissions, which need not be among the
+    /// surface's: the runtime withholds a page reading a resource whose permissions its
+    /// installation was not granted.
     pub resources: Vec<String>,
-    /// Actions pages may trigger.
+    /// Actions pages may trigger (their permissions as for resources).
     pub actions: Vec<String>,
     /// Feature-owned records.
     pub records: Option<SlotRecords<H>>,
@@ -342,9 +346,9 @@ pub struct RegionOptions<H> {
     pub context: Value,
     /// Registered blocks a layout may place (1-16).
     pub blocks: Vec<String>,
-    /// Permissions.
+    /// Permissions every layout here needs, whatever it reads; may be empty.
     pub permissions: Vec<String>,
-    /// Resources a layout may read.
+    /// Resources a layout may read (each with its own permissions, as for slots).
     pub resources: Vec<String>,
     /// Access classes (list and read only).
     pub access_classes: Vec<(String, AccessClassOptions<H>)>,

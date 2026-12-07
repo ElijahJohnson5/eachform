@@ -9,7 +9,8 @@
 //! 3. Every other organization mapped as a tenant (its UUID is the `tenantId`), or only the
 //!    `--tenant` ones. Run it again after new organizations sign up.
 //! 4. The Console's contract and catalog, exported from the same registrations the Console
-//!    serves, registered and activated.
+//!    serves, registered and activated, and the environment's publish policy: Recommended, unless
+//!    a person has saved another (`console_setup_policy.rs`).
 //! 5. A runtime credential scoped to that environment, minted once (`--rotate-runtime-credential`
 //!    replaces it). It never touches other credentials, such as `eachform:seed-dev`'s.
 //! 6. The feature storage role (the user of `EACHFORM_STORAGE_DATABASE_URL`, default
@@ -31,7 +32,7 @@ use serde_json::{Value, json};
 use crate::actions::access::{Member, Trace};
 use crate::actions::{catalogs, contracts, credentials, environments};
 use crate::config::console_features::ConsoleFeatures;
-use crate::console::{console_setup_studio, console_storage_role};
+use crate::console::{console_setup_policy, console_setup_studio, console_storage_role};
 use crate::eachform::host;
 use crate::models::{Credential, Environment, Membership, Organization, Role, User};
 use crate::support::errors::RegistryError;
@@ -92,6 +93,7 @@ pub async fn console_setup(
         }
     };
     let contract = pin_contract(&member, &trace, &config).await?;
+    let policy = console_setup_policy::recommend(&member, &trace, &config, &environment).await?;
     let token = runtime_credential(&member, &trace, &environment, rotate_runtime_credential).await?;
     let storage = console_storage_role::ensure(config.storage_database_url.as_deref()).await?;
     let studio = if studio {
@@ -111,6 +113,7 @@ pub async fn console_setup(
         "environment": { "id": environment.id, "name": environment.name },
         "tenants": tenants,
         "contract": contract,
+        "policy": policy,
         "runtimeToken": token,
         "studio": studio,
         "storage": storage.as_ref().map_or_else(|why| json!({ "error": why }), Clone::clone),
@@ -292,6 +295,7 @@ fn print(console: &mut Console, result: &Value, json: bool) {
         "Tenants mapped: {tenants}. Contract: {}.",
         text(&result["contract"]["digest"])
     ));
+    console.line(console_setup_policy::describe(&result["policy"]));
     console.line(format!(
         "EACHFORM_CONSOLE_ENVIRONMENT_ID={}",
         text(&result["environment"]["id"])

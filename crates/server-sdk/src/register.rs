@@ -234,36 +234,24 @@ pub(crate) fn register_component<H>(
     commit(registry, &label, record, |r| &mut r.components)
 }
 
-/// Resource and action allowlists: each registered before the surface, each listed once, and
-/// (unless `surface_permissions` is `None`) its permissions among the surface's.
+/// Resource and action allowlists: each registered before the surface and listed once. Each
+/// keeps its own permissions, which need not be among the surface's: an installation is granted
+/// them separately, and the runtime withholds a panel or page whose resources or actions its
+/// installation was not granted.
 pub(crate) fn allowlist(
     label: &str,
     kind: &str,
     names: &[String],
-    registered: &dyn Fn(&str) -> Option<Vec<String>>,
-    surface_permissions: Option<&[String]>,
+    registered: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<String>, ConfigError> {
     let mut allowed: Vec<String> = Vec::new();
     for name in names {
         if allowed.contains(name) {
             return fail(format!("{label}: {kind} {name} is listed twice"));
         }
-        let Some(permissions) = registered(name) else {
+        if !registered(name) {
             return fail(format!(
                 "{label}: {kind} {name} is not registered (register {kind}s before the slots that use them)"
-            ));
-        };
-        let missing: Vec<&str> = surface_permissions.map_or_else(Vec::new, |granted| {
-            permissions
-                .iter()
-                .filter(|p| !granted.contains(p))
-                .map(String::as_str)
-                .collect()
-        });
-        if !missing.is_empty() {
-            return fail(format!(
-                "{label}: {kind} {name} needs permissions the slot does not require ({}); add them to the slot's permissions",
-                missing.join(", ")
             ));
         }
         allowed.push(name.clone());
@@ -296,20 +284,12 @@ pub(crate) fn register_slot<H>(
     assert_new(registry.slot(name).is_some(), &label)?;
     let context = compile_schema(&options.context, &format!("{label} context"))?;
     let permissions = options.permissions.clone();
-    let resources = allowlist(
-        &label,
-        "resource",
-        &options.resources,
-        &|n| registry.resource(n).map(|r| r.permissions.clone()),
-        Some(&permissions),
-    )?;
-    let actions = allowlist(
-        &label,
-        "action",
-        &options.actions,
-        &|n| registry.action(n).map(|a| a.permissions.clone()),
-        Some(&permissions),
-    )?;
+    let resources = allowlist(&label, "resource", &options.resources, &|n| {
+        registry.resource(n).is_some()
+    })?;
+    let actions = allowlist(&label, "action", &options.actions, &|n| {
+        registry.action(n).is_some()
+    })?;
     let records = slot_records(&label, options.records.as_ref())?;
     let classes = access_classes(
         &label,

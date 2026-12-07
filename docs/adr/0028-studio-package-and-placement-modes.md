@@ -61,6 +61,10 @@ job page) without giving it their router. Who may publish is the host's decision
    literal `false` withholds publishing. The relay reports it in `capabilities` and re-checks it
    on every publication and rollback. A refusal is a 403 `studio_publisher_required` before any
    session exchange. Studio hides Publish and Restore and says "Ask an admin to publish".
+   Amended in DF-8c: `canDraft` works the same way for drafting (`{ context, canDraft }`, only a
+   literal `false` withholds it). The relay reports it in `capabilities` and re-checks it on every
+   authoring and draft request (403 `studio_drafter_required`); Studio hides the prompt box and
+   every way to start or change a draft, and keeps what is live and its history.
 7. **Connection problems are one full-screen state** with one action (Try again, or Reload
    Studio after the organization changed in another tab). Studio refreshes when the tab regains
    focus, so a stale tab is refused (409 `studio_context_changed`) and cleared before it can act.

@@ -17,15 +17,7 @@
           {
             "op": "replace",
             "path": "/permissions",
-            "value": [
-              "activity.read",
-              "apps.read",
-              "environments.read",
-              "features.read",
-              "installations.read",
-              "members.read",
-              "reviews.read"
-            ]
+            "value": ["apps.read"]
           },
           {
             "op": "replace",

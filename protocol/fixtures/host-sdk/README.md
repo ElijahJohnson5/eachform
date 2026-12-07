@@ -183,8 +183,9 @@ a scripted control plane and a scripted authoring engine. `server.allowedOrigins
 Studio origin. A case gives:
 
 - `registrations` and `context` as above. The Studio author is `context` (`null`: no session)
-  with `studio.canPublish`.
-- `studio`: `canPublish`; `engine` (authoring on: the scripted engine below), `features`,
+  with `studio.canPublish` and `studio.canDraft`.
+- `studio`: `canPublish`; `canDraft` (default `true`: a non-drafter's authoring and draft
+  requests are 403 `studio_drafter_required` before any session); `engine` (authoring on: the scripted engine below), `features`,
   `blank`; `preview` (live preview through the server's own preview).
 - `sessions` (optional): `{status}`: the session exchange refuses with it. Otherwise each
   `POST sessions` with the broker token gets a fresh token (`session-token-<n>`).
@@ -280,6 +281,11 @@ Things the cases pin that are easy to get wrong:
   member. Never an outage: any 4xx (401 included) and every MACed 200, including the runtime's
   own `unavailable` outcomes.
 - Registration order matters: a slot refuses a resource that is not registered yet.
+- A slot's or page surface's allowlisted resources and actions need only be registered: each
+  keeps its own permissions, which need not be among the surface's (the runtime withholds a
+  panel or page whose installation was not granted them). A surface's own `permissions` may be
+  empty, and the catalog still offers it to authoring; only resources and actions need
+  permissions to be authorable (`surface-permissions`).
 - The catalog's `renderer.nodes` and `pageNodes` lists derive from the protocol's UI-tree schema;
   they change when the protocol adds a node.
 - Values: text orders by UTF-16 code unit, not code point or locale; text length limits count code
@@ -306,7 +312,7 @@ Things the cases pin that are easy to get wrong:
 
 | Case kind                                                              | Status                                   |
 | ---------------------------------------------------------------------- | ---------------------------------------- |
-| Contract bundle and catalog, bytes and digests                         | done (2 cases), Rust digest cross-check  |
+| Contract bundle and catalog, bytes and digests                         | done (3 cases), Rust digest cross-check  |
 | Refused registrations                                                  | done (3 cases)                           |
 | Signed slot request per trusted context                                | done                                     |
 | Signed guard request (fixed and fresh trace id, `$ref`, big numbers)   | done                                     |
@@ -332,12 +338,12 @@ Things the cases pin that are easy to get wrong:
 | Action idempotency: replays, `unknown`, quota, sweep                   | done; Rust passes all, also on Postgres  |
 | Board moves and step sequences (journal, partial outcomes, retries)    | done (24 cases); Rust passes all         |
 | Guard fleet: member guards, receipts, readiness, cancellation, warm-up | done (19 cases); Rust passes all         |
-| Studio relay: refusals, canPublish, errors, turn events, live preview  | done (48 cases); Rust passes all         |
+| Studio relay: refusals, canPublish, canDraft, errors, turns, preview   | done (51 cases); Rust passes all         |
 
-Pass counts (DF-8a): the TS runner passes all 525 tests (every case in every file). The Rust
+Pass counts (DF-8c): the TS runner passes all 530 tests (every case in every file). The Rust
 runner (`crates/server-sdk/tests/conformance`) passes every operation case: runtime-calls 12,
 fail-closed 39, installation-index 25, handlers 16, pages 44, submit 39, storage 16, regions 21,
-actions 29, sequences 24, guard-fleet 19, studio 48, plus the 5 contract cases; the cases with a
+actions 29, sequences 24, guard-fleet 19, studio 51, plus the 6 contract cases; the cases with a
 `store` also on Postgres. The values files run in `crates/protocol` (all 158).
 
 ## Out of scope

@@ -1,4 +1,5 @@
 mod console_setup;
+mod console_setup_policy;
 mod console_setup_studio;
 mod console_storage_role;
 mod inspire;

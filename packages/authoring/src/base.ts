@@ -27,6 +27,7 @@ import { featureLabel } from './feature-label.ts';
 import { checkPlan } from './plan/check.ts';
 import { lowerPlan } from './plan/lower.ts';
 import type { LoweredBundle } from './plan/lower.ts';
+import type { TenantWords } from './tenant-text.ts';
 
 /** A base plan the engine may refine, with its lowering. */
 export interface KnownBase {
@@ -77,6 +78,8 @@ export interface BaseResolverOptions {
   readonly pins: { readonly catalog: string; readonly contract: string };
   /** The host's provider plans with pages, by the manifest digest of their lowering. */
   readonly providerPlans: ReadonlyMap<string, KnownBase>;
+  /** The host's name in what the administrator reads. */
+  readonly words: TenantWords;
 }
 
 /** Resolves (and verifies) the base plan of a conversation. */
@@ -84,6 +87,7 @@ export function createBaseResolver(
   options: BaseResolverOptions,
 ): (conversation: AuthoringConversation) => BaseResolution {
   const { catalog, contract, pins, providerPlans } = options;
+  const { provider } = options.words;
   const checked = new Map<string, KnownBase | string>();
 
   /** The checked lowering of a plan with this digest, or what is wrong with it. */
@@ -116,7 +120,7 @@ export function createBaseResolver(
         ? { ok: true, base: offered }
         : refuse(
             'base_unknown',
-            `Studio cannot refine revision ${base.version} of ${named}: its feature plan is not available to Studio. Ask your provider to make it available.`,
+            `Studio cannot refine revision ${base.version} of ${named}: its feature plan is not available to Studio. Ask ${provider} to make it available.`,
           );
     }
     const { origin } = base;
@@ -125,12 +129,12 @@ export function createBaseResolver(
     const mismatch = (what: string) =>
       refuse(
         'base_mismatch',
-        `Studio cannot refine revision ${label} of ${named}: the saved plan of your Studio draft ${origin.draftVersion} does not match the installed build (${what}). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your FieldOps provider to check it.`,
+        `Studio cannot refine revision ${label} of ${named}: the saved plan of your Studio draft ${origin.draftVersion} does not match the installed build (${what}). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask ${provider} to check it.`,
       );
     if (base.plan === null) {
       return refuse(
         'base_missing',
-        `Studio cannot refine revision ${label} of ${named}: the saved plan of your Studio draft ${origin.draftVersion} is not on record. Nothing was changed and your installed revision keeps running. Restore a revision your provider published, or ask your FieldOps provider to publish this change as a revision, then start a new conversation.`,
+        `Studio cannot refine revision ${label} of ${named}: the saved plan of your Studio draft ${origin.draftVersion} is not on record. Nothing was changed and your installed revision keeps running. Restore a revision ${provider} published, or ask ${provider} to publish this change as a revision, then start a new conversation.`,
       );
     }
     if (digestJson(base.plan) !== origin.planDigest) return mismatch('plan digest');
@@ -144,7 +148,7 @@ export function createBaseResolver(
     ) {
       return refuse(
         'base_pins_changed',
-        `Revision ${label} of ${named} was written for an earlier version of what FieldOps offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask your FieldOps provider for a revision of the current version, or restore one, then start a new conversation.`,
+        `Revision ${label} of ${named} was written for an earlier version of what ${provider} offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask ${provider} for a revision of the current version, or restore one, then start a new conversation.`,
       );
     }
     const known = lowered(base.plan, origin.planDigest, feature);

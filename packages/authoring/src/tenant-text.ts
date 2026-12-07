@@ -45,7 +45,9 @@ interface Said {
 
 type Phrase = (words: TenantWords) => Said;
 
-const capitalized = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+/** `text` starting a sentence ("your provider" → "Your provider"). */
+export const capitalized = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 const GUARD: Phrase = ({ provider }) => ({
   text: 'Studio can’t add rules that block an action in the app yet.',

@@ -32,6 +32,7 @@ pub mod guard_rollouts;
 pub mod guard_suites;
 pub mod installation_checks;
 pub mod installation_history;
+pub mod installation_recovery;
 pub mod installation_rules;
 pub mod installation_switches;
 pub mod installations;
