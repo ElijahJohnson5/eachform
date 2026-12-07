@@ -217,7 +217,9 @@ export const consoleComponents: Partial<HostComponents> = {
       id={id}
       type={type}
       size="sm"
-      variant="outline"
+      // A form's submit reads like the Console's own forms; an action trigger stays quiet.
+      variant={type === 'submit' ? 'default' : 'outline'}
+      className="w-fit"
       aria-disabled={pending || undefined}
       aria-describedby={describedBy}
       dir="auto"
