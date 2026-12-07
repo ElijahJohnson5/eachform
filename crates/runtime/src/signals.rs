@@ -79,6 +79,11 @@ pub(crate) fn hangup() -> Option<Hangup> {
 
 #[cfg(all(test, unix))]
 mod tests {
+    #![allow(
+        clippy::expect_used,
+        reason = "test helpers; clippy.toml's allow-*-in-tests only covers #[test] fns"
+    )]
+
     use std::process::Command;
     use std::time::Duration;
 
