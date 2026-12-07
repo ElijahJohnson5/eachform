@@ -2,13 +2,15 @@
 //! `registrations.ts` does for the TS SDK.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use eachform_server::{
-    AccessCall, AccessClassOptions, ActionOptions, Anchor, Authorization, BoxFuture,
-    CatalogOptions, CatalogRelationship, ComponentOptions, EachformServerBuilder, GuardErrorCodes,
-    HookOptions, HostError, NavEntry, NavPages, NavigationOptions, PageCall, PageNavigation,
-    PageSurfaceOptions, RecordAccess, RecordCall, RegionOptions, ResourceCall, ResourceHandler,
-    ResourceOptions, SlotOptions, SlotRecords, WritableAnchor, protocol_schema,
+    AccessCall, AccessClassOptions, ActionCall, ActionHandler, ActionOptions, ActionRunner, Anchor,
+    Authorization, BoxFuture, CatalogOptions, CatalogRelationship, ComponentOptions,
+    EachformServerBuilder, GuardErrorCodes, HookOptions, HostError, NavEntry, NavPages,
+    NavigationOptions, PageCall, PageNavigation, PageSurfaceOptions, RecordAccess, RecordCall,
+    RegionOptions, ResourceCall, ResourceHandler, ResourceOptions, SlotOptions, SlotRecords,
+    WritableAnchor, protocol_schema,
 };
 use serde_json::{Map, Value, json};
 
@@ -203,6 +205,56 @@ impl ResourceHandler<Host> for ScriptedResource {
     }
 }
 
+/// What the runner learns from the server's host callbacks: how many stalled (an `authorize:
+/// never` or `runs: never` that started), so it moves the deadline clock only then.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Driver {
+    pub(crate) stalled: Arc<AtomicUsize>,
+}
+
+impl Driver {
+    pub(crate) fn stalled(&self) -> usize {
+        self.stalled.load(Ordering::SeqCst)
+    }
+
+    /// A future that never resolves, after telling the runner a callback stalled.
+    fn stall<T>(&self) -> impl Future<Output = T> + use<T> {
+        self.stalled.fetch_add(1, Ordering::SeqCst);
+        std::future::pending()
+    }
+}
+
+/// An action as a registrations document scripts it.
+struct ScriptedAction {
+    authorize: String,
+    runs: String,
+    value: Value,
+    driver: Driver,
+}
+
+impl ActionHandler<Host> for ScriptedAction {
+    fn authorize<'a>(
+        &'a self,
+        _call: &'a ActionCall<'a, Host>,
+    ) -> BoxFuture<'a, Result<Authorization, HostError>> {
+        if self.authorize == "never" {
+            return Box::pin(self.driver.stall());
+        }
+        Box::pin(std::future::ready(verdict(Some(&self.authorize))))
+    }
+
+    fn run<'a>(
+        &'a self,
+        _call: &'a ActionCall<'a, Host>,
+    ) -> BoxFuture<'a, Result<Value, HostError>> {
+        match self.runs.as_str() {
+            "never" => Box::pin(self.driver.stall()),
+            "throw" => Box::pin(std::future::ready(Err("conformance: run throws".into()))),
+            _ => Box::pin(std::future::ready(Ok(self.value.clone()))),
+        }
+    }
+}
+
 /// Members each registration kind may have; anything else fails the run loudly.
 fn known_members(kind: &str) -> &'static [&'static str] {
     match kind {
@@ -214,6 +266,7 @@ fn known_members(kind: &str) -> &'static [&'static str] {
             "timeoutMs",
             "authorize",
             "run",
+            "runs",
         ],
         "hook" => &["input", "deadlineMs", "errorCodes"],
         "slot" => &[
@@ -261,11 +314,14 @@ fn check_members(entry: &Value) {
             "registration member {kind}.{key} is not covered by the Rust runner"
         );
     }
-    // Members that only drive DF-6 behavior (action `run`, region `modes`) have no Rust option
-    // yet; the contract carries neither.
+    // Region `modes` drive the TS SDK's preview modes only; the contract does not carry them.
 }
 
-fn register(builder: EachformServerBuilder<Host>, entry: &Value) -> EachformServerBuilder<Host> {
+fn register(
+    builder: EachformServerBuilder<Host>,
+    entry: &Value,
+    driver: &Driver,
+) -> EachformServerBuilder<Host> {
     check_members(entry);
     let name = str_of(entry, "name");
     let version = str_of(entry, "version").to_owned();
@@ -293,17 +349,27 @@ fn register(builder: EachformServerBuilder<Host>, entry: &Value) -> EachformServ
             options.catalog = catalog;
             builder.resource(name, options)
         }
-        "action" => builder.action(
-            name,
-            ActionOptions {
+        "action" => {
+            let handler = ScriptedAction {
+                authorize: opt_str(entry, "authorize").unwrap_or_else(|| "allow".to_owned()),
+                runs: opt_str(entry, "runs").unwrap_or_else(|| "return".to_owned()),
+                value: entry.get("run").cloned().unwrap_or_else(|| json!({})),
+                driver: driver.clone(),
+            };
+            let mut runner = ActionRunner::new(handler);
+            if let Some(timeout) = entry.get("timeoutMs").and_then(Value::as_u64) {
+                runner = runner.timeout_ms(timeout);
+            }
+            let options = ActionOptions {
                 version,
                 description,
                 input: schema(&entry["input"]),
                 output: schema(&entry["output"]),
                 permissions: strings(entry.get("permissions")),
                 catalog,
-            },
-        ),
+            };
+            builder.action_with(name, options, runner)
+        }
         "hook" => {
             let codes = entry.get("errorCodes");
             builder.hook(
@@ -418,6 +484,11 @@ fn register(builder: EachformServerBuilder<Host>, entry: &Value) -> EachformServ
 
 /// A builder holding every declaration and registration of `document`.
 pub(crate) fn builder_for(document: &Value) -> EachformServerBuilder<Host> {
+    builder_with(document, &Driver::default())
+}
+
+/// [`builder_for`], its host callbacks reporting to `driver`.
+pub(crate) fn builder_with(document: &Value, driver: &Driver) -> EachformServerBuilder<Host> {
     let mut builder = eachform_server::EachformServer::<Host>::builder(
         str_of(document, "appId"),
         str_of(document, "environment"),
@@ -441,7 +512,7 @@ pub(crate) fn builder_for(document: &Value) -> EachformServerBuilder<Host> {
         );
     }
     for entry in document["register"].as_array().into_iter().flatten() {
-        builder = register(builder, entry);
+        builder = register(builder, entry, driver);
     }
     builder
 }

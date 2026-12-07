@@ -29,7 +29,7 @@ use crate::store::Backend;
 use crate::support::{read_json, str_of, suite_dir};
 
 const CONTRACT_FILE: &str = "contract.json";
-const OPERATION_FILES: [&str; 8] = [
+const OPERATION_FILES: [&str; 9] = [
     "runtime-calls.json",
     "fail-closed.json",
     "installation-index.json",
@@ -38,6 +38,7 @@ const OPERATION_FILES: [&str; 8] = [
     "submit.json",
     "storage.json",
     "regions.json",
+    "actions.json",
 ];
 /// Value-function cases, run by `crates/protocol` (the functions live there): listed, never
 /// silently skipped.
@@ -259,6 +260,11 @@ async fn regions() {
     operation_file("regions.json").await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn actions() {
+    operation_file("actions.json").await;
+}
+
 /// Every case with a `store`, on `PostgresStorage` in a scratch schema of the compose Postgres
 /// (`mise run infra:up`): the Rust SDK on Postgres leaves the bytes the TS SDK leaves. Skipped,
 /// and says so, when no database is reachable.
@@ -275,7 +281,7 @@ async fn store_cases_on_postgres() {
     let scratch = std::sync::Arc::new(store::Scratch::create(pool, "rsconf").await);
     let backend = Backend::Postgres(std::sync::Arc::clone(&scratch));
     let outcome = tokio::spawn(async move {
-        for file in ["storage.json", "submit.json", "pages.json"] {
+        for file in ["storage.json", "submit.json", "pages.json", "actions.json"] {
             operation_file_on(file, &backend, |test| test.get("store").is_some()).await;
         }
     })

@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use crate::actions::idempotency::DEFAULT_MAX_ENTRIES_PER_TENANT;
+use crate::actions::{ActionAuditSink, ActionRunner, ActionsState};
 use crate::effects::{Clock, Ids, RandomIds, SystemClock};
 use crate::error::ConfigError;
 use crate::index::{IndexCache, InstallationIndexOptions};
@@ -25,7 +27,7 @@ use crate::submit_audit::{AuditSink, SubmitAuditSink};
 
 enum Registration<H> {
     Resource(String, ResourceOptions<H>),
-    Action(String, ActionOptions),
+    Action(String, ActionOptions, Option<ActionRunner<H>>),
     Hook(String, HookOptions),
     Slot(String, SlotOptions<H>),
     PageSurface(String, PageSurfaceOptions<H>),
@@ -54,6 +56,8 @@ pub struct EachformServerBuilder<H> {
     base_path: String,
     storage: Option<Arc<dyn StorageAdapter>>,
     audit: Option<AuditSink>,
+    action_audit: Option<Arc<dyn ActionAuditSink>>,
+    max_action_results: u64,
 }
 
 impl<H> std::fmt::Debug for EachformServerBuilder<H> {
@@ -83,9 +87,14 @@ impl<H> EachformServerBuilder<H> {
             base_path: DEFAULT_BASE_PATH.to_owned(),
             storage: None,
             audit: None,
+            action_audit: None,
+            max_action_results: DEFAULT_MAX_ENTRIES_PER_TENANT,
         }
     }
 }
+
+/// `Number.MAX_SAFE_INTEGER`: counts stay exact in every SDK.
+const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// `scheme://host[:port]` exactly, as browsers send `Origin`.
 fn is_origin(origin: &str) -> bool {
@@ -146,11 +155,43 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
         self
     }
 
-    /// Registers an action (contract only in this SDK version).
+    /// Registers an action's contract only: it is in the contract and catalog, and every call
+    /// answers `action_unavailable`. [`EachformServerBuilder::action_with`] makes it callable.
     #[must_use]
     pub fn action(mut self, name: impl Into<String>, options: ActionOptions) -> Self {
         self.registrations
-            .push(Registration::Action(name.into(), options));
+            .push(Registration::Action(name.into(), options, None));
+        self
+    }
+
+    /// Registers an action with the host's handler: callable from panels (buttons, a form's
+    /// `thenAction`, action steps) and host code ([`EachformServer::invoke`]). Calls need
+    /// feature storage (idempotency) and [`EachformServerBuilder::on_audit`].
+    #[must_use]
+    pub fn action_with(
+        mut self,
+        name: impl Into<String>,
+        options: ActionOptions,
+        runner: ActionRunner<H>,
+    ) -> Self {
+        self.registrations
+            .push(Registration::Action(name.into(), options, Some(runner)));
+        self
+    }
+
+    /// Where every action call is audited (protocol `action-audit-event`). Without it, actions
+    /// fail closed (`action_unavailable`).
+    #[must_use]
+    pub fn on_audit(mut self, sink: impl ActionAuditSink + 'static) -> Self {
+        self.action_audit = Some(Arc::new(sink));
+        self
+    }
+
+    /// Most stored action results per tenant (default 100,000): past it a call answers
+    /// `action_quota_exceeded` until expired results are swept.
+    #[must_use]
+    pub const fn max_action_results_per_tenant(mut self, max: u64) -> Self {
+        self.max_action_results = max;
         self
     }
 
@@ -291,6 +332,11 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 "basePath must be an absolute path such as {DEFAULT_BASE_PATH}"
             )));
         }
+        if !(1..=MAX_SAFE_INTEGER).contains(&self.max_action_results) {
+            return Err(ConfigError::new(
+                "max_action_results_per_tenant must be a positive safe integer",
+            ));
+        }
         let clock = self.clock.unwrap_or_else(|| Arc::new(SystemClock::new()));
         let ids = self.ids.unwrap_or_else(|| Arc::new(RandomIds));
         let runtime = match &self.runtime {
@@ -324,8 +370,8 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 Registration::Resource(name, options) => {
                     register_resource(&mut registry, &name, options)?
                 }
-                Registration::Action(name, options) => {
-                    register_action(&mut registry, &name, options)?
+                Registration::Action(name, options, runner) => {
+                    register_action(&mut registry, &name, options, runner)?;
                 }
                 Registration::Hook(name, options) => register_hook(&mut registry, &name, options)?,
                 Registration::Slot(name, options) => {
@@ -361,6 +407,7 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 base_path: self.base_path,
                 storage,
                 audit: self.audit,
+                actions: ActionsState::new(self.action_audit, self.max_action_results),
             }),
         })
     }

@@ -250,6 +250,53 @@ pub(crate) fn schema_registry_key(
     ])
 }
 
+/// `^[a-z][a-z0-9-]{0,31}$`: a system key namespace.
+fn is_namespace(value: &str) -> bool {
+    let mut bytes = value.bytes();
+    value.len() <= 32
+        && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// The prefix of a tenant's system keys in `namespace` (`<tenant>/_sys/<namespace>/`).
+pub(crate) fn system_prefix(
+    app_id: &str,
+    environment: &str,
+    tenant_id: &str,
+    namespace: &str,
+) -> Result<String, KeyError> {
+    let key = join(&[
+        &tenant_base(app_id, environment, tenant_id)?,
+        "_sys",
+        &segment("namespace", namespace, is_namespace)?,
+    ])?;
+    Ok(format!("{key}/"))
+}
+
+/// A tenant-scoped key for SDK internals outside feature collections (action results, sequence
+/// journals): `<tenant>/_sys/<namespace>/<parts…>`, 1 to 8 parts, each escaped like any segment.
+pub(crate) fn system_key(
+    app_id: &str,
+    environment: &str,
+    tenant_id: &str,
+    namespace: &str,
+    parts: &[&str],
+) -> Result<String, KeyError> {
+    if parts.is_empty() || parts.len() > 8 {
+        return Err(KeyError("segment"));
+    }
+    let mut segments = vec![
+        tenant_base(app_id, environment, tenant_id)?,
+        "_sys".to_owned(),
+        segment("namespace", namespace, is_namespace)?,
+    ];
+    for part in parts {
+        segments.push(escape_segment(part)?);
+    }
+    let refs: Vec<&str> = segments.iter().map(String::as_str).collect();
+    join(&refs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,6 +318,24 @@ mod tests {
             "h.f05bdba1028aa0091817dd44613ad1c88b07e557f38a790346e506c2517dd0da"
         );
         assert!(encode_index_value(&json!(null)).is_err());
+    }
+
+    #[test]
+    fn system_keys_escape_their_parts() {
+        assert_eq!(
+            system_key("app", "prod", "t-1", "actions", &["jobs.addNote", "ab"]).ok(),
+            Some("eachform/v1/app/prod/t-1/_sys/actions/jobs.addNote/ab".to_owned())
+        );
+        assert_eq!(
+            system_prefix("app", "prod", "t-1", "action-count").ok(),
+            Some("eachform/v1/app/prod/t-1/_sys/action-count/".to_owned())
+        );
+        assert!(system_key("app", "prod", "t", "Bad", &["x"]).is_err());
+        assert!(system_key("app", "prod", "t", "ok", &[]).is_err());
+        assert_eq!(
+            system_key("app", "prod", "t", "ok", &["a/b"]).ok(),
+            Some("eachform/v1/app/prod/t/_sys/ok/a%2Fb".to_owned())
+        );
     }
 
     #[test]

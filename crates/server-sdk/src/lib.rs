@@ -16,6 +16,7 @@
 //! derives tenant and actor from its own session ([`ResolveContext`]); nothing in a browser
 //! request names them. The SDK's effects (clock, ids, transport) are injectable.
 
+mod actions;
 mod authorize;
 mod browser;
 mod builder;
@@ -53,11 +54,17 @@ mod resource;
 mod runtime;
 mod schema;
 mod server;
+mod server_actions;
 pub mod storage;
 mod submit;
+mod submit_actions;
 mod submit_audit;
 mod submit_values;
 
+pub use actions::{
+    ActionAuditSink, ActionCall, ActionError, ActionErrorCode, ActionHandler, ActionRunner,
+    DEFAULT_ACTION_TIMEOUT_MS, Invocation, MAX_ACTION_TIMEOUT_MS, SweepReport,
+};
 pub use authorize::{
     AccessAuthorizer, AccessCall, PageAuthorizer, PageCall, PageOperation, RecordAccess,
     RecordAuthorizer, RecordCall,

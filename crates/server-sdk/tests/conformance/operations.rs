@@ -9,12 +9,12 @@ use eachform_server::protocol::signature::TrustRoot;
 use eachform_server::protocol::signing::{body_sha256_hex, sign, signing_string};
 use eachform_server::protocol::{canonical_json, decode, utc::parse_utc_seconds};
 use eachform_server::{
-    Actor, EachformServer, GuardCall, InstallationIndexOptions, PageLookup, Resolved,
+    Actor, EachformServer, GuardCall, InstallationIndexOptions, Invocation, PageLookup, Resolved,
     RuntimeConfig, TrustedContext,
 };
 use serde_json::{Map, Value};
 
-use crate::registrations::{Host, builder_for, registrations};
+use crate::registrations::{Driver, Host, builder_with, registrations};
 use crate::scripted_runtime::{self, Received};
 use crate::store::{Backend, dump, seed};
 use crate::support::{
@@ -36,6 +36,7 @@ pub(crate) struct Observed {
     result: Option<Value>,
     store: Option<Value>,
     audit: Option<Value>,
+    action_audit: Option<Value>,
 }
 
 fn page_lookup(call: &Value) -> PageLookup {
@@ -172,6 +173,31 @@ async fn call(server: &EachformServer<Host>, test: &Value, observed: &mut Observ
             .await
             .unwrap_or_else(|error| panic!("resolve_navigation: {error}"));
         observed.result = Some(serde_json::to_value(&result).unwrap_or_default());
+    } else if let Some(invoke) = operation.get("invokeAction") {
+        let context = context.unwrap_or_else(|| panic!("an action call needs a context"));
+        let invocation = Invocation {
+            context: &context,
+            host: &(),
+            idempotency_key: str_of(invoke, "idempotencyKey"),
+            trace_id: invoke.get("traceId").and_then(Value::as_str),
+        };
+        let result = server
+            .invoke(str_of(invoke, "action"), &invoke["input"], invocation)
+            .await;
+        observed.result = Some(match result {
+            Ok(output) => serde_json::json!({ "output": output }),
+            Err(error) => serde_json::json!({ "error": error.to_problem_details() }),
+        });
+    } else if let Some(sweep) = operation.get("sweepActionResults") {
+        let pages = sweep.get("maxPages").and_then(Value::as_u64).unwrap_or(16);
+        let report = server
+            .sweep_action_results(
+                str_of(sweep, "tenantId"),
+                u32::try_from(pages).unwrap_or(u32::MAX),
+            )
+            .await
+            .unwrap_or_else(|error| panic!("sweep_action_results: {error}"));
+        observed.result = Some(serde_json::to_value(report).unwrap_or_default());
     } else if operation.get("health").is_some() {
         observed.health = Some(server.runtime_health(None).await.report);
     } else if operation.get("refreshInstallationIndex").is_some() {
@@ -190,6 +216,12 @@ async fn until_requests(runtime: &scripted_runtime::ScriptedRuntime, count: usiz
             "the scripted runtime got {} requests, expected {count}",
             runtime.requests().len()
         );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
+async fn until_stalled(driver: &Driver) {
+    while driver.stalled() == 0 {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
 }
@@ -214,7 +246,8 @@ pub(crate) async fn run_operation(suite: &Value, test: &Value, backend: &Backend
                 .collect()
         })
         .unwrap_or_default();
-    let mut builder = builder_for(&registrations(str_of(test, "registrations")))
+    let driver = Driver::default();
+    let mut builder = builder_with(&registrations(str_of(test, "registrations")), &driver)
         .runtime(RuntimeConfig::new(runtime.url.clone(), key_id, secret))
         .clock(Arc::clone(&clock) as _)
         .allowed_origins(origins);
@@ -227,15 +260,22 @@ pub(crate) async fn run_operation(suite: &Value, test: &Value, backend: &Backend
         None => None,
     };
     let audit: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let action_audit: Arc<Mutex<Vec<Value>>> = Arc::default();
     if let Some(store) = &store {
         let events = Arc::clone(&audit);
-        builder = builder.storage(Arc::clone(store)).on_submit_audit(
-            move |event: &eachform_server::protocol::SubmitAuditEvent| {
+        let actions = Arc::clone(&action_audit);
+        builder = builder
+            .storage(Arc::clone(store))
+            .on_submit_audit(move |event: &eachform_server::protocol::SubmitAuditEvent| {
                 let value = serde_json::to_value(event)?;
                 events.lock().map_err(|_| "audit lock")?.push(value);
                 Ok(())
-            },
-        );
+            })
+            .on_audit(move |event: &eachform_server::protocol::ActionAuditEvent| {
+                let value = serde_json::to_value(event)?;
+                actions.lock().map_err(|_| "audit lock")?.push(value);
+                Ok(())
+            });
     }
     let index = test.get("installationIndex");
     if let Some(index) = index {
@@ -269,7 +309,14 @@ pub(crate) async fn run_operation(suite: &Value, test: &Value, backend: &Backend
                 }
             }
         } else {
-            pending.await;
+            // A host callback that never answers: let its deadline elapse once it started.
+            tokio::select! {
+                () = &mut pending => {}
+                () = until_stalled(&driver) => {
+                    clock.advance(NEVER_ADVANCE_MS);
+                    pending.await;
+                }
+            }
         }
     }
     observed.requests = runtime.requests();
@@ -283,6 +330,11 @@ pub(crate) async fn run_operation(suite: &Value, test: &Value, backend: &Backend
             .map(|events| events.clone())
             .unwrap_or_default();
         observed.audit = Some(Value::Array(events));
+        let events = action_audit
+            .lock()
+            .map(|events| events.clone())
+            .unwrap_or_default();
+        observed.action_audit = Some(Value::Array(events));
     }
     observed.unexpected = runtime.unexpected();
     runtime.close();
@@ -456,6 +508,25 @@ pub(crate) fn operation_problems(suite: &Value, test: &Value, observed: &Observe
             }
             (None, Some(actual)) => problems.push(format!("{key}: unexpected {actual}")),
         }
+    }
+    // No action events is the same as none expected (the generator writes only a non-empty
+    // list).
+    let action_audit = observed
+        .action_audit
+        .clone()
+        .unwrap_or_else(|| Value::Array(Vec::new()));
+    if expect.get("actionAudit").is_some() || action_audit.as_array().is_some_and(|a| !a.is_empty())
+    {
+        let expected = expect
+            .get("actionAudit")
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()));
+        problems.extend(mismatches(
+            &expected,
+            Some(&action_audit),
+            &mut bindings,
+            "actionAudit",
+        ));
     }
     problems
 }

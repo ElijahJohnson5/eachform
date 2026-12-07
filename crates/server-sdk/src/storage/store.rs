@@ -15,7 +15,7 @@ use super::collection_ops::CollectionStore;
 use super::error::{StorageError, StorageErrorCode};
 use super::keys::{
     CollectionKeys, KeyError, is_actor_id, is_feature_id, is_field_name, is_tenant_id,
-    schema_registry_key,
+    schema_registry_key, system_key, system_prefix,
 };
 use crate::effects::Clock;
 
@@ -53,7 +53,9 @@ pub(super) fn backend(error: &crate::error::HostError) -> StorageError {
     StorageError::backend(error)
 }
 
-pub(super) async fn backoff(attempt: u32) {
+/// Random backoff that grows with the attempt, at most 50 ms (none for the first attempt's
+/// caller to skip).
+pub(crate) async fn backoff(attempt: u32) {
     let mut byte = [0_u8; 1];
     let _ignored = getrandom::fill(&mut byte);
     let ceiling = 2_u64.saturating_pow(attempt).min(50);
@@ -84,6 +86,32 @@ impl StorageService {
             compiled: Mutex::new(HashMap::new()),
             checked: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// The adapter, for the SDK's own system entries (action results, sequence journals).
+    pub(crate) fn adapter(&self) -> &Arc<dyn StorageAdapter> {
+        &self.adapter
+    }
+
+    /// A tenant's system key (`<tenant>/_sys/<namespace>/<parts…>`).
+    pub(crate) fn system_key(
+        &self,
+        tenant_id: &str,
+        namespace: &str,
+        parts: &[&str],
+    ) -> Result<String, StorageError> {
+        system_key(&self.app_id, &self.environment, tenant_id, namespace, parts)
+            .map_err(|e| key_error(&e))
+    }
+
+    /// The prefix of a tenant's system keys in `namespace`.
+    pub(crate) fn system_prefix(
+        &self,
+        tenant_id: &str,
+        namespace: &str,
+    ) -> Result<String, StorageError> {
+        system_prefix(&self.app_id, &self.environment, tenant_id, namespace)
+            .map_err(|e| key_error(&e))
     }
 
     /// The store of `target` for this tenant and actor.
