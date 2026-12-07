@@ -22,6 +22,8 @@ export interface CliIo extends CommandIo, ConfigEnvironment {
   readonly prompt?: (question: string, options?: { readonly secret?: boolean }) => Promise<string>;
   /** Loads the app's server module in a child Node process (default: `runProbe`; tests fake it). */
   readonly probe?: (request: ProbeRequest) => Promise<ProbeResult>;
+  /** Resolves when a long-running command should stop (default: SIGINT or SIGTERM). */
+  readonly untilStopped?: () => Promise<void>;
 }
 
 /** One parsed invocation, as the command modules get it. */

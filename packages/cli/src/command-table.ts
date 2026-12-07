@@ -109,6 +109,18 @@ const CURRENT: Readonly<Record<string, CommandSpec>> = {
     api: true,
   },
   evidence: { positionals: ['build-id'], options: { ...API_OPTIONS }, api: true },
+  'authoring serve': {
+    positionals: [],
+    options: {
+      listen: { type: 'string' },
+      'allow-remote': { type: 'boolean' },
+      catalog: { type: 'string' },
+      contract: { type: 'string' },
+      plan: { type: 'string', multiple: true },
+      fixtures: { type: 'string', multiple: true },
+    },
+    api: false,
+  },
 };
 
 export const COMMANDS: Readonly<Record<string, CommandSpec>> = {

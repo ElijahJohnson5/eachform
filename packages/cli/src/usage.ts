@@ -24,6 +24,8 @@ Add Eachform to your app (run these in the app's directory):
                           (--candidate: exit 0 compatible, 1 incompatible, 2 needs review;
                           --write: update them)
   contracts sync          Export from your server (module or command), register and activate it
+  authoring serve         Run the Studio authoring engine beside a host that is not TypeScript
+                          (loopback, signed requests; EACHFORM_AUTHORING_KEYS and the model env)
 
 App and environment come from eachform.json (or --app/--env, $EACHFORM_APP/$EACHFORM_ENVIRONMENT).
 Every command takes --json. Run "eachform help all" for the operating commands.`;
