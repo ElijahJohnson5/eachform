@@ -26,6 +26,11 @@
       "@eachform/source": "./src/ops/index.ts",
       "types": "./dist/ops/index.d.ts",
       "default": "./dist/ops/index.js"
+    },
+    "./serve": {
+      "@eachform/source": "./src/serve/index.ts",
+      "types": "./dist/serve/index.d.ts",
+      "default": "./dist/serve/index.js"
     }
   },
   "publishConfig": {
@@ -41,6 +46,10 @@
       "./ops": {
         "types": "./dist/ops/index.d.ts",
         "default": "./dist/ops/index.js"
+      },
+      "./serve": {
+        "types": "./dist/serve/index.d.ts",
+        "default": "./dist/serve/index.js"
       }
     }
   },
