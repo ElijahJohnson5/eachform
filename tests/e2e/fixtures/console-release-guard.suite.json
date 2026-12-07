@@ -1,0 +1,44 @@
+{
+  "protocol": 1,
+  "guards": [
+    {
+      "name": "a major release waits for the checklist",
+      "hook": "publication.approve",
+      "input": {
+        "app": "storefront",
+        "environment": "production",
+        "review": "0190f0f0-0000-7000-8000-000000000001",
+        "tenant": "tenant-1",
+        "feature": "loyalty-points",
+        "version": "2.0.0"
+      },
+      "expect": { "allowed": false, "reasonCode": "release.checklist_incomplete" }
+    },
+    {
+      "name": "a minor release goes through",
+      "hook": "publication.approve",
+      "input": {
+        "app": "storefront",
+        "environment": "production",
+        "review": "0190f0f0-0000-7000-8000-000000000002",
+        "tenant": "tenant-1",
+        "feature": "loyalty-points",
+        "version": "2.1.0"
+      },
+      "expect": { "allowed": true }
+    },
+    {
+      "name": "a patch release goes through",
+      "hook": "publication.approve",
+      "input": {
+        "app": "storefront",
+        "environment": "production",
+        "review": "0190f0f0-0000-7000-8000-000000000003",
+        "tenant": "tenant-1",
+        "feature": "loyalty-points",
+        "version": "2.1.1"
+      },
+      "expect": { "allowed": true }
+    }
+  ]
+}

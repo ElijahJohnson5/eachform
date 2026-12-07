@@ -28,6 +28,8 @@ export default defineConfig({
       'src/installation-compliance.e2e.ts',
       'src/m5-rehearsal.e2e.ts',
       'src/m5-real-model.e2e.ts',
+      // DF-9: the Console as its own host, with its own stack (vitest.console.config.ts).
+      'src/console-dogfood.e2e.ts',
     ],
     globalSetup: ['src/global-setup.ts'],
     // One shared database, runtime and app: test files run one after another.
