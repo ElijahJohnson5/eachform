@@ -1,0 +1,37 @@
+/* Studio's chrome is Studio's own stylesheet (@eachform/studio/styles.css); here it only takes
+   the Console's paper, ink and type, so the drawer reads as part of the Console. Its accent is
+   ink, like the Console's primary buttons: violet stays reserved for what is cryptographically
+   bound, and a draft is the opposite of that. Drafts keep Studio's own marker yellow. The
+   Console's variables already switch with its theme, and Studio's data-theme follows the same
+   switch (useConsoleTheme), so light and dark stay in step. */
+.console-studio {
+  display: contents;
+}
+
+.console-studio .ef-root,
+.console-studio .ef-root[data-theme] {
+  --ef-font: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+  --ef-font-size: 15px;
+  --ef-radius: 8px;
+  --ef-color-canvas: var(--paper);
+  --ef-color-surface: var(--surface);
+  --ef-color-sunken: var(--sunken);
+  --ef-color-ink: var(--ink);
+  --ef-color-muted: var(--graphite);
+  --ef-color-line: var(--rule);
+  --ef-color-line-strong: var(--rule-strong);
+  --ef-color-accent: var(--ink);
+  --ef-color-accent-ink: var(--surface);
+  --ef-color-accent-soft: color-mix(in oklab, var(--ink) 8%, var(--surface));
+  --ef-color-progress: var(--ink);
+  --ef-color-progress-soft: color-mix(in oklab, var(--ink) 8%, var(--surface));
+  --ef-color-success: var(--synced);
+  --ef-color-success-soft: var(--synced-soft);
+  --ef-color-attention: var(--drift);
+  --ef-color-attention-soft: var(--drift-soft);
+  --ef-color-danger: var(--halted);
+  --ef-color-danger-soft: var(--halted-soft);
+  --ef-focus: 0 0 0 2px var(--surface), 0 0 0 4px color-mix(in oklab, var(--seal) 45%, transparent);
+  --ef-grid: color-mix(in oklab, var(--ink) 5%, transparent);
+  font-feature-settings: 'tnum' 1;
+}
