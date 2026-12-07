@@ -160,3 +160,41 @@ async fn setup_never_promotes_a_member(app: Application) -> laravel::Result<()> 
     assert_eq!(HostApplication::query().count().await?, 0);
     Ok(())
 }
+
+#[laravel::test(app = with_storage)]
+async fn setup_with_studio_mints_one_broker_and_turns_studio_on_for_the_tenants(
+    app: Application,
+) -> laravel::Result<()> {
+    support::storage::ensure_role().await;
+    laravel::model::create!(Organization {
+        name: "Acme",
+        slug: "acme"
+    })
+    .await?;
+    let without = result(app.command(SETUP).await.output());
+    assert_eq!(without["studio"], Value::Null, "Studio is opt-in");
+    let broker = "console studio broker (development)";
+    assert_eq!(live_credentials(broker).await, 0);
+
+    let first = app.command(&format!("{SETUP} --studio")).await;
+    first.assert_successful();
+    let first = result(first.output());
+    let token = first["studio"]["brokerToken"].as_str().unwrap().to_owned();
+    assert!(token.starts_with("efm_sb_"));
+    assert_eq!(first["studio"]["tenantsEnabled"], 1);
+    let tenants = ExternalTenant::query().get().await?;
+    assert!(tenants.iter().all(|tenant| tenant.studio_enabled));
+
+    let again = result(app.command(&format!("{SETUP} --studio")).await.output());
+    assert_eq!(again["studio"]["brokerToken"], Value::Null, "the broker is kept");
+    assert_eq!(live_credentials(broker).await, 1);
+
+    let rotated = result(
+        app.command(&format!("{SETUP} --studio --rotate-studio-broker"))
+            .await
+            .output(),
+    );
+    assert_ne!(rotated["studio"]["brokerToken"].as_str(), Some(token.as_str()));
+    assert_eq!(live_credentials(broker).await, 1);
+    Ok(())
+}
