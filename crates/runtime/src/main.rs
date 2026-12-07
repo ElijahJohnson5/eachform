@@ -62,7 +62,9 @@ use eachform_runtime::sandbox::{
     EngineConfig, PROBE_SUBCOMMAND, SandboxEngine, compile_probe_main,
 };
 use tracing::level_filters::LevelFilter;
-use tracing::{error, info, warn};
+use tracing::{error, info};
+
+mod signals;
 
 const CONFIG_ENV: &str = "EACHFORM_LOCAL_CONFIG";
 const LISTEN_ENV: &str = "EACHFORM_RUNTIME_LISTEN";
@@ -363,10 +365,16 @@ fn serve(flags: Flags) -> ExitCode {
                 if let Some(policy) = &flags.policy_file {
                     runtime.set_kill_switch_file(policy);
                 }
-                tokio::spawn(reload_on_hangup(runtime.clone()));
+                // Installed here, not by the task's first poll: see `signals`.
+                #[cfg(unix)]
+                if let Some(hangup) = signals::hangup() {
+                    tokio::spawn(reload_on_hangup(runtime.clone(), hangup));
+                }
                 (runtime, None)
             }
         };
+        // Before the listener exists, so a runtime that answers health also handles SIGTERM.
+        let shutdown = signals::shutdown();
         let listener = tokio::net::TcpListener::bind(address).await?;
         let (stop, stopped) = tokio::sync::watch::channel(false);
         if flags.policy_file.is_some() {
@@ -375,7 +383,7 @@ fn serve(flags: Flags) -> ExitCode {
         if let Some(syncer) = syncer {
             tokio::spawn(syncer.run(stopped));
         }
-        let served = api::serve(runtime, listener, shutdown_signal()).await;
+        let served = api::serve(runtime, listener, shutdown.recv()).await;
         let _ = stop.send(true);
         served
     });
@@ -402,52 +410,16 @@ async fn watch_kill_switch(runtime: Runtime, syncer: Option<Syncer>) {
     }
 }
 
-/// Resolves on SIGTERM or SIGINT (Ctrl-C elsewhere).
-async fn shutdown_signal() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        match (
-            signal(SignalKind::terminate()),
-            signal(SignalKind::interrupt()),
-        ) {
-            (Ok(mut term), Ok(mut int)) => {
-                tokio::select! {
-                    _ = term.recv() => info!("SIGTERM received"),
-                    _ = int.recv() => info!("SIGINT received"),
-                }
-            }
-            _ => {
-                warn!("cannot install signal handlers; stopping on Ctrl-C only");
-                let _ = tokio::signal::ctrl_c().await;
-            }
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
-    }
-}
-
 /// Reloads the configuration on every SIGHUP.
-async fn reload_on_hangup(runtime: Runtime) {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        let Ok(mut hangup) = signal(SignalKind::hangup()) else {
-            warn!("cannot install the SIGHUP handler; reload is unavailable");
-            return;
-        };
-        let timeout = runtime.options().reload_timeout;
-        while hangup.recv().await.is_some() {
-            info!("SIGHUP received: reloading installations");
-            // Logs its own outcome. A reload that hangs (e.g. on a stalled filesystem) makes the
-            // state unknown after `reload_timeout`, so later SIGHUPs are not stuck behind it.
-            let _ = runtime.reload_with_timeout(timeout).await;
-        }
+#[cfg(unix)]
+async fn reload_on_hangup(runtime: Runtime, mut hangup: signals::Hangup) {
+    let timeout = runtime.options().reload_timeout;
+    while hangup.recv().await.is_some() {
+        info!("SIGHUP received: reloading installations");
+        // Logs its own outcome. A reload that hangs (e.g. on a stalled filesystem) makes the
+        // state unknown after `reload_timeout`, so later SIGHUPs are not stuck behind it.
+        let _ = runtime.reload_with_timeout(timeout).await;
     }
-    #[cfg(not(unix))]
-    drop(runtime);
 }
 
 /// Exits 0 if `GET /v1/health` on the listen address answers 200 with a known installation
