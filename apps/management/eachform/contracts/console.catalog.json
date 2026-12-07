@@ -2,7 +2,7 @@
   "appId": "console",
   "capabilities": {
     "action:features.addNote": {
-      "authorable": false,
+      "authorable": true,
       "description": "Adds an internal note to a feature, visible to the organization's members.",
       "effect": {
         "description": "Adds one note to the feature; nothing else changes.",
@@ -10,6 +10,7 @@
         "transactional": false
       },
       "kind": "action",
+      "meaning": "Adds a note, visible to every member of the organization, to one of an application's features, named by the application's and the feature's slugs. Owners, engineers and publishers may add notes; viewers may not.",
       "name": "features.addNote",
       "permissions": ["features.notes.write"],
       "relationships": [],
@@ -47,7 +48,7 @@
       "version": "1.0.0"
     },
     "hook:installation.install": {
-      "authorable": false,
+      "authorable": true,
       "description": "Before a provider installs or moves a feature for a tenant. A guard may refuse it with a reason.",
       "kind": "hook",
       "name": "installation.install",
@@ -59,7 +60,7 @@
       "version": "1.0.0"
     },
     "hook:publication.approve": {
-      "authorable": false,
+      "authorable": true,
       "description": "Before a provider approves a tenant's publication request. A guard may refuse it with a reason the reviewer reads.",
       "kind": "hook",
       "name": "publication.approve",
@@ -96,7 +97,7 @@
     },
     "pageSurface:custom.page": {
       "authorable": true,
-      "description": "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, and read and write feature records only through the app-records access class.",
+      "description": "A page of its own in the organization's Console, at /orgs/{org}/custom/{slug}, with an optional application (?app=) from the URL. Pages read only the listed resources, read and write feature records only through the app-records access class, and may add notes to a feature (features.addNote).",
       "kind": "pageSurface",
       "meaning": "A page of its own in the organization's Console, listed in its main menu, for every member of the organization; a page's audience can narrow it to roles. The context may name one of the organization's applications by slug.",
       "name": "custom.page",
@@ -137,6 +138,10 @@
         {
           "target": "resource:members.list",
           "type": "reads"
+        },
+        {
+          "target": "action:features.addNote",
+          "type": "triggers"
         }
       ],
       "roles": ["owner", "engineer", "publisher", "viewer"],
@@ -495,30 +500,8 @@
     }
   },
   "catalogVersion": 2,
-  "contract": "sha256:9e602c6bac76d1e3649f97cd83e2b4017babb94b81caf1eb6ac72d347682ea6b",
-  "diagnostics": [
-    {
-      "capability": "action:features.addNote",
-      "code": "catalog.not_opted_in",
-      "fix": "In the action features.addNote registration, add catalog: { authorable: true } once its permissions and meaning are reviewed.",
-      "message": "action features.addNote is not offered to feature authoring",
-      "severity": "info"
-    },
-    {
-      "capability": "hook:publication.approve",
-      "code": "catalog.not_opted_in",
-      "fix": "In the hook publication.approve registration, add catalog: { authorable: true } once its permissions and meaning are reviewed.",
-      "message": "hook publication.approve is not offered to feature authoring",
-      "severity": "info"
-    },
-    {
-      "capability": "hook:installation.install",
-      "code": "catalog.not_opted_in",
-      "fix": "In the hook installation.install registration, add catalog: { authorable: true } once its permissions and meaning are reviewed.",
-      "message": "hook installation.install is not offered to feature authoring",
-      "severity": "info"
-    }
-  ],
+  "contract": "sha256:286ec0e35740c0527af4bad7c9b92d295d07befd9463ed84d21b571012904306",
+  "diagnostics": [],
   "environment": "development",
   "renderer": {
     "nodes": [

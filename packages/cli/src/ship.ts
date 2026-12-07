@@ -1,7 +1,8 @@
 /**
  * `eachform ship [dir] [--to <tenant>…]`: push a feature's source, build it in the environment,
  * wait, show what was built (feature, version, permissions, artifact digest, tenants, and as
- * warnings any panel or page the install would never show for want of a permission), ask, then
+ * warnings any panel or page the install would never show for want of a permission or of the
+ * records it reads and writes: `--collection` and `--operations`), ask, then
  * approve that digest and install it for the `--to` tenants. One command for what was `feature
  * push`, `build start --wait`, `release approve` and `install` with ids and digests copied between
  * them.
@@ -41,7 +42,7 @@ import { evidenceFlag } from './evidence-commands.ts';
 import { collectionOperations, listFlag, requiredFlag, seconds, stringFlag } from './flags.ts';
 import { buildSourceBundle } from './source-bundle.ts';
 import { checkInstall, warningLines } from './unreachable-ui.ts';
-import type { UnreachableUi } from './unreachable-ui.ts';
+import type { RecordGrants, UnreachableUi } from './unreachable-ui.ts';
 
 /** What the manifest says, for the summary (the build checks it; this only shows it). */
 interface ManifestSummary {
@@ -95,8 +96,9 @@ async function approve(
 }
 
 /**
- * The UI the install would never show (DF-1), from the control plane. Approving without tenants
- * installs nothing, so only what the feature itself does not request is said then.
+ * The UI the install would never show (DF-1), for a permission or for records (DF-7c), from the
+ * control plane. Approving without tenants installs nothing, so only what the feature itself
+ * does not request is said then.
  */
 async function unreachable(
   context: CommandContext,
@@ -106,11 +108,20 @@ async function unreachable(
     readonly feature: string;
     readonly digest: string;
     readonly grants: readonly string[];
+    readonly records: RecordGrants;
     readonly tenants: readonly string[];
   },
 ): Promise<readonly UnreachableUi[] | undefined> {
-  const { app, environment, feature, digest, grants, tenants } = target;
-  const found = await checkInstall(context.client, app, environment, feature, digest, grants);
+  const { app, environment, feature, digest, grants, records, tenants } = target;
+  const found = await checkInstall(
+    context.client,
+    app,
+    environment,
+    feature,
+    digest,
+    grants,
+    records,
+  );
   if (found === undefined || tenants.length > 0) return found;
   return found.filter((warning) => warning.missing.some((m) => m.cause === 'not_requested'));
 }
@@ -186,6 +197,7 @@ export async function shipCommand(invocation: Invocation): Promise<void> {
     feature,
     digest,
     grants,
+    records: { collections: unique(collections), operations },
     tenants,
   });
   const summary = [

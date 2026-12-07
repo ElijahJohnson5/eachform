@@ -105,6 +105,14 @@ async fn setup_twice_reuses_everything_and_leaves_other_tokens_alone(app: Applic
         .await?;
     assert_eq!(catalogs.len(), 1);
     assert_eq!(catalogs[0].contract_digest, digest);
+    // The catalog offers features.addNote to authors, and the environment's policy reviews
+    // every change (a page that adds notes included) until a provider says otherwise.
+    assert_eq!(
+        catalogs[0].catalog["capabilities"]["action:features.addNote"]["authorable"],
+        true
+    );
+    let policy = app::actions::publish_policies::current(&environment).await?;
+    assert_eq!(policy.policy, eachform_server::protocol::review_everything_policy());
 
     // One runtime credential for the Console's environment; the dev seed's CLI token untouched.
     assert_eq!(live_credentials("console runtime (development)").await, 1);

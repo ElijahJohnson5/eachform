@@ -14,6 +14,8 @@ import {
 } from '@/components/common.tsx';
 import { DraftUpload } from '@/components/draft-upload.tsx';
 import { ConsoleSlot } from '@/components/eachform/console-slot.tsx';
+import { FeatureNotes } from '@/components/feature-notes.tsx';
+import type { FeatureNote } from '@/components/feature-notes.tsx';
 import { TechnicalDetails } from '@/components/status.tsx';
 import { TenantStatusList } from '@/components/tenant-status.tsx';
 import type { TenantStatus } from '@/components/tenant-status.tsx';
@@ -88,6 +90,8 @@ interface Props {
   tenants: TenantStatus[];
   /** The tenant that made the feature in Studio (ADR-0033); `null` for yours. */
   madeBy: TenantRef | null;
+  /** Internal notes your organization's own Console pages added, newest first. */
+  notes: FeatureNote[];
   /** The Console's own Eachform slot route (DF-1 spike); `null` while features are off. */
 }
 
@@ -101,6 +105,7 @@ export default function Show({
   environments,
   tenants,
   madeBy: maker,
+  notes,
 }: Props) {
   const previewEnv = environments.find((environment) => environment.hasActiveContract)?.name;
   // A tenant's own feature is published from Studio through the publish policy, not approved here.
@@ -144,6 +149,8 @@ export default function Show({
       >
         <TenantStatusList org={org.slug} app={app.slug} tenants={tenants} />
       </Section>
+
+      <FeatureNotes notes={notes} />
 
       <Section
         title="Releases"

@@ -177,9 +177,12 @@ terminal; `--yes` skips the question, and without a terminal and without `--yes`
 `ship` also says, before it asks, which of the feature's panels, region layouts, menu
 arrangements or pages would never show once installed: the runtime withholds them when the
 installation lacks a permission their slot or page surface needs, either because the feature does
-not request it or because `--grant` does not give it. These are warnings (it installs anyway), each
-with its fix (`--grant features.read`, or request the permission in `feature.json`); `--json` puts
-them in `warnings` (`null` when the control plane cannot check). `doctor` lists the installed
+not request it or because `--grant` does not give it, or when it does not grant the records they
+read and write: a collection not given with `--collection`, or an operation on a collection with an
+access class not given with `--operations`. These are warnings (it installs anyway), each with its
+fix (`--grant features.read`, `--collection notes --operations notes=read,list,create`, or request
+the permission in `feature.json`); `--json` puts them in `warnings` (`null` when the control plane
+cannot check). `doctor` lists the installed
 features of the linked environment in that state (`EF0165`, a warning).
 
 The old lifecycle commands below (`contracts push|activate`, `feature push`, `build start|status`,

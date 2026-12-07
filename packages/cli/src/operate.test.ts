@@ -390,6 +390,8 @@ describe('ship', () => {
       feature: 'demo-feature',
       artifactDigest: digest,
       grants: [],
+      collections: [],
+      collectionOperations: {},
     });
     // Asked before approving: the check comes first.
     expect(
@@ -420,6 +422,60 @@ describe('ship', () => {
     expect(alone.stdout).toContain('1 part(s) will never show');
     expect(alone.stdout).toContain(unrequested.message);
     expect(alone.stdout).not.toContain(sidebar.message);
+  });
+
+  it('checks the records it grants and says which --collection and --operations a page needs', async () => {
+    const dir = feature();
+    const page = {
+      ...sidebar,
+      kind: 'page',
+      id: 'release-notes',
+      label: 'Release notes',
+      navigation: true,
+      missing: [],
+      records: [
+        {
+          collection: 'notes',
+          collectionGranted: true,
+          operations: ['list', 'create'],
+          granted: ['read'],
+        },
+      ],
+      message:
+        'Its page “Release notes” on custom.page never opens, nor its menu link: it needs list and create on the notes collection, which the installation does not grant.',
+      remedy: 'Grant read, list and create on the notes collection.',
+    };
+    const panel = {
+      ...sidebar,
+      missing: [],
+      records: [
+        { collection: 'drafts', collectionGranted: false, operations: [], granted: [] },
+        { collection: 'notes', collectionGranted: true, operations: ['update'], granted: ['read'] },
+      ],
+      message:
+        'Its panel in job.details.sidebar never shows: it needs the drafts collection and update on the notes collection, which the installation does not grant.',
+      remedy: 'Grant the drafts collection and read and update on the notes collection.',
+    };
+    routes.set(checks, { status: 200, body: { warnings: [page, panel] } });
+    const result = await cli(
+      ['ship', dir, '--to', 'tenant-a', '--collection', 'notes', '--operations', 'notes=read'],
+      { confirm: true },
+    );
+    expect(result.code).toBe(0);
+    const check = requests.find((request) => request.path.endsWith('/installation-checks'));
+    expect(JSON.parse(check?.body ?? '{}')).toMatchObject({
+      collections: ['notes'],
+      collectionOperations: { notes: ['read'] },
+    });
+    const summary = result.stdout.slice(0, result.stdout.indexOf('approved '));
+    expect(summary).toContain(
+      '  warnings:    2 part(s) will never show (a warning: it still installs)',
+    );
+    // One --operations value per collection, with everything every warning needs.
+    expect(summary).toContain(
+      '      fix: Grant read, list and create on the notes collection. (--operations notes=read,list,create,update)',
+    );
+    expect(summary).toContain('(--collection drafts --operations notes=read,list,create,update)');
   });
 
   it('says it could not check when the control plane has no installation checks', async () => {

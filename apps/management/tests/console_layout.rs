@@ -7,20 +7,7 @@ mod support;
 
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{fake_pages, fake_runtime};
-
-fn with_features() -> Application {
-    let url = fake_runtime::bind();
-    app::testing::configure()
-        .with_envs([
-            ("EACHFORM_CONSOLE_FEATURES", "on".to_owned()),
-            ("EACHFORM_CONSOLE_RUNTIME_URL", url),
-            ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", fake_runtime::KEY_ID.to_owned()),
-            ("EACHFORM_CONSOLE_RUNTIME_SECRET", fake_runtime::secret_hex()),
-            ("EACHFORM_STORAGE_DATABASE_URL", support::storage::url()),
-        ])
-        .create()
-}
+use support::{console, fake_pages, fake_runtime};
 
 const OVERVIEW: &str = "/orgs/acme/apps/fieldservice";
 
@@ -53,9 +40,9 @@ fn with_reserved(customizable: &[&str]) -> Vec<String> {
         .collect()
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn a_menu_profile_arranges_the_menu_and_reserved_entries_stay(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     fake_pages::page(fake_pages::release_notes_for("fieldservice"));
     fake_pages::entries(vec![fake_pages::entry(
         "console-release-notes",
@@ -95,9 +82,9 @@ async fn a_menu_profile_arranges_the_menu_and_reserved_entries_stay(app: Applica
         .assert_ok();
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn pages_a_member_may_not_open_are_not_in_their_menu(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let mut budget = fake_pages::entry("console-budget", "budget", "Budget", 20);
     budget["audience"] = json!({ "roles": ["owner"] });
     fake_pages::entries(vec![
@@ -122,9 +109,9 @@ async fn pages_a_member_may_not_open_are_not_in_their_menu(app: Application) {
     assert!(arranged(&menu).contains(&"page:budget=Budget".to_owned()));
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn the_menu_is_the_default_when_the_runtime_cannot_answer(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     fake_pages::down();
     let fx = support::fixture().await;
 
@@ -138,9 +125,9 @@ async fn the_menu_is_the_default_when_the_runtime_cannot_answer(app: Application
     );
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn a_profile_that_moves_a_reserved_entry_is_withheld_whole(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     fake_pages::slot(
         "console.main",
         fake_pages::menu_profile(
@@ -160,9 +147,9 @@ async fn a_profile_that_moves_a_reserved_entry_is_withheld_whole(app: Applicatio
     );
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn a_layout_rearranges_the_overview_and_its_failure_is_the_default(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let fx = support::fixture().await;
 
     // Nothing installed lays it out: the Console's own order.
@@ -192,9 +179,9 @@ async fn a_layout_rearranges_the_overview_and_its_failure_is_the_default(app: Ap
     assert_eq!(region["context"]["tenantId"], fx.organization.id.to_string());
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn the_overview_is_the_default_when_the_runtime_cannot_answer(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     fake_pages::slot("overview.main", fake_pages::overview_layout());
     fake_pages::down();
     let fx = support::fixture().await;

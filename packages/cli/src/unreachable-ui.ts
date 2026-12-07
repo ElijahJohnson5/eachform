@@ -1,12 +1,15 @@
 /**
  * UI an installation can never show (the control plane's `unreachable_ui` warnings): a slot
  * panel, region layout, menu arrangement or page the runtime always withholds because a
- * permission it needs is not requested by the feature or not granted by the installation. Never a
- * refusal: `ship` shows them before it asks, `doctor` lists them for the linked environment.
+ * permission it needs is not requested by the feature or not granted by the installation, or
+ * because the installation does not grant a collection its records live in, or an operation on
+ * it. Never a refusal: `ship` shows them before it asks, `doctor` lists them for the linked
+ * environment.
  *
- * The control plane derives them from the built artifact, the active contract and the grants
- * (`POST …/installation-checks` before installing, `warnings` of `GET …/installations` after).
- * Answers are read defensively; a control plane without the route gives none (`undefined`).
+ * The control plane derives them from the built artifact, the active contract, the grants and
+ * the collection grants (`POST …/installation-checks` before installing, `warnings` of `GET
+ * …/installations` after). Answers are read defensively; a control plane without the route gives
+ * none (`undefined`).
  */
 
 import { ApiError, printable } from './errors.ts';
@@ -19,6 +22,17 @@ export interface MissingPermission {
   readonly cause: 'not_requested' | 'not_granted';
 }
 
+/** A collection the contribution cannot use as installed. */
+export interface MissingRecords {
+  readonly collection: string;
+  /** `false`: the installation does not grant the collection at all. */
+  readonly collectionGranted: boolean;
+  /** The operations it needs that are not granted. */
+  readonly operations: readonly string[];
+  /** The operations granted on it now. */
+  readonly granted: readonly string[];
+}
+
 /** One contribution that never shows. */
 export interface UnreachableUi {
   readonly feature: string;
@@ -26,8 +40,15 @@ export interface UnreachableUi {
   readonly id: string;
   readonly label: string;
   readonly missing: readonly MissingPermission[];
+  readonly records: readonly MissingRecords[];
   readonly message: string;
   readonly remedy: string;
+}
+
+/** What an install grants of a feature's records (`--collection`, `--operations`). */
+export interface RecordGrants {
+  readonly collections: readonly string[];
+  readonly operations: Readonly<Record<string, readonly string[]>>;
 }
 
 /** An installed feature's warning, with its tenant. */
@@ -49,6 +70,33 @@ function missingOf(value: unknown): MissingPermission | undefined {
   return { permission, cause };
 }
 
+const NAME = /^[a-z][a-zA-Z0-9._-]{0,127}$/;
+
+function names(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const all = value.filter((item): item is string => typeof item === 'string' && NAME.test(item));
+  return all.length === value.length ? all : undefined;
+}
+
+function recordsOf(value: unknown): MissingRecords | undefined {
+  const get = (key: string): unknown =>
+    typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+  const collection = text(value, 'collection');
+  const collectionGranted = get('collectionGranted');
+  const operations = names(get('operations'));
+  const granted = names(get('granted'));
+  if (
+    collection === undefined ||
+    !NAME.test(collection) ||
+    typeof collectionGranted !== 'boolean' ||
+    operations === undefined ||
+    granted === undefined
+  ) {
+    return undefined;
+  }
+  return { collection, collectionGranted, operations, granted };
+}
+
 function warningOf(value: unknown): UnreachableUi | undefined {
   if (text(value, 'code') !== 'unreachable_ui') return undefined;
   const [feature, kind, id, label, message, remedy] = [
@@ -61,6 +109,8 @@ function warningOf(value: unknown): UnreachableUi | undefined {
   ].map((key) => text(value, key));
   const missing: unknown =
     typeof value === 'object' && value !== null ? Reflect.get(value, 'missing') : undefined;
+  const records: unknown =
+    typeof value === 'object' && value !== null ? Reflect.get(value, 'records') : undefined;
   if (
     feature === undefined ||
     kind === undefined ||
@@ -77,6 +127,7 @@ function warningOf(value: unknown): UnreachableUi | undefined {
     id,
     label: label ?? id,
     missing: missing.flatMap((item) => missingOf(item) ?? []),
+    records: Array.isArray(records) ? records.flatMap((item) => recordsOf(item) ?? []) : [],
     message,
     remedy,
   };
@@ -94,8 +145,8 @@ function noRoute(error: unknown): boolean {
 }
 
 /**
- * What installing `artifact` of `feature` with `grants` would leave unseen; `undefined` when the
- * control plane cannot say (no such route).
+ * What installing `artifact` of `feature` with `grants` and `records` would leave unseen;
+ * `undefined` when the control plane cannot say (no such route).
  */
 export async function checkInstall(
   client: ManagementClient,
@@ -104,6 +155,7 @@ export async function checkInstall(
   feature: string,
   artifact: string,
   grants: readonly string[],
+  records: RecordGrants = { collections: [], operations: {} },
 ): Promise<readonly UnreachableUi[] | undefined> {
   let response;
   try {
@@ -112,7 +164,13 @@ export async function checkInstall(
       `/apps/${segment(app)}/environments/${segment(environment)}/installation-checks`,
       {
         body: new TextEncoder().encode(
-          JSON.stringify({ feature, artifactDigest: artifact, grants: [...new Set(grants)] }),
+          JSON.stringify({
+            feature,
+            artifactDigest: artifact,
+            grants: [...new Set(grants)],
+            collections: [...new Set(records.collections)],
+            collectionOperations: records.operations,
+          }),
         ),
         expect: [200],
       },
@@ -143,13 +201,50 @@ export async function installedWarnings(
 }
 
 /**
- * The `--grant` flags that would fix `warning`, when granting is all it needs (every missing
- * permission is requested by the feature).
+ * The operations to grant on each collection the warnings name: what is granted now and what
+ * every warning lacks, in the protocol's order (`--operations` sets a collection's operations
+ * exactly, so the flag must carry them all).
  */
-export function grantFlags(warning: UnreachableUi): string | undefined {
-  if (warning.missing.length === 0) return undefined;
+export function recordOperations(
+  warnings: readonly UnreachableUi[],
+): ReadonlyMap<string, readonly string[]> {
+  const all = new Map<string, Set<string>>();
+  for (const records of warnings.flatMap((warning) => warning.records)) {
+    const set = all.get(records.collection) ?? new Set<string>();
+    for (const operation of [...records.granted, ...records.operations]) set.add(operation);
+    all.set(records.collection, set);
+  }
+  return new Map(
+    [...all].map(([collection, set]) => [
+      collection,
+      OPERATION_ORDER.filter((operation) => set.has(operation)),
+    ]),
+  );
+}
+
+const OPERATION_ORDER = ['read', 'list', 'create', 'update', 'transition'];
+
+/**
+ * The `ship` flags that would fix `warning`, when granting is all it needs (every missing
+ * permission is requested by the feature): `--grant` per permission, `--collection` per
+ * collection not granted, `--operations` with every operation the collection should then have
+ * (`operations`, from {@link recordOperations} over all the warnings shown together).
+ */
+export function grantFlags(
+  warning: UnreachableUi,
+  operations: ReadonlyMap<string, readonly string[]> = recordOperations([warning]),
+): string | undefined {
+  if (warning.missing.length === 0 && warning.records.length === 0) return undefined;
   if (warning.missing.some((missing) => missing.cause !== 'not_granted')) return undefined;
-  return warning.missing.map((missing) => `--grant ${missing.permission}`).join(' ');
+  const flags = warning.missing.map((missing) => `--grant ${missing.permission}`);
+  for (const records of warning.records) {
+    if (!records.collectionGranted) flags.push(`--collection ${records.collection}`);
+    const all = operations.get(records.collection) ?? [];
+    if (records.operations.length > 0 && all.length > 0) {
+      flags.push(`--operations ${records.collection}=${all.join(',')}`);
+    }
+  }
+  return flags.join(' ');
 }
 
 /** Two lines per warning for a summary: what never shows and why, then what to do. */
@@ -158,8 +253,9 @@ export function warningLines(
   indent: string,
   withFlags = false,
 ): string[] {
+  const operations = recordOperations(warnings);
   return warnings.flatMap((warning) => {
-    const flags = withFlags ? grantFlags(warning) : undefined;
+    const flags = withFlags ? grantFlags(warning, operations) : undefined;
     return [
       `${indent}! ${warning.message}`,
       `${indent}  fix: ${warning.remedy}${flags === undefined ? '' : ` (${flags})`}`,

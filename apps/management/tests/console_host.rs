@@ -10,22 +10,8 @@ use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::fake_runtime;
 use support::user;
-
-/// The test app with features on, pointed at the fake runtime.
-fn with_features() -> Application {
-    let url = fake_runtime::bind();
-    app::testing::configure()
-        .with_envs([
-            ("EACHFORM_CONSOLE_FEATURES", "on".to_owned()),
-            ("EACHFORM_CONSOLE_RUNTIME_URL", url),
-            ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", fake_runtime::KEY_ID.to_owned()),
-            ("EACHFORM_CONSOLE_RUNTIME_SECRET", fake_runtime::secret_hex()),
-            ("EACHFORM_STORAGE_DATABASE_URL", support::storage::url()),
-        ])
-        .create()
-}
+use support::{console, fake_runtime};
 
 async fn organization(slug: &str) -> Organization {
     create!(Organization { name: slug, slug }).await.unwrap()
@@ -59,9 +45,9 @@ fn error_of(response: &TestResponse) -> String {
     response.json()["error"].as_str().unwrap_or_default().to_owned()
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn a_member_gets_the_panels_installed_for_their_organization(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let acme = organization("acme").await;
     let engineer = user(&acme, Role::Engineer).await;
 
@@ -90,9 +76,9 @@ async fn a_member_gets_the_panels_installed_for_their_organization(app: Applicat
     assert_eq!(sent[0]["slotVersion"], "1.0.0");
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn identity_comes_only_from_the_session(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let acme = organization("acme").await;
     let globex = organization("globex").await;
     let member = user(&acme, Role::Viewer).await;
@@ -138,9 +124,9 @@ async fn identity_comes_only_from_the_session(app: Application) {
     assert!(fake_runtime::received().is_empty());
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn browser_checks_come_before_anything_else(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let acme = organization("acme").await;
     let owner = user(&acme, Role::Owner).await;
     let url = slots_url(&acme);
@@ -203,9 +189,9 @@ async fn browser_checks_come_before_anything_else(app: Application) {
     assert!(fake_runtime::received().is_empty());
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn every_runtime_failure_renders_the_default(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let acme = organization("acme").await;
     let owner = user(&acme, Role::Owner).await;
 
@@ -225,9 +211,9 @@ async fn every_runtime_failure_renders_the_default(app: Application) {
     assert_eq!(fake_runtime::received().len(), 4);
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn panels_read_the_tenants_own_data_and_nothing_else(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let fx = support::fixture().await;
     let globex = support::fixture_named("globex", "billing").await;
 
@@ -291,7 +277,7 @@ async fn panels_read_the_tenants_own_data_and_nothing_else(app: Application) {
     assert_eq!(response.json(), json!({ "panels": [] }));
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn doctor_finds_the_route_at_the_base_path(app: Application) {
     // `eachform doctor` sends a plain GET to {basePath}/slots and expects the SDK's 405.
     let response = app
@@ -304,9 +290,9 @@ async fn doctor_finds_the_route_at_the_base_path(app: Application) {
 
 const FEATURE_PAGE: &str = "/orgs/acme/apps/fieldservice/features/installation-compliance";
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn organization_pages_name_the_slot_route_when_features_are_on(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let fx = support::fixture().await;
     support::push_draft(&app, &fx, "1.0.0").await;
     app.get(FEATURE_PAGE)

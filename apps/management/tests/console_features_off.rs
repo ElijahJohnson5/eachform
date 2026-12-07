@@ -145,6 +145,7 @@ fn config(features: &str) -> ConsoleFeatures {
         allowed_origins: None,
         storage_database_url: Some("postgres://eachform_storage:secret@127.0.0.1:9/control".to_owned()),
         environment_id: None,
+        guard_fleet: None,
     }
 }
 

@@ -4,6 +4,7 @@ use laravel::{Application, inertia, model};
 
 use crate::config::console_features::{ConsoleFeatures, Switch};
 use crate::config::registry::Registry;
+use crate::eachform::guards::GuardRefused;
 use crate::eachform::host::{self as console_host, ConsoleHost};
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
@@ -65,6 +66,18 @@ pub fn configure() -> ApplicationBuilder {
                     "message": error.message,
                     "code": error.code,
                     "details": error.details,
+                });
+                Some((status, Json(body)).into_response())
+            });
+            errors.render(|error: &GuardRefused, request, status| {
+                if !request.path().starts_with("/api/") {
+                    return None;
+                }
+                let problem = error.problem();
+                let body = serde_json::json!({
+                    "message": problem.message,
+                    "code": problem.code,
+                    "details": problem.details,
                 });
                 Some((status, Json(body)).into_response())
             });

@@ -70,6 +70,23 @@ pub struct FeatureDraft {
     pub updated_at: Timestamp,
 }
 
+/// An internal note on a feature, added by one of the organization's own features through the
+/// Console's `features.addNote` action (DF-7c). One per (organization, idempotency key).
+#[model]
+pub struct FeatureNote {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub feature_id: Uuid,
+    pub author_id: i64,
+    pub body: String,
+    #[serde(skip)]
+    pub idempotency_key: String,
+    #[serde(skip)]
+    pub trace_id: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
 #[factory(Feature)]
 pub struct FeatureFactory;
 

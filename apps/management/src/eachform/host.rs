@@ -9,7 +9,10 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use eachform_server::protocol::signature::TrustRoot;
-use eachform_server::{EachformServer, EachformServerBuilder, InstallationIndexOptions, RuntimeConfig};
+use eachform_server::{
+    EachformServer, EachformServerBuilder, GUARD_FLEET_ENV, InstallationIndexOptions, RuntimeConfig,
+    guard_fleet_from_env,
+};
 use laravel::container::Inject;
 use serde_json::json;
 
@@ -19,6 +22,7 @@ use crate::config::console_features::{ConsoleFeatures, Switch};
 use crate::config::console_studio::ConsoleStudio;
 use crate::config::registry::Registry;
 use crate::eachform::ConsoleSession;
+use crate::eachform::action_audit::ConsoleActionAudit;
 use crate::eachform::submit_audit::ConsoleSubmitAudit;
 use crate::eachform::{contract, storage, studio};
 use crate::models::{AuditEvent, Organization};
@@ -113,13 +117,19 @@ pub fn from_config(config: &ConsoleFeatures) -> laravel::Result<ConsoleHost> {
         .clone()
         .filter(|path| !path.is_empty())
         .map(Into::into);
+    let ca_file = runtime.ca_file.clone();
     let storage = storage::connect(config.storage_database_url.as_deref().unwrap_or_default()).map_err(fail)?;
     let mut builder = builder(&config.app_id, &config.environment, &origins)
         .runtime(runtime)
         .storage(Arc::new(storage))
-        .on_submit_audit(ConsoleSubmitAudit);
+        .on_submit_audit(ConsoleSubmitAudit)
+        .on_audit(ConsoleActionAudit);
     if let Some(index) = installation_index(config).map_err(fail)? {
         builder = builder.installation_index(index);
+    }
+    for (name, mut member) in guard_fleet(config).map_err(fail)? {
+        member.ca_file.clone_from(&ca_file);
+        builder = builder.guard_fleet(name, member);
     }
     // Studio (DF-8b): only with its own settings too; half of them stops startup.
     if let Some(options) = studio::options(laravel::config().section::<ConsoleStudio>(), &origins).map_err(|what| {
@@ -132,6 +142,19 @@ pub fn from_config(config: &ConsoleFeatures) -> laravel::Result<ConsoleHost> {
     }
     let server = build(builder).map_err(fail)?;
     Ok(ConsoleHost::new(server))
+}
+
+/// The guard fleet of `EACHFORM_CONSOLE_GUARD_FLEET`, with the Console's runtime key (none
+/// when unset).
+fn guard_fleet(config: &ConsoleFeatures) -> Result<Vec<(String, RuntimeConfig)>, String> {
+    let fleet = guard_fleet_from_env(|name| match name {
+        GUARD_FLEET_ENV => config.guard_fleet.clone(),
+        "EACHFORM_RUNTIME_KEY_ID" => config.runtime_key_id.clone(),
+        "EACHFORM_RUNTIME_SECRET" => config.runtime_secret.clone(),
+        _ => None,
+    })
+    .map_err(|error| format!("EACHFORM_CONSOLE_GUARD_FLEET: {error}"))?;
+    Ok(fleet.unwrap_or_default())
 }
 
 /// The installation index settings, when `EACHFORM_CONSOLE_ENVIRONMENT_ID` names the

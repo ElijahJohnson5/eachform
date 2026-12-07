@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::actions::console_reviews::TenantRef;
 use crate::actions::guard_rollouts::{self, Rollout};
 use crate::actions::unreachable_ui::{Context, UnreachableUi};
-use crate::actions::{environments, installation_history, snapshots};
+use crate::actions::{environments, installation_checks, installation_history, snapshots};
 use crate::models::{
     Artifact, DeploymentSnapshot, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
     PublicationRequest, PublicationState, TurnedOffBy,
@@ -178,7 +178,7 @@ async fn installed(
 ) -> laravel::Result<TenantStatus> {
     let artifact = Artifact::find(installation.artifact_id).await?.or_not_found()?;
     let unreachable = match context {
-        Some(context) => context.findings(&feature.slug, &artifact, &installation.grants)?,
+        Some(context) => installation_checks::of_installation(context, installation).await?,
         None => Vec::new(),
     };
     let carried_by = snapshots::carried_by(generations, installation.updated_at);

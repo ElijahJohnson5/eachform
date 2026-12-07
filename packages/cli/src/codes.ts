@@ -225,7 +225,7 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   },
   EF0165: {
     title: 'installed UI that never shows',
-    fix: 'Grant the permission the warning names (`eachform ship <dir> --to <tenant> --grant <permission>`), or request it in the feature and ship again.',
+    fix: 'Grant what the warning names (`eachform ship <dir> --to <tenant> --grant <permission>`, `--collection <name> --operations <name>=<ops>`), or request the permission in the feature and ship again.',
   },
   EF0170: {
     title: 'runtime not configured',

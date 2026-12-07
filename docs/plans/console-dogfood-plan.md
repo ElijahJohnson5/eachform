@@ -255,10 +255,16 @@ extra setup:
 | DF-8 | `wp/df-8-console-studio`   | `crates/server-sdk` Studio relay, `eachform authoring serve` in `packages/authoring`, the Studio drawer in the Console layout                                                                                                                                                                 | DF-7, E3-b            | 5–8  |
 | DF-9 | `wp/df-9-dogfood-proof`    | `tests/e2e` and `docs/dogfood/`: Priya's story (§3) from a blank Studio in the Console, another organization unaffected, break-glass on and off                                                                                                                                               | DF-6, DF-8            | 3–4  |
 
-DF-7 runs in two parts. **DF-7a** (`wp/df-7a-console-host`, done, `docs/dogfood/console-host.md`):
+DF-7 runs in three parts. **DF-7a** (`wp/df-7a-console-host`, done, `docs/dogfood/console-host.md`):
 the adapter on `eachform-server`, the contract, `eachform-describe`, `console:setup`, D4 and D7 with
-the break-glass, and the slots in the Inertia layout. **DF-7b**: the `eachform.feature_storage`
-migration and storage role, regions, menus and pages once DF-5 serves them, and `console:dev`.
+the break-glass, and the slots in the Inertia layout. **DF-7b** (`wp/df-7b-console-pages`, done):
+the `eachform.feature_storage` migration and storage role, regions, menus and pages (`console:dev`
+is not written). **DF-7c** (`wp/df-7c-console-actions`, done): `features.addNote` (D5) with its
+audit and notes on the feature page; the `publication.approve` and `installation.install` guard
+hooks inside their transactions (D4), with the outage bypass and fleet receipts; both opted into
+authoring; `ship`, `doctor` and the Console warn about pages whose records an install does not
+grant. `custom.page`'s seven-permission floor stays until the SDK change in
+`docs/dogfood/console-host.md` ("What is not here yet").
 
 DF-8 runs in two parts too. **DF-8a** (`wp/df-8a-studio-relay`, done): the Rust SDK's Studio relay
 and `eachform authoring serve`. **DF-8b** (`wp/df-8b-console-studio`, done,

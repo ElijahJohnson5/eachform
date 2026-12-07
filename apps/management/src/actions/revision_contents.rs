@@ -20,6 +20,48 @@ use crate::support::names::{CollectionOperations, Names};
 /// UI trees are bounded by the protocol; this only caps what management decodes per page.
 const MAX_TREE_BYTES: usize = 256 * 1024;
 
+/// The record operations one UI tree performs, per collection it names, exactly as the runtime
+/// derives them when it loads a panel or page (`check_references` in `crates/runtime`): reads for
+/// record sources, lists for queries, updates and creates for record forms, transitions for
+/// transition steps and board moves.
+pub fn tree_operations(tree: &Value) -> laravel::Result<BTreeMap<String, BTreeSet<RecordOperation>>> {
+    let bytes = serde_json::to_vec(tree)?;
+    let tree: UiTree = json::document(&bytes, MAX_TREE_BYTES)?;
+    let mut operations: BTreeMap<String, BTreeSet<RecordOperation>> = BTreeMap::new();
+    let mut add = |collection: &str, operation: RecordOperation| {
+        operations.entry(collection.to_owned()).or_default().insert(operation);
+    };
+    for locator in tree.records.values() {
+        add(&locator.collection, RecordOperation::Read);
+    }
+    for query in tree.queries.values() {
+        add(&query.collection, RecordOperation::List);
+    }
+    for trigger in tree.triggers() {
+        let TreeTrigger::Form { submit, .. } = trigger else {
+            continue;
+        };
+        if let Some(target) = &submit.save_record {
+            add(&target.collection, RecordOperation::Update);
+        }
+        if let Some(create) = &submit.create_record {
+            add(&create.collection, RecordOperation::Create);
+        }
+        for step in submit.steps.iter().flatten() {
+            if let SubmitStep::Transition(step) = step
+                && let Some(locator) = tree.records.get(&step.transition.record)
+            {
+                add(&locator.collection, RecordOperation::Transition);
+            }
+        }
+    }
+    // A board's moves (ADR-0038) transition records of its query's collection.
+    for collection in tree.board_transitions() {
+        add(collection, RecordOperation::Transition);
+    }
+    Ok(operations)
+}
+
 /// One page of a revision: the manifest entry and its tree (as stored).
 #[derive(Debug, Clone)]
 pub struct RevisionPage {
@@ -85,38 +127,8 @@ impl RevisionContents {
             .map(|page| &page.tree)
             .chain(self.panels.iter().map(|(_, tree)| tree));
         for tree in trees {
-            let bytes = serde_json::to_vec(tree)?;
-            let tree: UiTree = json::document(&bytes, MAX_TREE_BYTES)?;
-            let mut add = |collection: &str, operation: RecordOperation| {
-                operations.entry(collection.to_owned()).or_default().insert(operation);
-            };
-            for locator in tree.records.values() {
-                add(&locator.collection, RecordOperation::Read);
-            }
-            for query in tree.queries.values() {
-                add(&query.collection, RecordOperation::List);
-            }
-            for trigger in tree.triggers() {
-                let TreeTrigger::Form { submit, .. } = trigger else {
-                    continue;
-                };
-                if let Some(target) = &submit.save_record {
-                    add(&target.collection, RecordOperation::Update);
-                }
-                if let Some(create) = &submit.create_record {
-                    add(&create.collection, RecordOperation::Create);
-                }
-                for step in submit.steps.iter().flatten() {
-                    if let SubmitStep::Transition(step) = step
-                        && let Some(locator) = tree.records.get(&step.transition.record)
-                    {
-                        add(&locator.collection, RecordOperation::Transition);
-                    }
-                }
-            }
-            // A board's moves (ADR-0038) transition records of its query's collection.
-            for collection in tree.board_transitions() {
-                add(collection, RecordOperation::Transition);
+            for (collection, ops) in tree_operations(tree)? {
+                operations.entry(collection).or_default().extend(ops);
             }
         }
         let with_access = |name: &String| {

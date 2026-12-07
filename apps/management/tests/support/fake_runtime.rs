@@ -11,13 +11,15 @@
 //!   takes built from the slot context (`app`, and `environment` = `development`);
 //! - anything else: one static panel.
 //!
-//! Pages, navigation, the main menu and the overview region answer as `fake_pages.rs` scripts.
+//! Pages, navigation, the main menu and the overview region answer as `fake_pages.rs` scripts;
+//! guard evaluations and the installation index as `fake_guards.rs` scripts.
 
 use std::net::TcpListener as StdListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use eachform_protocol::attestation::ATTESTATION_HEADER;
 use eachform_protocol::signing::{
     self, HEADER_KEY_ID, HEADER_NONCE, HEADER_SIGNATURE, HEADER_TIMESTAMP, ResponseKey, ResponseSigningInput,
 };
@@ -30,6 +32,8 @@ pub const SECRET: [u8; 32] = [0x5a; 32];
 
 /// The listener the test app's config points at, bound before the app is built.
 static LISTENER: OnceLock<Mutex<Option<StdListener>>> = OnceLock::new();
+/// The bound listener's URL.
+static URL: OnceLock<String> = OnceLock::new();
 /// Every slot-request the fake accepted (verified), in order.
 static RECEIVED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 /// Every connection made to the fake, verified or not.
@@ -45,7 +49,13 @@ pub fn bind() -> String {
     listener.set_nonblocking(true).unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     *LISTENER.get_or_init(|| Mutex::new(None)).lock().unwrap() = Some(listener);
+    let _ = URL.set(url.clone());
     url
+}
+
+/// The URL [`bind`] returned.
+pub fn url() -> String {
+    URL.get().unwrap().clone()
 }
 
 /// Starts serving on the bound listener (inside the test's runtime).
@@ -160,10 +170,21 @@ async fn answer(mut stream: TcpStream) {
     let Some(request) = read(&mut stream).await else {
         return;
     };
-    let known = ["/v1/resolve-slot", "/v1/resolve-page", "/v1/resolve-navigation"];
+    let known = [
+        "/v1/resolve-slot",
+        "/v1/resolve-page",
+        "/v1/resolve-navigation",
+        "/v1/evaluate-guard",
+        "/v1/installation-index",
+    ];
     if !known.contains(&request.path.as_str()) || !verified(&request) {
         // Like the runtime: an unauthenticated request gets an unsigned 401.
-        write(&mut stream, 401, &[], None).await;
+        write(&mut stream, 401, &[], None, None).await;
+        return;
+    }
+    if let Some(reply) = super::fake_guards::answer(&request.path, &request.body).await {
+        let attestation = reply.attestation.as_deref();
+        respond_attested(&mut stream, &request, reply.status, &reply.body, attestation).await;
         return;
     }
     let slot_request: Value = serde_json::from_slice(&request.body).unwrap();
@@ -201,6 +222,28 @@ async fn answer(mut stream: TcpStream) {
 
 /// A signed answer, MACed with the response key derived from `key`.
 async fn respond(stream: &mut TcpStream, request: &Incoming, status: u16, body: &Value, key: [u8; 32]) {
+    signed(stream, request, status, body, key, None).await;
+}
+
+/// [`respond`] with the fake's key and a guard attestation header.
+async fn respond_attested(
+    stream: &mut TcpStream,
+    request: &Incoming,
+    status: u16,
+    body: &Value,
+    attestation: Option<&str>,
+) {
+    signed(stream, request, status, body, SECRET, attestation).await;
+}
+
+async fn signed(
+    stream: &mut TcpStream,
+    request: &Incoming,
+    status: u16,
+    body: &Value,
+    key: [u8; 32],
+    attestation: Option<&str>,
+) {
     let bytes = serde_json::to_vec(body).unwrap();
     let response_key = ResponseKey::derive(&key).unwrap();
     let input = ResponseSigningInput {
@@ -214,10 +257,10 @@ async fn respond(stream: &mut TcpStream, request: &Incoming, status: u16, body: 
         response_body_sha256: &signing::body_sha256_hex(&bytes),
     };
     let mac = signing::sign_response(&response_key, &input.signing_string().unwrap());
-    write(stream, status, &bytes, Some(&mac)).await;
+    write(stream, status, &bytes, Some(&mac), attestation).await;
 }
 
-async fn write(stream: &mut TcpStream, status: u16, body: &[u8], mac: Option<&str>) {
+async fn write(stream: &mut TcpStream, status: u16, body: &[u8], mac: Option<&str>, attestation: Option<&str>) {
     let mut head = format!(
         "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n",
         body.len()
@@ -227,6 +270,9 @@ async fn write(stream: &mut TcpStream, status: u16, body: &[u8], mac: Option<&st
         head.push_str(&format!(
             "x-eachform-response-signature: {mac}\r\n{HEADER_KEY_ID}: {KEY_ID}\r\n"
         ));
+    }
+    if let Some(token) = attestation {
+        head.push_str(&format!("{ATTESTATION_HEADER}: {token}\r\n"));
     }
     head.push_str("\r\n");
     let _ = stream.write_all(head.as_bytes()).await;

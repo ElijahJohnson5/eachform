@@ -7,6 +7,9 @@ use std::process::Command;
 
 use app::config::console_features::ConsoleFeatures;
 use app::eachform::{contract, describe, host};
+use eachform_server::protocol::{
+    ChangeFacts, Outcome, PolicyInputs, evaluate_policy, recommended_policy, review_everything_policy,
+};
 use serde_json::{Value, json};
 
 const CONTRACT: &str = include_str!("../eachform/contracts/console.contract.json");
@@ -25,6 +28,7 @@ fn config() -> ConsoleFeatures {
         allowed_origins: None,
         storage_database_url: None,
         environment_id: None,
+        guard_fleet: None,
     }
 }
 
@@ -158,4 +162,63 @@ fn the_probe_binary_answers_without_an_app() {
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("EACHFORM_CONSOLE_FEATURES"));
+}
+
+/// A tenant page of `custom.page` that adds notes, as change facts.
+fn page_with_notes() -> ChangeFacts {
+    let sha = format!("sha256:{}", "0".repeat(64));
+    serde_json::from_value(json!({
+        "changeFacts": 1,
+        "feature": "release-notes",
+        "candidate": { "version": "1.0.0", "manifest": sha },
+        "contract": sha,
+        "catalog": sha,
+        "facts": [
+            {
+                "fact": "action.use",
+                "name": "features.addNote",
+                "description": "Adds an internal note to a feature, visible to the organization's members.",
+                "pages": ["release-notes"]
+            }
+        ]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn authors_may_use_add_note_but_the_consoles_policy_reviews_it() {
+    let catalog: Value = serde_json::from_str(CATALOG).unwrap();
+    for capability in [
+        "action:features.addNote",
+        "hook:publication.approve",
+        "hook:installation.install",
+    ] {
+        assert_eq!(catalog["capabilities"][capability]["authorable"], true, "{capability}");
+    }
+    // Only pages call it: no slot is made to need features.notes.write.
+    let page = catalog["capabilities"]["pageSurface:custom.page"]["relationships"].to_string();
+    assert!(page.contains("action:features.addNote"));
+    for slot in [
+        "feature.details.sidebar",
+        "review.request.sidebar",
+        "overview.attention",
+    ] {
+        let slot = &catalog["capabilities"][format!("slot:{slot}")];
+        assert!(!slot.to_string().contains("features.addNote"), "{slot}");
+    }
+
+    // The Console's environment starts with "Review everything"; "Recommended" lets an action
+    // go live unreviewed only once a provider switches it on. Neither does for addNote.
+    let inputs = PolicyInputs {
+        tenant: "acme".to_owned(),
+        other_pages: 0,
+        other_collections: 0,
+        auto_publishes_last_hour: 0,
+        guarded: false,
+        slots: std::collections::BTreeMap::new(),
+    };
+    for policy in [review_everything_policy(), recommended_policy(Vec::new())] {
+        let decision = evaluate_policy(&policy, &page_with_notes(), &inputs);
+        assert_eq!(decision.outcome, Outcome::Review, "{:?}", policy.preset);
+    }
 }

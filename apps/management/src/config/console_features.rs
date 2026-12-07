@@ -56,6 +56,13 @@ pub struct ConsoleFeatures {
     /// regions and menus skip the runtime for organizations with nothing installed.
     #[env("EACHFORM_CONSOLE_ENVIRONMENT_ID")]
     pub environment_id: Option<String>,
+
+    /// A guard fleet (ADR-0021) for the Console's two hooks, `name=url,…` (the SDK's
+    /// `EACHFORM_GUARD_FLEET` format), with the Console's runtime key. With one, approvals and
+    /// installs are evaluated on its first member and keep that member's receipt; its outage is
+    /// never bypassed. Unset: the Console's runtime evaluates them.
+    #[env("EACHFORM_CONSOLE_GUARD_FLEET")]
+    pub guard_fleet: Option<String>,
 }
 
 /// What `EACHFORM_CONSOLE_FEATURES` says.

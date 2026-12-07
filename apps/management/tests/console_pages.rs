@@ -11,20 +11,7 @@ use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{fake_pages, fake_runtime};
-
-fn with_features() -> Application {
-    let url = fake_runtime::bind();
-    app::testing::configure()
-        .with_envs([
-            ("EACHFORM_CONSOLE_FEATURES", "on".to_owned()),
-            ("EACHFORM_CONSOLE_RUNTIME_URL", url),
-            ("EACHFORM_CONSOLE_RUNTIME_KEY_ID", fake_runtime::KEY_ID.to_owned()),
-            ("EACHFORM_CONSOLE_RUNTIME_SECRET", fake_runtime::secret_hex()),
-            ("EACHFORM_STORAGE_DATABASE_URL", support::storage::url()),
-        ])
-        .create()
-}
+use support::{console, fake_pages, fake_runtime};
 
 const PAGE: &str = "/orgs/acme/custom/release-notes?app=fieldservice";
 
@@ -59,10 +46,9 @@ fn texts(items: &Value) -> Vec<String> {
         .collect()
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn a_member_opens_a_page_and_reads_back_what_its_form_wrote(app: Application) {
-    fake_runtime::serve();
-    support::storage::prepare().await;
+    console::start().await;
     fake_pages::page(fake_pages::release_notes_for("fieldservice"));
     let fx = support::fixture().await;
 
@@ -148,9 +134,9 @@ async fn a_member_opens_a_page_and_reads_back_what_its_form_wrote(app: Applicati
     assert_eq!(refused.actor_id, fx.viewer.id.to_string());
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn every_page_a_member_may_not_open_is_the_same_404(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let mut owners_only = fake_pages::release_notes_for("fieldservice");
     owners_only["slug"] = json!("budget");
     owners_only["title"] = json!("Budget");
@@ -200,10 +186,9 @@ async fn every_page_a_member_may_not_open_is_the_same_404(app: Application) {
         .equals("page.title", "Budget");
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn records_of_another_organizations_application_are_refused(app: Application) {
-    fake_runtime::serve();
-    support::storage::prepare().await;
+    console::start().await;
     fake_pages::page(fake_pages::release_notes_for("billing"));
     let fx = support::fixture().await;
     let globex = create!(Organization {
@@ -228,9 +213,9 @@ async fn records_of_another_organizations_application_are_refused(app: Applicati
         .assert_status(404);
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn a_child_page_asked_for_by_its_slug_redirects_to_its_path(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     let mut child = fake_pages::release_notes_for("fieldservice");
     child["slug"] = json!("checklist");
     child["title"] = json!("Checklist");
@@ -251,9 +236,9 @@ async fn a_child_page_asked_for_by_its_slug_redirects_to_its_path(app: Applicati
         .equals("page.trail.0.title", "Release notes");
 }
 
-#[laravel::test(app = with_features)]
+#[laravel::test(app = console::with_features)]
 async fn a_runtime_that_cannot_answer_is_a_notice_with_a_diagnostic_id(app: Application) {
-    fake_runtime::serve();
+    console::start().await;
     fake_pages::down();
     let fx = support::fixture().await;
 
@@ -264,4 +249,34 @@ async fn a_runtime_that_cannot_answer_is_a_notice_with_a_diagnostic_id(app: Appl
         .component("custom/Show")
         .equals("page", Value::Null)
         .satisfies("diagnosticId", |id: String| id.len() == 32);
+}
+
+/// A storage database of this process's own, which no test made before.
+fn fresh_storage() -> Application {
+    let database = format!("eachform_feature_storage_fresh_{}", std::process::id());
+    console::configure_with_storage(&support::storage::url_for(
+        support::storage::ROLE,
+        support::storage::PASSWORD,
+        &database,
+    ))
+    .create()
+}
+
+/// The flake DF-7b saw: a page that reads records 404'd when it ran before any test that made
+/// the storage database (dropped by a cleanup, or a fresh cluster). Starting a Console test
+/// makes the storage the app reads through, so a page reads records from a database made just
+/// now.
+#[laravel::test(app = fresh_storage)]
+async fn a_page_reads_records_from_storage_made_when_the_test_starts(app: Application) {
+    let database = console::storage_database();
+    support::storage::drop_database(&database).await;
+    console::start().await;
+    fake_pages::page(fake_pages::release_notes_for("fieldservice"));
+    let fx = support::fixture().await;
+
+    let page = app.get(PAGE).acting_as(&fx.viewer).await;
+    support::storage::drop_database(&database).await;
+    page.assert_inertia()
+        .component("custom/Show")
+        .has_count("page.panel.data.notes.items", 0);
 }

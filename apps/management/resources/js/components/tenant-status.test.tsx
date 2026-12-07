@@ -82,6 +82,44 @@ describe('TenantStatusList', () => {
     expect(screen.getByText('(not requested by the feature)', { exact: false })).toBeTruthy();
   });
 
+  it('names the records a page needs and the installation does not grant', () => {
+    render(
+      <TenantStatusList
+        org="acme"
+        app="fieldservice"
+        tenants={[
+          status([
+            {
+              code: 'unreachable_ui',
+              feature: 'notes',
+              kind: 'page',
+              id: 'list',
+              label: 'Notes',
+              navigation: false,
+              missing: [],
+              records: [
+                {
+                  collection: 'notes',
+                  collectionGranted: true,
+                  operations: ['list', 'create'],
+                  granted: ['read'],
+                },
+              ],
+              message: 'unused here',
+              remedy: 'Grant read, list and create on the notes collection.',
+            },
+          ]),
+        ]}
+      />,
+    );
+    expect(
+      screen.getByText(
+        'Its page “Notes” never opens: grant read, list and create on the notes collection.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('list, create')).toBeTruthy();
+  });
+
   it('shows no warning when everything can show', () => {
     render(<TenantStatusList org="acme" app="fieldservice" tenants={[status([])]} />);
     expect(screen.queryByText(/never shows|never opens/)).toBeNull();

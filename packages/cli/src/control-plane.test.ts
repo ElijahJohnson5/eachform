@@ -431,6 +431,34 @@ describe('doctor: installed UI that never shows (EF0165)', () => {
     ]);
   });
 
+  it('names the --collection and --operations an installed page needs', async () => {
+    const page = {
+      ...warning('not_granted'),
+      kind: 'page',
+      id: 'release-notes',
+      missing: [],
+      records: [
+        { collection: 'notes', collectionGranted: true, operations: ['create'], granted: ['read'] },
+      ],
+      message: 'Its page “Release notes” never opens: it needs create on the notes collection.',
+      remedy: 'Grant read and create on the notes collection.',
+    };
+    const other = {
+      ...page,
+      id: 'notes-board',
+      records: [
+        { collection: 'notes', collectionGranted: true, operations: ['list'], granted: ['read'] },
+        { collection: 'drafts', collectionGranted: false, operations: [], granted: [] },
+      ],
+    };
+    route(installations, { status: 200, body: { installations: [], warnings: [page, other] } });
+    const findings = await unreachableFindings(client(), 'shop', 'development');
+    expect(findings.map((finding) => finding.fix)).toEqual([
+      'Grant read and create on the notes collection. From here: eachform ship <dir> --to acme --operations notes=read,list,create',
+      'Grant read and create on the notes collection. From here: eachform ship <dir> --to acme --operations notes=read,list,create --collection drafts',
+    ]);
+  });
+
   it('passes when nothing is withheld, and skips when the list cannot be read', async () => {
     route(installations, { status: 200, body: { installations: [], warnings: [] } });
     expect(await unreachableFindings(client(), 'shop', 'development')).toMatchObject([

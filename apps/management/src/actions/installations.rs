@@ -12,6 +12,7 @@ use crate::actions::access::{Actor, Member, Trace};
 pub use crate::actions::installation_rules::require_compatible;
 use crate::actions::installation_rules::{names, operations, optional_reason, require_reason, require_unmoved};
 use crate::actions::{audit, contracts, drafts, installation_history, region_occupancy, snapshots};
+use crate::eachform::guards;
 use crate::models::{
     Ability, Artifact, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation, TurnedOffBy,
 };
@@ -94,11 +95,22 @@ pub async fn put_with_reason(
 ) -> laravel::Result<Installation> {
     member.authorize(Ability::Install)?;
     let target = target(member, (app, environment, tenant, feature), Reach::Provider).await?;
-    apply(&member.actor(), member.organization_id, trace, target, desired, reason).await
+    apply(
+        &member.actor(),
+        member.organization_id,
+        trace,
+        target,
+        desired,
+        reason,
+        Some(member),
+    )
+    .await
 }
 
 /// Installs an artifact as `actor` (the publish policy's system actor `policy:<digest>`, or a
-/// publisher already authorized to install), with exactly the checks and effects of [`put_with_reason`].
+/// publisher already authorized to install), with exactly the checks and effects of [`put_with_reason`]
+/// but the Console's `installation.install` guard: a publisher's approval was guarded by
+/// `publication.approve`, and a policy's own install is the tenant's, not a provider's.
 pub async fn put_as(
     actor: &Actor,
     trace: &Trace,
@@ -114,7 +126,7 @@ pub async fn put_as(
         tenant: tenant.clone(),
         feature: feature.clone(),
     };
-    apply(actor, target.organization_id, trace, target, desired, reason).await
+    apply(actor, target.organization_id, trace, target, desired, reason, None).await
 }
 
 async fn apply(
@@ -124,6 +136,7 @@ async fn apply(
     target: Target,
     desired: DesiredInstallation,
     reason: Option<&str>,
+    guarded_for: Option<&Member>,
 ) -> laravel::Result<Installation> {
     let audit_as = Recorder {
         actor: actor.clone(),
@@ -174,6 +187,16 @@ async fn apply(
                 .map(|current| current.collection_operations.within(&collections))
                 .unwrap_or_default()
         });
+        let unchanged = existing.as_ref().is_some_and(|installation| {
+            installation.artifact_id == artifact.id
+                && installation.grants == grants
+                && installation.collections == collections
+                && installation.collection_operations == collection_operations
+                && installation.desired_state == DesiredState::Enabled
+        });
+        if let Some(member) = guarded_for.filter(|_| !unchanged) {
+            guards::check(member, guards::install(trace, &target, &artifact, &grants)).await?;
+        }
 
         let installation = match existing {
             None => {
@@ -191,11 +214,6 @@ async fn apply(
                 .await?
             }
             Some(mut installation) => {
-                let unchanged = installation.artifact_id == artifact.id
-                    && installation.grants == grants
-                    && installation.collections == collections
-                    && installation.collection_operations == collection_operations
-                    && installation.desired_state == DesiredState::Enabled;
                 if unchanged {
                     return Ok(installation);
                 }
