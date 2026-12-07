@@ -96,7 +96,7 @@ fn nodes(node: &UiNode, out: &mut Vec<String>, blocks: &[String]) {
 
 /// What the host refuses in a layout (the TS `regionTreeProblems`): blocks not the region's,
 /// forms, buttons, links and board moves.
-fn region_tree_problems(tree: &Value, blocks: &[String]) -> Vec<String> {
+pub(crate) fn region_tree_problems(tree: &Value, blocks: &[String]) -> Vec<String> {
     let mut problems = Vec::new();
     match serde_json::from_value::<UiTree>(tree.clone()) {
         Ok(typed) => nodes(&typed.root, &mut problems, blocks),

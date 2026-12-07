@@ -1,0 +1,132 @@
+{
+  "description": "A host for the Studio relay cases (studio.json): an authorable resource, one that is not, and a page surface that allows both and lets anyone open its pages.",
+  "appId": "fieldservice",
+  "environment": "production",
+  "permissions": {
+    "jobs.read": {
+      "description": "Read jobs"
+    }
+  },
+  "roles": {
+    "technician": {
+      "description": "Works on the jobs assigned to them"
+    }
+  },
+  "register": [
+    {
+      "kind": "resource",
+      "name": "jobs.get",
+      "version": "1.0.0",
+      "description": "One job by id.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "status", "valueCents"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "status": {
+            "enum": ["scheduled", "in_progress", "completed"]
+          },
+          "valueCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "permissions": ["jobs.read"],
+      "catalog": {
+        "authorable": true,
+        "meaning": "valueCents is the quoted value in US cents.",
+        "relationships": [
+          {
+            "type": "names",
+            "field": "/id",
+            "entity": "job"
+          }
+        ]
+      },
+      "resolve": {
+        "id": "job_1",
+        "title": "Replace boiler",
+        "status": "in_progress",
+        "valueCents": 125050
+      }
+    },
+    {
+      "kind": "resource",
+      "name": "payroll.get",
+      "version": "1.0.0",
+      "description": "What a job cost in wages (not for Studio).",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["totalCents"],
+        "properties": {
+          "totalCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "permissions": ["jobs.read"],
+      "resolve": {
+        "totalCents": 4200
+      }
+    },
+    {
+      "kind": "pageSurface",
+      "name": "custom.page",
+      "version": "1.0.0",
+      "description": "A feature page under /custom/<slug>.",
+      "context": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "permissions": ["jobs.read"],
+      "resources": ["jobs.get", "payroll.get"],
+      "authorize": "allow",
+      "catalog": {
+        "authorable": true,
+        "roles": ["technician"]
+      }
+    }
+  ]
+}

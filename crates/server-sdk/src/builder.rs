@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use crate::actions::idempotency::DEFAULT_MAX_ENTRIES_PER_TENANT;
 use crate::actions::{ActionAuditSink, ActionRunner, ActionsState};
+use crate::catalog::export_catalog;
+use crate::contract::export_bundle;
 use crate::effects::{Clock, Ids, RandomIds, SystemClock};
 use crate::error::ConfigError;
 use crate::guard_fleet::resolve_guard_fleet;
@@ -24,6 +26,7 @@ use crate::registry::Registry;
 use crate::runtime::{RuntimeConfig, Transport, resolve_runtime};
 use crate::server::{DEFAULT_BASE_PATH, EachformServer, Inner};
 use crate::storage::{StorageAdapter, StorageService};
+use crate::studio::{StudioOptions, StudioRelay};
 use crate::submit_audit::{AuditSink, SubmitAuditSink};
 use crate::warm_up::spawn_warm_up;
 
@@ -62,6 +65,7 @@ pub struct EachformServerBuilder<H> {
     max_action_results: u64,
     fleet: Vec<(String, RuntimeConfig)>,
     warm_up: bool,
+    studio: Option<StudioOptions>,
 }
 
 impl<H> std::fmt::Debug for EachformServerBuilder<H> {
@@ -95,6 +99,7 @@ impl<H> EachformServerBuilder<H> {
             max_action_results: DEFAULT_MAX_ENTRIES_PER_TENANT,
             fleet: Vec::new(),
             warm_up: false,
+            studio: None,
         }
     }
 }
@@ -103,7 +108,7 @@ impl<H> EachformServerBuilder<H> {
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// `scheme://host[:port]` exactly, as browsers send `Origin`.
-fn is_origin(origin: &str) -> bool {
+pub(crate) fn is_origin(origin: &str) -> bool {
     let Some(rest) = origin
         .strip_prefix("https://")
         .or_else(|| origin.strip_prefix("http://"))
@@ -333,6 +338,13 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
         self
     }
 
+    /// Turns on the Studio relay under `{base_path}/studio/...` (see [`StudioOptions`]).
+    #[must_use]
+    pub fn studio(mut self, options: StudioOptions) -> Self {
+        self.studio = Some(options);
+        self
+    }
+
     /// Checks every setting and registration and builds the server.
     ///
     /// # Errors
@@ -421,6 +433,10 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
         {
             spawn_warm_up(runtime, &clock, &ids);
         }
+        let studio = match self.studio {
+            Some(options) => Some(Arc::new(studio_relay(&registry, options, &clock, &ids)?)),
+            None => None,
+        };
         let storage = self.storage.map(|adapter| {
             StorageService::new(adapter, &self.app_id, &self.environment, Arc::clone(&clock))
         });
@@ -439,9 +455,35 @@ impl<H: Send + Sync + 'static> EachformServerBuilder<H> {
                 storage,
                 audit: self.audit,
                 actions: ActionsState::new(self.action_audit, self.max_action_results),
+                studio,
             }),
         })
     }
+}
+
+/// The Studio relay, pinned to this server's contract and catalog.
+fn studio_relay<H>(
+    registry: &Registry<H>,
+    options: StudioOptions,
+    clock: &Arc<dyn Clock>,
+    ids: &Arc<dyn Ids>,
+) -> Result<StudioRelay, ConfigError> {
+    let contract = export_bundle(registry)?;
+    let catalog = export_catalog(registry, &contract)?;
+    let authorable = catalog.catalog["capabilities"]
+        .as_object()
+        .into_iter()
+        .flat_map(|capabilities| capabilities.values())
+        .filter(|entry| entry["kind"] == "resource" && entry["authorable"] == true)
+        .filter_map(|entry| entry["name"].as_str().map(str::to_owned))
+        .collect();
+    StudioRelay::new(
+        options,
+        (&contract.digest, &catalog.digest),
+        authorable,
+        Arc::clone(clock),
+        Arc::clone(ids),
+    )
 }
 
 #[cfg(test)]

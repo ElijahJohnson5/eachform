@@ -126,7 +126,7 @@ fn fixture_bytes(path: &str, patch: Option<&Value>) -> Vec<u8> {
     serde_json::to_vec(&document).unwrap_or_default()
 }
 
-fn unix_ms() -> u64 {
+pub(crate) fn unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| {
@@ -154,7 +154,7 @@ fn verifies(script: &Script, request: &Received) -> bool {
         && sign(&script.secret, &string).is_ok_and(|expected| expected == header(HEADER_SIGNATURE))
 }
 
-fn mac_headers(
+pub(crate) fn mac_headers(
     request: &Received,
     key_id: &str,
     secret: &[u8],
@@ -187,7 +187,7 @@ fn mac_headers(
 }
 
 /// Reads one request: head, then a `content-length` body.
-async fn read_request(stream: &mut TcpStream) -> Option<Received> {
+pub(crate) async fn read_request(stream: &mut TcpStream) -> Option<Received> {
     let mut buffer = Vec::new();
     let mut chunk = [0_u8; 4096];
     let head_end = loop {

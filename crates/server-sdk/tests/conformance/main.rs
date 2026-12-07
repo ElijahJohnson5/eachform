@@ -17,6 +17,8 @@ mod operations;
 mod registrations;
 mod scripted_runtime;
 mod store;
+mod studio;
+mod studio_servers;
 mod support;
 #[cfg(feature = "postgres")]
 mod transaction;
@@ -33,6 +35,7 @@ use crate::store::Backend;
 use crate::support::{read_json, str_of, suite_dir};
 
 const CONTRACT_FILE: &str = "contract.json";
+const STUDIO_FILE: &str = "studio.json";
 const OPERATION_FILES: [&str; 11] = [
     "runtime-calls.json",
     "fail-closed.json",
@@ -80,7 +83,7 @@ fn every_case_file_is_run_or_listed() {
     let mut present = json_files("");
     present.extend(json_files("values"));
     present.sort();
-    let mut known: Vec<String> = [CONTRACT_FILE]
+    let mut known: Vec<String> = [CONTRACT_FILE, STUDIO_FILE]
         .iter()
         .chain(OPERATION_FILES.iter())
         .chain(NOT_COVERED.iter())
@@ -279,6 +282,20 @@ async fn sequences() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn guard_fleet() {
     operation_file("guard-fleet.json").await;
+}
+
+/// The Studio relay's browser-facing behavior (`studio.json`), with a scripted control plane and
+/// a scripted engine process.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn studio_relay() {
+    let suite = read_json(&suite_dir().join(STUDIO_FILE));
+    let mut results = Vec::new();
+    for test in suite["cases"].as_array().into_iter().flatten() {
+        let problems = studio::studio_problems(test).await;
+        results.push((str_of(test, "name").to_owned(), problems));
+    }
+    assert!(!results.is_empty(), "studio.json: no cases");
+    report("studio", &results);
 }
 
 /// Every case with a `store`, on `PostgresStorage` in a scratch schema of the compose Postgres
