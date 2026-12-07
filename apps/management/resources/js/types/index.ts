@@ -6,6 +6,8 @@
  * wire shape they rely on.
  */
 
+import type { ResolvedNavigationMenu } from '@eachform/react';
+
 import type { DecisionRow, ReasonLine } from '@/types/policy.ts';
 
 export type Role = 'owner' | 'engineer' | 'publisher' | 'viewer';
@@ -55,14 +57,25 @@ export interface AppNav {
 }
 
 /** Shared props (HandleInertiaRequests::share, and `nav` from the organization pages). */
+/** Where the organization's feature slots and pages load and submit, and its main menu. */
+export interface ConsoleEachform {
+  slotEndpoint: string;
+  pageEndpoint: string;
+  pageSubmitEndpoint: string;
+  /** Under it each feature page has its path: `/orgs/<org>/custom`. */
+  pageBase: string;
+  /** The rail's menu as the organization's profile arranges it; `null`: the rail's default. */
+  menu: ResolvedNavigationMenu | null;
+}
+
 export interface SharedProps {
   name: string;
   status: string | null;
   auth: { id: number; name: string; email: string } | null;
   organizations: { slug: string; name: string; role: Role }[];
   nav?: OrgNav;
-  /** The Console's own feature slot route, on an organization's pages while features are on. */
-  eachform?: { slotEndpoint: string } | null;
+  /** The Console's own features, on an organization's pages while features are on. */
+  eachform?: ConsoleEachform | null;
   [key: string]: unknown;
 }
 

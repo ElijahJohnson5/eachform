@@ -20,6 +20,7 @@ import {
 import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
+import { menuSections } from '@/layouts/console-menu.ts';
 import { routes } from '@/lib/routes.ts';
 import type { AppNav, AppRef, OrgContext, SharedProps } from '@/types/index.ts';
 
@@ -32,6 +33,8 @@ interface NavItem {
   readonly count?: number;
   /** The item opens the selected environment's page. */
   readonly scoped?: boolean;
+  /** Said to screen readers after the label (a feature page, a renamed entry). */
+  readonly note?: string;
 }
 
 const KEY = 'eachform.environment';
@@ -97,7 +100,8 @@ export function Navigation({
   path: string;
   brand: ReactNode;
 }) {
-  const { organizations, nav } = usePage<SharedProps>().props;
+  const { organizations, nav, eachform } = usePage<SharedProps>().props;
+  const menu = org === undefined ? undefined : (eachform?.menu ?? undefined);
   const apps = nav?.apps ?? [];
   const current =
     (app === undefined ? undefined : apps.find((candidate) => candidate.slug === app.slug)) ??
@@ -139,17 +143,33 @@ export function Navigation({
         ) : (
           <>
             <OrgSwitcher org={org} />
+            {menu !== undefined && (
+              <div className="grid gap-5" data-menu={menu.menu} data-menu-status={menu.status}>
+                {menuSections(menu, org.slug, path).map((section, index) => (
+                  <NavList
+                    key={section.label ?? `links-${index}`}
+                    label={section.label ?? 'Main menu'}
+                    visibleLabel={section.label !== undefined}
+                    items={[...section.links]}
+                  />
+                ))}
+              </div>
+            )}
             {current === undefined ? (
               <NavList
                 label="Applications"
                 visibleLabel
                 items={[
-                  {
-                    label: 'All applications',
-                    href: routes.org(org.slug),
-                    icon: LayoutGridIcon,
-                    current: path === routes.org(org.slug),
-                  },
+                  ...(menu === undefined
+                    ? [
+                        {
+                          label: 'All applications',
+                          href: routes.org(org.slug),
+                          icon: LayoutGridIcon,
+                          current: path === routes.org(org.slug),
+                        },
+                      ]
+                    : []),
                   ...apps.map((candidate) => ({
                     label: candidate.name,
                     href: routes.app(org.slug, candidate.slug),
@@ -169,7 +189,13 @@ export function Navigation({
                 path={path}
               />
             )}
-            <SettingsSection org={org.slug} app={current} selected={selected} path={path} />
+            <SettingsSection
+              org={org.slug}
+              app={current}
+              selected={selected}
+              path={path}
+              menu={menu !== undefined}
+            />
           </>
         )}
       </div>
@@ -284,11 +310,14 @@ function SettingsSection({
   app,
   selected,
   path,
+  menu,
 }: {
   org: string;
   app: AppNav | undefined;
   selected: string | undefined;
   path: string;
+  /** The main menu has Applications and Audit log (wherever its profile put them). */
+  menu: boolean;
 }) {
   const items: NavItem[] = [];
   if (app !== undefined) {
@@ -329,7 +358,7 @@ function SettingsSection({
         },
       );
     }
-  } else {
+  } else if (!menu) {
     items.push({
       label: 'Applications',
       href: routes.org(org),
@@ -350,13 +379,15 @@ function SettingsSection({
       icon: KeyRoundIcon,
       current: within(path, routes.tokens(org)),
     },
-    {
+  );
+  if (!menu) {
+    items.push({
       label: 'Audit log',
       href: routes.audit(org),
       icon: FileClockIcon,
       current: within(path, routes.audit(org)),
-    },
-  );
+    });
+  }
   return <NavList label="Settings" visibleLabel items={items} />;
 }
 
@@ -393,7 +424,10 @@ function NavLink({ item }: { item: NavItem }) {
       )}
     >
       <Icon className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {item.label}
+        {item.note !== undefined && <span className="sr-only"> ({item.note})</span>}
+      </span>
       {count > 0 && (
         <span className="rounded-full bg-drift-soft px-1.5 text-xs leading-5 font-bold text-drift">
           {count}
