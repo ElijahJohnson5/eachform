@@ -14,6 +14,7 @@
 import { parseArgs } from 'node:util';
 
 import { RENAMED, aliasOf, deprecationNote } from './aliases.ts';
+import { authoringServe } from './authoring-serve.ts';
 import { checkCommand, contractsSync } from './check.ts';
 import type { CliIo, Invocation } from './cli-io.ts';
 import { COMMANDS, isCommand } from './command-table.ts';
@@ -94,6 +95,8 @@ async function dispatch(invocation: Invocation): Promise<void> {
       return contractsSync(invocation);
     case 'dev':
       return devCommand(invocation);
+    case 'authoring serve':
+      return authoringServe(invocation);
     case 'ship':
       return shipCommand(invocation);
     case 'features':

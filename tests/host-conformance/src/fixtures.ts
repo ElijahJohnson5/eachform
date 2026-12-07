@@ -28,6 +28,9 @@ export const OPERATION_FILES = [
   'guard-fleet.json',
 ] as const;
 
+/** The Studio relay's cases (their own format: `StudioSuite` in `studio.ts`). */
+export const STUDIO_FILE = 'studio.json';
+
 /** The values case files (`values/`), by the `@eachform/protocol/values` function they check. */
 export const VALUES_FILES = [
   'values/evaluate.json',

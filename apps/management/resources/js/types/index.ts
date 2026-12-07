@@ -66,6 +66,22 @@ export interface ConsoleEachform {
   pageBase: string;
   /** The rail's menu as the organization's profile arranges it; `null`: the rail's default. */
   menu: ResolvedNavigationMenu | null;
+  /** Studio for this member while it is on (DF-8b, D8); `null` for viewers and without Studio. */
+  studio: ConsoleStudio | null;
+}
+
+/** Studio's relay for this organization and what the member may do there. */
+export interface ConsoleStudio {
+  /** `/api/eachform/orgs/<org>/studio`. */
+  endpoint: string;
+  /** The binding the page was rendered for (`studioInstanceFor`). */
+  instance: string;
+  /** Owners and engineers: the Customize launcher and the drawer. */
+  canAuthor: boolean;
+  /** Owners, engineers and publishers. */
+  canPublish: boolean;
+  /** Studio's page mode, under the organization's settings. */
+  page: string;
 }
 
 export interface SharedProps {

@@ -68,8 +68,18 @@ SDK's code, is the contract between a host and Eachform.
    preview reads under the admin's own authority, and the commit to the control plane. It calls
    the engine over loopback with the same HMAC scheme as the runtime. The engine sees what it
    sees in a TS host: the catalog, plans and the admin's messages, never records.
-   - _Tentative:_ the process's interface (one request per turn or a streamed session) is decided
-     in DF-8 after measuring what the relay calls per turn.
+   - **DF-8a decided the interface:** `/v1` over loopback, every request HMAC-signed and every
+     answer MAC'd: `describe` (protocol, pins, places), `view`, `edit`, `rebase`, `candidate`,
+     and a model turn as `POST /v1/turns`, then its events and result by long poll
+     (`/v1/turns/{id}/events`) and `stop`. Each poll is a complete signed exchange, so the
+     runtime's scheme applies unchanged; a streamed session would have needed a new one. The
+     engine never saves: it answers a draft, a refusal or a build, and the relay commits it
+     (lease, compare-and-set). The relay refuses an engine whose pins are not the host's own
+     contract and catalog digests. The Rust relay passes the same 48 `studio.json` conformance
+     cases as the TS one, and `crates/server-sdk/tests/studio_engine.rs` runs it against a real
+     engine process (`docs/dogfood/console-studio.md`).
+   - _Tentative:_ long-poll latency and the 30 s lease renewal are unmeasured with a real model
+     and many concurrent turns; the Console (DF-8b) is the first real load.
    - _Open:_ a hosted engine in the control plane, which would serve every non-TS host without a
      Node process. Recorded as the likely long-term answer, not chosen.
 
@@ -137,6 +147,8 @@ SDK's code, is the contract between a host and Eachform.
   `contracts sync`, `doctor` and `dev` accept either form; `doctor` skips the TS-only checks for a
   command (EF0124 command failed, EF0125 invalid answer).
 - DF-2/DF-3: both SDKs pass the host-SDK conformance suite in `mise run check`.
+- DF-8a: the Studio relay in both SDKs passes `studio.json` (48 cases), and the Rust relay takes a
+  blank feature to a saved draft through a real `eachform authoring serve`, streamed.
 - DF-9: the plan's §3 story end to end in the Console, another organization unaffected,
   break-glass restores the defaults.
 - Current result: not yet verified.

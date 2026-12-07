@@ -60,6 +60,7 @@ export type Code =
   | 'EF0172'
   | 'EF0180'
   | 'EF0181'
+  | 'EF0182'
   | 'EF0190'
   | 'EF0191'
   | 'EF0201'
@@ -245,6 +246,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0181: {
     title: 'Studio relay did not answer',
     fix: 'Check the broker token and that the tenant is mapped and opted in to Studio in the Console.',
+  },
+  EF0182: {
+    title: 'authoring engine process not configured',
+    fix: 'Set EACHFORM_AUTHORING_KEYS and EACHFORM_AUTHORING_MODEL (see `eachform authoring serve` in the CLI README), and pass --catalog/--contract or run it in the app directory.',
   },
   EF0190: {
     title: 'feature storage not configured',

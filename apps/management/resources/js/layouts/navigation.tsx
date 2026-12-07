@@ -20,6 +20,7 @@ import {
 import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
+import { UnfinishedMark } from '@/components/eachform/console-studio.tsx';
 import { menuSections } from '@/layouts/console-menu.ts';
 import { routes } from '@/lib/routes.ts';
 import type { AppNav, AppRef, OrgContext, SharedProps } from '@/types/index.ts';
@@ -102,6 +103,7 @@ export function Navigation({
 }) {
   const { organizations, nav, eachform } = usePage<SharedProps>().props;
   const menu = org === undefined ? undefined : (eachform?.menu ?? undefined);
+  const studio = org === undefined ? undefined : (eachform?.studio ?? undefined);
   const apps = nav?.apps ?? [];
   const current =
     (app === undefined ? undefined : apps.find((candidate) => candidate.slug === app.slug)) ??
@@ -195,6 +197,7 @@ export function Navigation({
               selected={selected}
               path={path}
               menu={menu !== undefined}
+              customize={studio?.page}
             />
           </>
         )}
@@ -311,6 +314,7 @@ function SettingsSection({
   selected,
   path,
   menu,
+  customize,
 }: {
   org: string;
   app: AppNav | undefined;
@@ -318,6 +322,8 @@ function SettingsSection({
   path: string;
   /** The main menu has Applications and Audit log (wherever its profile put them). */
   menu: boolean;
+  /** Studio's page, for members who may use it (DF-8b). */
+  customize: string | undefined;
 }) {
   const items: NavItem[] = [];
   if (app !== undefined) {
@@ -380,6 +386,14 @@ function SettingsSection({
       current: within(path, routes.tokens(org)),
     },
   );
+  if (customize !== undefined) {
+    items.push({
+      label: 'Customize',
+      href: customize,
+      icon: UnfinishedMark,
+      current: within(path, customize),
+    });
+  }
   if (!menu) {
     items.push({
       label: 'Audit log',

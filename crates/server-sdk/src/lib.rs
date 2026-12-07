@@ -25,6 +25,7 @@
 mod actions;
 mod aggregate;
 mod authorize;
+mod body;
 mod browser;
 mod builder;
 mod cancel;
@@ -70,6 +71,7 @@ mod server;
 mod server_actions;
 mod server_fleet;
 pub mod storage;
+mod studio;
 mod submit;
 mod submit_actions;
 mod submit_audit;
@@ -84,6 +86,7 @@ pub use authorize::{
     AccessAuthorizer, AccessCall, PageAuthorizer, PageCall, PageOperation, RecordAccess,
     RecordAuthorizer, RecordCall,
 };
+pub use body::EachformBody;
 pub use builder::EachformServerBuilder;
 pub use cancel::Cancellation;
 pub use catalog::{CATALOG_VERSION, ExportedCatalog};
@@ -114,6 +117,10 @@ pub use runtime::{
     HyperTransport, RuntimeConfig, Transport, TransportError, TransportRequest, TransportResponse,
 };
 pub use server::{DEFAULT_BASE_PATH, EachformServer};
+pub use studio::{
+    ResolveAuthor, STUDIO_INSTANCE_HEADER, StudioAuthor, StudioAuthoringOptions,
+    StudioControlPlane, StudioEngine, StudioOptions, studio_instance_for,
+};
 pub use submit_audit::SubmitAuditSink;
 pub use warm_up::WarmUp;
 

@@ -8,6 +8,7 @@ use bytes::Bytes;
 use serde_json::Value;
 
 use crate::actions::ActionsState;
+use crate::body::EachformBody;
 use crate::builder::EachformServerBuilder;
 use crate::catalog::{ExportedCatalog, export_catalog};
 use crate::context::{ResolveContext, Resolved, TrustedContext};
@@ -17,7 +18,7 @@ use crate::effects::{Clock, Ids};
 use crate::error::ConfigError;
 use crate::guard::{GuardCall, evaluate_guard};
 use crate::guard_error::GuardBlocked;
-use crate::handler::{handle, handle_slot_request};
+use crate::handler::{handle_slot_request, handle_streaming};
 use crate::health::{RuntimeHealth, runtime_health};
 use crate::index::{IndexCache, IndexRefresh, InstallationIndexStatus};
 use crate::menus::{NavigationMenu, resolve_navigation};
@@ -26,6 +27,7 @@ use crate::regions::{RegionResolution, resolve_region};
 use crate::registry::Registry;
 use crate::runtime::ResolvedRuntime;
 use crate::storage::StorageService;
+use crate::studio::StudioRelay;
 use crate::submit_audit::AuditSink;
 
 /// The default base path of the browser routes.
@@ -47,6 +49,8 @@ pub(crate) struct Inner<H> {
     pub(crate) storage: Option<StorageService>,
     pub(crate) audit: Option<AuditSink>,
     pub(crate) actions: ActionsState,
+    /// The Studio relay (`studio`), shared with the turns it runs in the background.
+    pub(crate) studio: Option<Arc<StudioRelay>>,
 }
 
 /// The Eachform host SDK for one app and environment. `H` is the host's own session or actor
@@ -119,7 +123,20 @@ impl<H: Send + Sync + 'static> EachformServer<H> {
         request: http::Request<Bytes>,
         resolver: &impl ResolveContext<H>,
     ) -> http::Response<Bytes> {
-        handle(&self.inner, &request, resolver).await
+        let response = handle_streaming(&self.inner, &request, resolver).await;
+        let (parts, body) = response.into_parts();
+        http::Response::from_parts(parts, body.collect().await)
+    }
+
+    /// [`EachformServer::handle`] with the Studio relay's event streams streamed (a turn's
+    /// Server-Sent Events arrive as they happen; `handle` buffers them until the turn ends).
+    /// The body is a `hyper::body::Body`. Never fails.
+    pub async fn handle_streaming(
+        &self,
+        request: http::Request<Bytes>,
+        resolver: &impl ResolveContext<H>,
+    ) -> http::Response<EachformBody> {
+        handle_streaming(&self.inner, &request, resolver).await
     }
 
     /// Handles one request to the slot route only. Never fails.

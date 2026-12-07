@@ -4,9 +4,18 @@
   "title": "HostSdkCases",
   "description": "The host-SDK conformance case files (see the README next to this folder): a contract suite (contract.json), an operation suite (runtime-calls.json, fail-closed.json, installation-index.json, handlers.json, pages.json, submit.json, storage.json, regions.json) or a values suite (values/*.json). `expect` members are generated from the TypeScript SDK; strings in angle brackets in an expectation are placeholders.",
   "oneOf": [
-    { "$ref": "#/$defs/contractSuite" },
-    { "$ref": "#/$defs/operationSuite" },
-    { "$ref": "#/$defs/valuesSuite" }
+    {
+      "$ref": "#/$defs/contractSuite"
+    },
+    {
+      "$ref": "#/$defs/operationSuite"
+    },
+    {
+      "$ref": "#/$defs/valuesSuite"
+    },
+    {
+      "$ref": "#/$defs/studioSuite"
+    }
   ],
   "$defs": {
     "registrationsName": {
@@ -19,7 +28,9 @@
       "additionalProperties": false,
       "required": ["description", "cases"],
       "properties": {
-        "description": { "type": "string" },
+        "description": {
+          "type": "string"
+        },
         "cases": {
           "type": "array",
           "items": {
@@ -27,15 +38,23 @@
             "additionalProperties": false,
             "required": ["name", "registrations"],
             "properties": {
-              "name": { "type": "string" },
-              "registrations": { "$ref": "#/$defs/registrationsName" },
+              "name": {
+                "type": "string"
+              },
+              "registrations": {
+                "$ref": "#/$defs/registrationsName"
+              },
               "expect": {
                 "oneOf": [
                   {
                     "type": "object",
                     "additionalProperties": false,
                     "required": ["refused"],
-                    "properties": { "refused": { "const": true } }
+                    "properties": {
+                      "refused": {
+                        "const": true
+                      }
+                    }
                   },
                   {
                     "type": "object",
@@ -47,8 +66,12 @@
                         "additionalProperties": false,
                         "required": ["digest", "bundle"],
                         "properties": {
-                          "digest": { "$ref": "#/$defs/digest" },
-                          "bundle": { "type": "object" }
+                          "digest": {
+                            "$ref": "#/$defs/digest"
+                          },
+                          "bundle": {
+                            "type": "object"
+                          }
                         }
                       },
                       "catalog": {
@@ -56,8 +79,12 @@
                         "additionalProperties": false,
                         "required": ["digest", "catalog"],
                         "properties": {
-                          "digest": { "$ref": "#/$defs/digest" },
-                          "catalog": { "type": "object" }
+                          "digest": {
+                            "$ref": "#/$defs/digest"
+                          },
+                          "catalog": {
+                            "type": "object"
+                          }
                         }
                       }
                     }
@@ -69,13 +96,18 @@
         }
       }
     },
-    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
     "operationSuite": {
       "type": "object",
       "additionalProperties": false,
       "required": ["description", "server", "signatureVector", "cases"],
       "properties": {
-        "description": { "type": "string" },
+        "description": {
+          "type": "string"
+        },
         "server": {
           "description": "Runner settings for every case: the runtime key the SDK signs with and the origins the browser routes allow.",
           "type": "object",
@@ -87,11 +119,21 @@
               "additionalProperties": false,
               "required": ["keyId", "secret"],
               "properties": {
-                "keyId": { "type": "string" },
-                "secret": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                "keyId": {
+                  "type": "string"
+                },
+                "secret": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
               }
             },
-            "allowedOrigins": { "type": "array", "items": { "type": "string" } }
+            "allowedOrigins": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         },
         "signatureVector": {
@@ -100,12 +142,23 @@
           "additionalProperties": false,
           "required": ["timestamp", "nonce", "traceId"],
           "properties": {
-            "timestamp": { "type": "integer" },
-            "nonce": { "type": "string" },
-            "traceId": { "type": "string" }
+            "timestamp": {
+              "type": "integer"
+            },
+            "nonce": {
+              "type": "string"
+            },
+            "traceId": {
+              "type": "string"
+            }
           }
         },
-        "cases": { "type": "array", "items": { "$ref": "#/$defs/operationCase" } }
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/operationCase"
+          }
+        }
       }
     },
     "operationCase": {
@@ -113,28 +166,45 @@
       "additionalProperties": false,
       "required": ["name", "registrations", "context", "runtime", "call"],
       "properties": {
-        "name": { "type": "string" },
-        "registrations": { "$ref": "#/$defs/registrationsName" },
+        "name": {
+          "type": "string"
+        },
+        "registrations": {
+          "$ref": "#/$defs/registrationsName"
+        },
         "context": {
           "description": "The trusted context the host's session resolves to (null: no session).",
           "oneOf": [
-            { "type": "null" },
+            {
+              "type": "null"
+            },
             {
               "type": "object",
               "additionalProperties": false,
               "required": ["tenantId", "actor"],
               "properties": {
-                "tenantId": { "type": "string" },
+                "tenantId": {
+                  "type": "string"
+                },
                 "actor": {
                   "type": "object",
                   "additionalProperties": false,
                   "required": ["id", "roles"],
                   "properties": {
-                    "id": { "type": "string" },
-                    "roles": { "type": "array", "items": { "type": "string" } }
+                    "id": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 },
-                "timeZone": { "type": "string" }
+                "timeZone": {
+                  "type": "string"
+                }
               }
             }
           ]
@@ -145,9 +215,17 @@
           "additionalProperties": false,
           "required": ["trustRoot", "environmentId", "now"],
           "properties": {
-            "trustRoot": { "type": "string", "pattern": "^[^#]+#[^#]+$" },
-            "environmentId": { "type": "string" },
-            "now": { "type": "string", "format": "date-time" }
+            "trustRoot": {
+              "type": "string",
+              "pattern": "^[^#]+#[^#]+$"
+            },
+            "environmentId": {
+              "type": "string"
+            },
+            "now": {
+              "type": "string",
+              "format": "date-time"
+            }
           }
         },
         "store": {
@@ -161,7 +239,10 @@
         "guardFleet": {
           "description": "Guard fleet members by name, each a runtime connection to the scripted runtime with the suite's key.",
           "type": "array",
-          "items": { "type": "string", "pattern": "^[a-z0-9-]{1,32}$" }
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,32}$"
+          }
         },
         "warmUp": {
           "description": "Turns on the runtime warm-up probe at start (default off).",
@@ -170,21 +251,33 @@
         "runtime": {
           "description": "The scripted runtime's answers, one per request in arrival order (an answer with a `path` only for a request to that path). A request beyond the script gets a 500 and fails the case.",
           "type": "array",
-          "items": { "$ref": "#/$defs/runtimeAnswer" }
+          "items": {
+            "$ref": "#/$defs/runtimeAnswer"
+          }
         },
-        "call": { "$ref": "#/$defs/call" },
-        "expect": { "$ref": "#/$defs/operationExpect" }
+        "call": {
+          "$ref": "#/$defs/call"
+        },
+        "expect": {
+          "$ref": "#/$defs/operationExpect"
+        }
       }
     },
     "runtimeAnswer": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "status": { "type": "integer", "description": "Default 200." },
+        "status": {
+          "type": "integer",
+          "description": "Default 200."
+        },
         "json": {
           "description": "A JSON body; the string \"<traceId>\" stands for the trace id of the request being answered."
         },
-        "text": { "type": "string", "description": "A body sent as these UTF-8 bytes." },
+        "text": {
+          "type": "string",
+          "description": "A body sent as these UTF-8 bytes."
+        },
         "fixture": {
           "type": "string",
           "description": "A body: this file below protocol/fixtures/, byte for byte."
@@ -196,7 +289,12 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["pointer", "value"],
-            "properties": { "pointer": { "type": "string" }, "value": true }
+            "properties": {
+              "pointer": {
+                "type": "string"
+              },
+              "value": true
+            }
           }
         },
         "mac": {
@@ -219,7 +317,9 @@
         "headers": {
           "description": "Extra response headers, sent as they are (e.g. x-eachform-guard-attestation).",
           "type": "object",
-          "additionalProperties": { "type": "string" }
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       }
     },
@@ -234,11 +334,22 @@
           "additionalProperties": false,
           "required": ["method", "path", "headers"],
           "properties": {
-            "method": { "type": "string" },
-            "path": { "type": "string" },
-            "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+            "method": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "json": true,
-            "text": { "type": "string" }
+            "text": {
+              "type": "string"
+            }
           }
         },
         "guard": {
@@ -246,9 +357,13 @@
           "additionalProperties": false,
           "required": ["hook", "input"],
           "properties": {
-            "hook": { "type": "string" },
+            "hook": {
+              "type": "string"
+            },
             "input": true,
-            "traceId": { "type": "string" },
+            "traceId": {
+              "type": "string"
+            },
             "member": {
               "description": "Evaluate on this guard fleet member instead of the runtime.",
               "type": "string"
@@ -265,10 +380,16 @@
           "additionalProperties": false,
           "required": ["action", "input", "idempotencyKey"],
           "properties": {
-            "action": { "type": "string" },
+            "action": {
+              "type": "string"
+            },
             "input": true,
-            "idempotencyKey": { "type": "string" },
-            "traceId": { "type": "string" }
+            "idempotencyKey": {
+              "type": "string"
+            },
+            "traceId": {
+              "type": "string"
+            }
           }
         },
         "sweepActionResults": {
@@ -276,8 +397,12 @@
           "additionalProperties": false,
           "required": ["tenantId"],
           "properties": {
-            "tenantId": { "type": "string" },
-            "maxPages": { "type": "integer" }
+            "tenantId": {
+              "type": "string"
+            },
+            "maxPages": {
+              "type": "integer"
+            }
           }
         },
         "attestGuardReadiness": {
@@ -285,10 +410,18 @@
           "additionalProperties": false,
           "required": ["member", "tenant", "hook", "challenge"],
           "properties": {
-            "member": { "type": "string" },
-            "tenant": { "type": "string" },
-            "hook": { "type": "string" },
-            "challenge": { "type": "string" }
+            "member": {
+              "type": "string"
+            },
+            "tenant": {
+              "type": "string"
+            },
+            "hook": {
+              "type": "string"
+            },
+            "challenge": {
+              "type": "string"
+            }
           }
         },
         "openGuardAttestation": {
@@ -297,41 +430,85 @@
           "additionalProperties": false,
           "required": ["member", "token"],
           "properties": {
-            "member": { "type": "string" },
-            "token": { "type": "string" }
+            "member": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string"
+            }
           }
         },
-        "health": { "type": "object", "maxProperties": 0 },
-        "refreshInstallationIndex": { "type": "object", "maxProperties": 0 },
+        "health": {
+          "type": "object",
+          "maxProperties": 0
+        },
+        "refreshInstallationIndex": {
+          "type": "object",
+          "maxProperties": 0
+        },
         "resolvePage": {
           "description": "`resolvePage` for a server-rendered page, with the case's context.",
           "type": "object",
           "additionalProperties": false,
           "required": ["surface"],
           "properties": {
-            "surface": { "type": "string" },
-            "path": {
-              "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+            "surface": {
+              "type": "string"
             },
-            "slug": { "type": "string" },
-            "pageContext": { "type": "object" }
+            "path": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "slug": {
+              "type": "string"
+            },
+            "pageContext": {
+              "type": "object"
+            }
           }
         },
         "listNavigation": {
           "type": "object",
           "additionalProperties": false,
-          "properties": { "surface": { "type": "string" } }
+          "properties": {
+            "surface": {
+              "type": "string"
+            }
+          }
         },
         "resolveRegion": {
           "type": "object",
           "additionalProperties": false,
           "required": ["region", "context"],
-          "properties": { "region": { "type": "string" }, "context": { "type": "object" } }
+          "properties": {
+            "region": {
+              "type": "string"
+            },
+            "context": {
+              "type": "object"
+            }
+          }
         },
         "resolveNavigation": {
           "type": "object",
           "additionalProperties": false,
-          "properties": { "menu": { "type": "string" }, "preview": { "type": "boolean" } }
+          "properties": {
+            "menu": {
+              "type": "string"
+            },
+            "preview": {
+              "type": "boolean"
+            }
+          }
         }
       },
       "additionalProperties": false
@@ -349,14 +526,22 @@
             "additionalProperties": false,
             "required": ["method", "path", "headers"],
             "properties": {
-              "method": { "type": "string" },
-              "path": { "type": "string" },
+              "method": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
               "headers": {
                 "description": "Headers with these values (placeholders for fresh values); no other x-eachform-* header.",
                 "type": "object",
-                "additionalProperties": { "type": "string" }
+                "additionalProperties": {
+                  "type": "string"
+                }
               },
-              "json": { "description": "The body; the bytes are its RFC 8785 canonical form." },
+              "json": {
+                "description": "The body; the bytes are its RFC 8785 canonical form."
+              },
               "text": {
                 "description": "The exact body, for a body that is not the canonical form of `json`.",
                 "type": "string"
@@ -373,15 +558,30 @@
           "additionalProperties": false,
           "required": ["status", "headers", "json"],
           "properties": {
-            "status": { "type": "integer" },
-            "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+            "status": {
+              "type": "integer"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "json": true
           }
         },
-        "decision": { "type": "object" },
-        "health": { "type": "object" },
-        "refresh": { "type": "object" },
-        "result": { "description": "What a server-side call returned, as JSON." },
+        "decision": {
+          "type": "object"
+        },
+        "health": {
+          "type": "object"
+        },
+        "refresh": {
+          "type": "object"
+        },
+        "result": {
+          "description": "What a server-side call returned, as JSON."
+        },
         "store": {
           "description": "Every entry of the storage adapter after the call.",
           "$ref": "#/$defs/store"
@@ -389,12 +589,16 @@
         "audit": {
           "description": "The submit-audit-events the host's sink received, in order.",
           "type": "array",
-          "items": { "type": "object" }
+          "items": {
+            "type": "object"
+          }
         },
         "actionAudit": {
           "description": "The action-audit-events the host's onAudit received, in order (only when there were any).",
           "type": "array",
-          "items": { "type": "object" }
+          "items": {
+            "type": "object"
+          }
         }
       }
     },
@@ -403,7 +607,9 @@
       "additionalProperties": false,
       "required": ["description", "function", "cases"],
       "properties": {
-        "description": { "type": "string" },
+        "description": {
+          "type": "string"
+        },
         "function": {
           "enum": [
             "evaluate",
@@ -419,7 +625,11 @@
           "items": {
             "type": "object",
             "required": ["name"],
-            "properties": { "name": { "type": "string" } },
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
             "propertyNames": {
               "enum": [
                 "name",
@@ -449,7 +659,12 @@
         }
       }
     },
-    "store": { "type": "object", "additionalProperties": { "$ref": "#/$defs/storeEntry" } },
+    "store": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/storeEntry"
+      }
+    },
     "storeEntry": {
       "description": "A stored value and its version: `json` for the UTF-8 JSON text of an object (records, counts, the schema registry), `text` otherwise (an index entry's record id).",
       "oneOf": [
@@ -458,8 +673,13 @@
           "additionalProperties": false,
           "required": ["version", "json"],
           "properties": {
-            "version": { "type": "integer", "minimum": 1 },
-            "json": { "type": "object" }
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "json": {
+              "type": "object"
+            }
           }
         },
         {
@@ -467,11 +687,249 @@
           "additionalProperties": false,
           "required": ["version", "text"],
           "properties": {
-            "version": { "type": "integer", "minimum": 1 },
-            "text": { "type": "string" }
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "text": {
+              "type": "string"
+            }
           }
         }
       ]
+    },
+    "studioSuite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "server", "cases"],
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "server": {
+          "description": "Runner settings: the origins the browser routes allow (the Studio origin is the first).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["allowedOrigins"],
+          "properties": {
+            "allowedOrigins": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/studioCase"
+          }
+        }
+      }
+    },
+    "studioCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "registrations", "context", "studio", "controlPlane", "call"],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "registrations": {
+          "$ref": "#/$defs/registrationsName"
+        },
+        "context": {
+          "description": "What the host's session resolves to, or null (no session). The Studio author is this context with `studio.canPublish`.",
+          "type": ["object", "null"]
+        },
+        "studio": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["canPublish"],
+          "properties": {
+            "canPublish": {
+              "type": "boolean"
+            },
+            "engine": {
+              "$ref": "#/$defs/studioEngine"
+            },
+            "features": {
+              "type": ["array", "null"],
+              "items": {
+                "type": "string"
+              }
+            },
+            "blank": {
+              "type": "boolean"
+            },
+            "preview": {
+              "type": "boolean"
+            }
+          }
+        },
+        "sessions": {
+          "description": "The session exchange refuses with this status (default: a fresh token each time).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": {
+              "type": "integer"
+            }
+          }
+        },
+        "controlPlane": {
+          "description": "Scripted control-plane answers: each answers the first request with its method and path (below /api/v1/studio/) not answered yet.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "path"],
+            "properties": {
+              "method": {
+                "enum": ["GET", "POST"]
+              },
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer"
+              },
+              "json": {}
+            }
+          }
+        },
+        "call": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path", "headers"],
+          "properties": {
+            "method": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "json": {},
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["response", "controlPlaneRequests", "engineCalls"],
+          "properties": {
+            "response": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "headers"],
+              "properties": {
+                "status": {
+                  "type": "integer"
+                },
+                "headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "json": {},
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id", "event", "data"],
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "event": {
+                        "type": "string"
+                      },
+                      "data": {}
+                    }
+                  }
+                }
+              }
+            },
+            "controlPlaneRequests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["method", "path", "auth"],
+                "properties": {
+                  "method": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "auth": {
+                    "enum": ["broker", "session", "other"]
+                  },
+                  "json": {}
+                }
+              }
+            },
+            "engineCalls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["op", "input"],
+                "properties": {
+                  "op": {
+                    "enum": ["view", "respond", "edit", "rebase", "candidate"]
+                  },
+                  "input": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "studioEngine": {
+      "description": "The scripted authoring engine: its places, the view of any conversation, and its answers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["places", "view"],
+      "properties": {
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "view": {
+          "type": "object"
+        },
+        "turn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["events", "response"],
+          "properties": {
+            "events": {
+              "type": "array"
+            },
+            "response": {}
+          }
+        },
+        "edit": {},
+        "rebase": {},
+        "candidate": {}
+      }
     }
   }
 }

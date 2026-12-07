@@ -27,6 +27,7 @@ server. It does not pin log wording, timing or internal structure.
 | `actions.json`                      | operation | Buttons, `thenAction`, host `invoke`: authorize, run, idempotency, audit, sweep    |
 | `sequences.json`                    | operation | Board moves and step sequences on page forms: journal, partial outcomes, retries   |
 | `guard-fleet.json`                  | operation | Guards on fleet members, receipts, readiness attestations, cancellation, warm-up   |
+| `studio.json`                       | studio    | The Studio relay's browser answers, control-plane requests and engine calls        |
 | `values/*.json`                     | values    | `@eachform/protocol/values` functions the SDK runs server-side                     |
 | `schemas/cases.schema.json`         | schema    | Every case file (contract, operation and values suites)                            |
 | `schemas/registrations.schema.json` | schema    | Registrations documents                                                            |
@@ -175,6 +176,38 @@ host callback that never settles (`authorize: never`, `runs: never`) is handled 
 driver signals that it stalled and the runner advances the clock. With `cancel: during` the runner
 cancels the call instead of advancing the clock.
 
+### Studio cases (`studio.json`)
+
+The Studio relay (`{base}/studio/...`, ADR-0019, ADR-0023, ADR-0044) as a browser sees it, with
+a scripted control plane and a scripted authoring engine. `server.allowedOrigins[0]` is the
+Studio origin. A case gives:
+
+- `registrations` and `context` as above. The Studio author is `context` (`null`: no session)
+  with `studio.canPublish`.
+- `studio`: `canPublish`; `engine` (authoring on: the scripted engine below), `features`,
+  `blank`; `preview` (live preview through the server's own preview).
+- `sessions` (optional): `{status}`: the session exchange refuses with it. Otherwise each
+  `POST sessions` with the broker token gets a fresh token (`session-token-<n>`).
+- `controlPlane`: the scripted answers `{method, path, status?, json?}` (`path` below
+  `/api/v1/studio/`); each answers the first request with that method and path not answered
+  yet. A request with no answer gets a 500 and fails the case.
+- `call`: the browser request `{method, path, headers, json | text}`.
+
+The scripted engine has `places`, the `view` it gives of any conversation, and the answers of a
+model turn (`turn: {events, response}`), `edit`, `rebase` and `candidate`. The TS runner passes
+it to `createStudioHandlers` as a `StudioAuthoring`; a host whose engine runs out of process
+(the Rust SDK: `eachform authoring serve`) runs it as that process, with the same answers, its
+`pins` the host's own contract and catalog digests. Each call is recorded as `{op, input}`:
+`view` `{conversation}`, `respond` `{conversation, message, expectedVersion, place?}`, `edit`,
+`rebase` and `candidate` with their inputs.
+
+`expect`: `response` (status, the listed headers, and `json`, or for a turn's
+`text/event-stream` its `events` as `{id, event, data}`), `controlPlaneRequests` (method, path,
+`auth`: `broker`, `session` for a token the scripted control plane issued, or `other`, and the
+body as `json`) and `engineCalls`. A session's `nonce` and a turn id the relay made up are
+`<any>`. The runners wait until no request arrives for 150 ms before comparing (a turn cancels
+on the control plane after its last event).
+
 ### Values cases (`values/*.json`)
 
 Each file names its `function`; each case holds the inputs and one generated result member.
@@ -299,12 +332,13 @@ Things the cases pin that are easy to get wrong:
 | Action idempotency: replays, `unknown`, quota, sweep                   | done; Rust passes all, also on Postgres  |
 | Board moves and step sequences (journal, partial outcomes, retries)    | done (24 cases); Rust passes all         |
 | Guard fleet: member guards, receipts, readiness, cancellation, warm-up | done (19 cases); Rust passes all         |
+| Studio relay: refusals, canPublish, errors, turn events, live preview  | done (48 cases); Rust passes all         |
 
-Pass counts (DF-6): the TS runner passes all 475 tests (every case in every file). The Rust
+Pass counts (DF-8a): the TS runner passes all 525 tests (every case in every file). The Rust
 runner (`crates/server-sdk/tests/conformance`) passes every operation case: runtime-calls 12,
 fail-closed 39, installation-index 25, handlers 16, pages 44, submit 39, storage 16, regions 21,
-actions 29, sequences 24, guard-fleet 19, plus the 5 contract cases; the cases with a `store` also
-on Postgres. The values files run in `crates/protocol` (all 158).
+actions 29, sequences 24, guard-fleet 19, studio 48, plus the 5 contract cases; the cases with a
+`store` also on Postgres. The values files run in `crates/protocol` (all 158).
 
 ## Out of scope
 

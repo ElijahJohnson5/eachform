@@ -34,6 +34,7 @@ pub mod candidates;
 pub mod console;
 pub mod fake_guards;
 pub mod fake_pages;
+pub mod fake_plane;
 pub mod fake_runtime;
 pub mod policy;
 pub mod storage;
