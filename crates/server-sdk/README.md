@@ -5,7 +5,7 @@ for a Rust one. The Console (`apps/management`) is its first host (ADR-0044). It
 against the same language-neutral conformance suite as the TS SDK
 (`protocol/fixtures/host-sdk/`).
 
-## Status (DF-6)
+## Status (DF-8a)
 
 | Covered                                                                                    |
 | ------------------------------------------------------------------------------------------ |
@@ -23,6 +23,7 @@ against the same language-neutral conformance suite as the TS SDK
 | Guards: `evaluate_guard` (never errors, cancellable), `assert_allowed`                     |
 | Guard fleet: per-member evaluation with receipts, readiness attestations (ADR-0021)        |
 | Installation index and outage bypass, `runtime_health`, the warm-up probe                  |
+| Studio relay (`studio(...)`): publishing, conversational authoring, turn events, preview   |
 
 Not covered: `visible` callbacks on menu entries (entries filter by roles only). The value
 functions (`values/*.json`) are `eachform_protocol::values`, checked in
@@ -165,6 +166,58 @@ match server.assert_allowed("job.beforeComplete", &input, &context, GuardCall::d
 - **Schemas** are JSON Schema 2020-12 values, compiled once at `build()`. Protocol schemas are
   available by name: `protocol_schema("job.beforeComplete@1.0.0.input")`.
 
+### Studio
+
+Studio is mounted on the same route, below `{base_path}/studio/`, with the browser-facing
+behavior of the TS SDK's `createStudioHandlers` (held to the same `studio.json` conformance
+cases). Authoring needs the engine process, `eachform authoring serve` (`packages/cli`), beside
+the host:
+
+```rust
+let server = builder
+    .studio(StudioOptions {
+        allowed_origin: "https://console.example.com".into(),
+        control_plane: StudioControlPlane { url, broker_token, ca_file: None },
+        // From your own session, never from the browser; `can_publish` gates every publish.
+        resolve_author: Arc::new(|request: &http::Request<Bytes>| Ok(author_of(request))),
+        authoring: Some(StudioAuthoringOptions {
+            engine: StudioEngine::new("http://127.0.0.1:8790", "relay-1", engine_secret_hex),
+            features: None, // or the features Studio may change
+            blank: true,    // new features from blank
+        }),
+        preview: true, // live read-only preview through this server's own surfaces
+    })
+    .build()?;
+
+// A model turn streams Server-Sent Events: serve them as they happen.
+let response = server.handle_streaming(request, &resolver).await; // body: EachformBody
+```
+
+`handle` works too, but buffers a turn's events until it ends. `studio_instance_for(&context)`
+is the opaque id a host renders into its Studio page (`x-eachform-studio-instance`).
+
+**Who holds what.** The relay keeps everything that needs authority: `resolve_author` (the
+trusted context and `can_publish`, on every request), the same-origin, CSRF and instance checks, a
+fresh single-use control-plane session per call (the broker token never leaves the host), the
+conversation's tenant check, the turn lease (renewed every 30 s), the compare-and-set save (one
+rebase on `stale_draft`), the `can_publish` re-check on publish, restore and turn off/on, and live
+preview, which reads only authorable resources as the admin. The engine gets the checked
+conversation, the admin's message and edits; it answers with a draft, a refusal or a build and
+never sees a token, a record or preview data. Its contract and catalog digests must equal this
+host's or authoring is reported unavailable (the bootstrap's `authoring` is `null`).
+
+**The engine API (v1).** Loopback HTTP; every request but `GET /v1/health` is signed with the
+runtime's HMAC scheme under `EACHFORM_AUTHORING_KEYS` and every answer is MAC'd and checked.
+`GET /v1/describe` (`{protocol: 1, pins, places}`); `POST /v1/view`, `/v1/edit`, `/v1/rebase`,
+`/v1/candidate`; `POST /v1/turns` starts a model turn, `POST /v1/turns/{id}/events`
+(`{after, waitMs}`) long-polls its events and result, `POST /v1/turns/{id}/stop` stops it. A
+turn runs at most 180 s in the engine; the relay saves.
+
+A turn outlives its request: it runs in a task the relay spawns, and each of its control-plane
+calls resolves the author again from a copy of the request (URI, headers and extensions; no body).
+An adapter that learns the caller from something the SDK does not see, such as a path segment it
+strips, passes it as a request extension.
+
 ## Tests
 
 ```sh
@@ -177,7 +230,13 @@ mise exec -- cargo test -p eachform-server          # also on Postgres (needs mi
 case from `registrations/*.json`, answers from a scripted loopback runtime and compares requests
 (byte for byte against the signature vector), responses, decisions, results, the store after the
 call and the submit audit events. It fails when the folder holds a case file or call kind it
-does not run, and lists the `values/` files (run by `crates/protocol`).
+does not run, and lists the `values/` files (run by `crates/protocol`). The Studio cases run
+against a scripted control plane and a scripted engine that speaks the engine API, signed.
+
+`tests/studio_engine.rs` starts a real `eachform authoring serve` (from the CLI source, with the
+scripted model adapter) on this crate's own exported contract and catalog and takes a new
+feature from blank to a saved draft through `handle_streaming` against a fake control plane. It
+needs `node` and the workspace's `pnpm install`; without `node` on `PATH` it prints `skipped: …`.
 
 The Postgres tests (`tests/storage_adapters.rs`, the adapter contract;
 `store_cases_on_postgres` in the runner, every case with a `store` on `PostgresStorage`; and
@@ -210,3 +269,9 @@ scratch schema they drop. With neither, or no database answering within 5 s, the
   insertion order; the envelope's own members are in the TS order. JSON object order carries
   no meaning and each SDK decodes the other's bytes.
 - Menu entries filter by `roles` only (no `visible` callback).
+- Studio: the engine is a separate process reached over signed HTTP (TS: a `StudioAuthoring`
+  object in process), its turn events read by long poll. The relay checks the engine's pins
+  against this host's own digests and turns authoring off on a mismatch or when the engine does
+  not answer (TS trusts the object it was given). A turn without a `turnId` gets one the relay
+  makes up for the engine. Live preview is `preview: bool` over this server's own pipeline (TS:
+  any `StudioPreview`). `handle` buffers a streamed turn; use `handle_streaming`.

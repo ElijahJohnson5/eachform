@@ -134,6 +134,37 @@ package, the module's `server-only` import and `resolveUser` TODO, client compon
 the module, `resolveUser` tried with test requests, runtime health and the installation index.
 `eachform init` plans no TS server module, route or packages for such a project.
 
+### Studio authoring: `eachform authoring serve`
+
+A TS host runs Studio's authoring engine (`@eachform/authoring`) in process. A host in another
+language runs it beside itself instead (ADR-0044):
+
+```sh
+EACHFORM_AUTHORING_KEYS=relay-1:<64 hex> EACHFORM_AUTHORING_MODEL=anthropic ANTHROPIC_API_KEY=… \
+  eachform authoring serve --catalog catalog.json --contract contract.json
+```
+
+The engine drafts against the host's contract and catalog: `--catalog` and `--contract` (both or
+neither), else the project's `server` as `check` exports it. `--plan` and `--fixtures` add
+provider plans and preview fixtures (repeatable). It serves until SIGINT or SIGTERM and prints
+`eachform authoring engine listening on http://…`.
+
+| Variable                             | Meaning                                                           |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `EACHFORM_AUTHORING_KEYS`            | `id:hexsecret[,…]` (32+ bytes), as `EACHFORM_RUNTIME_KEYS`        |
+| `EACHFORM_AUTHORING_LISTEN`          | `host:port`, default `127.0.0.1:8790` (`--listen`)                |
+| `EACHFORM_AUTHORING_ALLOW_REMOTE`    | `1`: allow a non-loopback address, plain HTTP (`--allow-remote`)  |
+| `EACHFORM_AUTHORING_MAX_TOOL_CALLS`  | Tool calls per turn, 1 to 12 (default 12)                         |
+| `EACHFORM_AUTHORING_MAX_TURN_TOKENS` | Model tokens per turn, input and output (default 400,000)         |
+| `EACHFORM_AUTHORING_MAX_TURNS`       | Turns running at once (default 32)                                |
+| `EACHFORM_AUTHORING_MODEL`           | `scripted` (`EACHFORM_AUTHORING_SCRIPT`), `anthropic` or `openai` |
+
+Every request but `GET /v1/health` must be signed with one of the keys (the runtime's HMAC
+scheme: ±30 s, nonces remembered) and every answer is MAC'd. The host SDK's Studio relay is the
+only client: it keeps the session, the origin and CSRF checks, `canPublish`, live preview and
+every save, and the engine only answers what it would draft (`crates/server-sdk`, "Studio"). A
+turn runs at most 180 s. Bad settings are `EF0182`, naming the variable or file, never its value.
+
 ## Errors and exit codes
 
 Every error prints `error[EF…]: what happened` and `fix: what to do` (with `--json`, one JSON
