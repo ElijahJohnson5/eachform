@@ -52,10 +52,11 @@ pub(crate) struct SequenceContext<'a, H> {
     pub(crate) execution: String,
 }
 
-/// What a step's failure answers when nothing else was done.
+/// What a step's failure answers when nothing else was done (boxed: a failure travels through
+/// every step's `Result`).
 pub(crate) enum Answer {
-    Route(RouteError),
-    Action(ActionError),
+    Route(Box<RouteError>),
+    Action(Box<ActionError>),
 }
 
 /// Why a step did not succeed. `definite`: it did not take effect (a retry may run it);
@@ -71,7 +72,7 @@ impl From<RouteError> for StepFailure {
         Self {
             code: error.code.to_owned(),
             definite: true,
-            answer: Answer::Route(error),
+            answer: Answer::Route(Box::new(error)),
         }
     }
 }
@@ -82,7 +83,7 @@ impl From<ActionError> for StepFailure {
         Self {
             code: error.code.as_str().to_owned(),
             definite: !error.code.outcome_unknown(),
-            answer: Answer::Action(error),
+            answer: Answer::Action(Box::new(error)),
         }
     }
 }
@@ -231,7 +232,7 @@ pub(crate) async fn run_transition<H: Sync>(
             return Err(StepFailure {
                 code: answer.code.to_owned(),
                 definite: answer.code == "invalid_values",
-                answer: Answer::Route(answer),
+                answer: Answer::Route(Box::new(answer)),
             });
         }
     };

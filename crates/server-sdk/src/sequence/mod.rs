@@ -268,7 +268,7 @@ async fn refusal<H: Sync>(
     failure: StepFailure,
 ) -> Result<Response<Bytes>, RouteError> {
     match failure.answer {
-        Answer::Route(error) => Err(error),
+        Answer::Route(error) => Err(*error),
         Answer::Action(error) => {
             let panel = refresh(context.scope, context.value).await;
             Ok(action_problem(&error, Some(panel)))
