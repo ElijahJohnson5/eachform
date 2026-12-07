@@ -1,0 +1,143 @@
+{
+  "script": 1,
+  "steps": [
+    {
+      "when": { "includes": ["before anyone approves"] },
+      "reply": {
+        "kind": "plan",
+        "message": "Added a rule on approving publications: an approval is refused until the release checklist is complete.",
+        "notes": ["A rule on publication.approve"],
+        "patch": [
+          { "op": "replace", "path": "/feature/version", "value": "1.1.0" },
+          {
+            "op": "add",
+            "path": "/guards",
+            "value": {
+              "publication.approve": {
+                "rules": [
+                  {
+                    "id": "release-checklist",
+                    "require": { "field": "/version", "equals": "checklist-complete" },
+                    "deny": {
+                      "reasonCode": "release.checklist_incomplete",
+                      "message": "Complete the release checklist first."
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": { "includes": ["release checklist"] },
+      "reply": {
+        "kind": "plan",
+        "message": "Drafted a Release checklist: a page per application where your team ticks QA sign-off, docs updated and support briefed for each feature, in the main menu.",
+        "notes": ["New feature: a release checklist"],
+        "patch": [
+          { "op": "replace", "path": "/feature/version", "value": "1.0.0" },
+          {
+            "op": "replace",
+            "path": "/feature/description",
+            "value": "A release checklist per application: QA sign-off, docs updated and support briefed, ticked per feature."
+          },
+          { "op": "replace", "path": "/permissions", "value": ["apps.read"] },
+          {
+            "op": "add",
+            "path": "/collections",
+            "value": {
+              "checks": {
+                "description": "One feature's release checklist in one of the organization's applications.",
+                "access": "app-records",
+                "anchor": { "field": "app", "entity": "app" },
+                "record": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["app", "feature", "qaSignOff", "docsUpdated", "supportBriefed"],
+                  "properties": {
+                    "app": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "feature": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "qaSignOff": { "type": "boolean" },
+                    "docsUpdated": { "type": "boolean" },
+                    "supportBriefed": { "type": "boolean" }
+                  }
+                },
+                "indexes": ["app"],
+                "maxRecordBytes": 1024,
+                "maxRecordsPerTenant": 10000
+              }
+            }
+          },
+          {
+            "op": "replace",
+            "path": "/pages",
+            "value": {
+              "release-checklist": {
+                "surface": "custom.page",
+                "slug": "release-checklist",
+                "title": "Release checklist",
+                "navigation": { "label": "Release checklist", "order": 10 },
+                "view": {
+                  "kind": "list",
+                  "source": { "resource": "apps.list", "input": {} },
+                  "items": "items",
+                  "fields": [{ "label": "Application", "value": { "field": "name" } }],
+                  "links": [
+                    {
+                      "label": "Open its checklist",
+                      "page": "app-checklist",
+                      "context": { "app": { "field": "slug" } }
+                    }
+                  ]
+                }
+              },
+              "app-checklist": {
+                "surface": "custom.page",
+                "slug": "app-checklist",
+                "title": "Application release checklist",
+                "views": [
+                  {
+                    "id": "checks",
+                    "kind": "list",
+                    "title": "Checklists",
+                    "collection": "checks",
+                    "where": { "app": { "context": "app" } },
+                    "fields": [
+                      { "label": "Feature", "value": { "field": "feature" } },
+                      { "label": "QA sign-off", "value": { "field": "qaSignOff" } },
+                      { "label": "Docs updated", "value": { "field": "docsUpdated" } },
+                      { "label": "Support briefed", "value": { "field": "supportBriefed" } }
+                    ]
+                  },
+                  {
+                    "id": "tick",
+                    "kind": "create",
+                    "title": "Tick the checklist",
+                    "collection": "checks",
+                    "anchor": { "context": "app" },
+                    "fields": [
+                      { "field": "feature", "label": "Feature" },
+                      { "field": "qaSignOff", "label": "QA sign-off" },
+                      { "field": "docsUpdated", "label": "Docs updated" },
+                      { "field": "supportBriefed", "label": "Support briefed" }
+                    ],
+                    "submitLabel": "Save checklist"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": { "includes": [] },
+      "reply": {
+        "kind": "unsupported",
+        "message": "This is the scripted model of the DF-9 Console story: it drafts a release checklist and a rule on approvals, nothing else."
+      }
+    }
+  ]
+}
