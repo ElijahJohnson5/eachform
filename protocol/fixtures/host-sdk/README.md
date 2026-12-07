@@ -70,7 +70,7 @@ recorded value **byte for byte**, and its digest the recorded `sha256:` digest.
 `crates/protocol/tests/host_sdk_contract.rs` recomputes those digests with the Rust
 canonicalizer, validates both documents and round-trips them through the typed Rust documents.
 
-### Operation cases (runtime calls, fail closed, installation index, handlers, pages, submit, storage, regions)
+### Operation cases (runtime calls, fail closed, installation index, handlers, pages, submit, storage, regions, actions, sequences, guard fleet)
 
 Each file has `server` (the runtime key id and secret the SDK signs with; the origins the browser
 routes allow), a `signatureVector` and `cases`. A case gives:
@@ -271,40 +271,51 @@ Things the cases pin that are easy to get wrong:
 
 ## Checklist
 
-| Case kind                                                             | Status                                   |
-| --------------------------------------------------------------------- | ---------------------------------------- |
-| Contract bundle and catalog, bytes and digests                        | done (2 cases), Rust digest cross-check  |
-| Refused registrations                                                 | done (3 cases)                           |
-| Signed slot request per trusted context                               | done                                     |
-| Signed guard request (fixed and fresh trace id, `$ref`, big numbers)  | done                                     |
-| Guard input refused before the runtime                                | done                                     |
-| Health probe                                                          | done                                     |
-| Fail closed: missing, wrong-key, wrong-key-id MAC                     | done (slot and guard)                    |
-| Fail closed: timeout, dropped connection                              | done (slot and guard)                    |
-| Fail closed: 4xx, 5xx, authenticated and not                          | done (slot and guard)                    |
-| Fail closed: malformed, BOM, duplicate members, schema, trace id      | done (slot and guard)                    |
-| Runtime `unavailable` outcomes                                        | done                                     |
-| Installation index: stored, every rejection, not found, failed        | done                                     |
-| Outage bypass and its limits                                          | done                                     |
-| Slot route protections (CSRF, origin, type, size, parse, method)      | done                                     |
-| Per-panel host authorization and allowlists                           | done                                     |
-| Values: evaluate/test, field values, stored values, order, day, dates | done; Rust: all 158 in `crates/protocol` |
-| Page, page-submit and submit routes                                   | done; Rust passes all                    |
-| Feature storage (layout, CAS, replays, registry, limits)              | done; Rust passes all, also on Postgres  |
-| Regions and navigation resolution                                     | done; Rust passes all                    |
-| Submit audit events                                                   | done                                     |
-| Response and input size limits                                        | done                                     |
-| Actions (buttons, `thenAction`), guard fleet, log events              | TODO (DF-6)                              |
+| Case kind                                                              | Status                                   |
+| ---------------------------------------------------------------------- | ---------------------------------------- |
+| Contract bundle and catalog, bytes and digests                         | done (2 cases), Rust digest cross-check  |
+| Refused registrations                                                  | done (3 cases)                           |
+| Signed slot request per trusted context                                | done                                     |
+| Signed guard request (fixed and fresh trace id, `$ref`, big numbers)   | done                                     |
+| Guard input refused before the runtime                                 | done                                     |
+| Health probe                                                           | done                                     |
+| Fail closed: missing, wrong-key, wrong-key-id MAC                      | done (slot and guard)                    |
+| Fail closed: timeout, dropped connection                               | done (slot and guard)                    |
+| Fail closed: 4xx, 5xx, authenticated and not                           | done (slot and guard)                    |
+| Fail closed: malformed, BOM, duplicate members, schema, trace id       | done (slot and guard)                    |
+| Runtime `unavailable` outcomes                                         | done                                     |
+| Installation index: stored, every rejection, not found, failed         | done                                     |
+| Outage bypass and its limits                                           | done                                     |
+| Slot route protections (CSRF, origin, type, size, parse, method)       | done                                     |
+| Per-panel host authorization and allowlists                            | done                                     |
+| Values: evaluate/test, field values, stored values, order, day, dates  | done; Rust: all 158 in `crates/protocol` |
+| Page, page-submit and submit routes                                    | done; Rust passes all                    |
+| Feature storage (layout, CAS, replays, registry, limits)               | done; Rust passes all, also on Postgres  |
+| Regions and navigation resolution                                      | done; Rust passes all                    |
+| Submit audit events                                                    | done                                     |
+| Response and input size limits                                         | done                                     |
+| Aggregates in query panels (bounded scan, `truncated`, grouping)       | done; Rust passes all                    |
+| Actions: buttons, `thenAction`, allowlist, `invoke`, timeout, audit    | done (29 cases); Rust passes all         |
+| Action idempotency: replays, `unknown`, quota, sweep                   | done; Rust passes all, also on Postgres  |
+| Board moves and step sequences (journal, partial outcomes, retries)    | done (24 cases); Rust passes all         |
+| Guard fleet: member guards, receipts, readiness, cancellation, warm-up | done (19 cases); Rust passes all         |
 
-## TODO for DF-6
+Pass counts (DF-6): the TS runner passes all 475 tests (every case in every file). The Rust
+runner (`crates/server-sdk/tests/conformance`) passes every operation case: runtime-calls 12,
+fail-closed 39, installation-index 25, handlers 16, pages 44, submit 39, storage 16, regions 21,
+actions 29, sequences 24, guard-fleet 19, plus the 5 contract cases; the cases with a `store` also
+on Postgres. The values files run in `crates/protocol` (all 158).
 
-Cases not written yet, each with what it needs:
+## Out of scope
 
-1. **Actions called from panels**: buttons and a form's `thenAction` on submit; the `actions`
-   allowlist, action `authorize` and `run` failures, `timeoutMs`, and the action audit event.
-   The Rust SDK refuses these submits `unavailable` today.
-2. **Board moves and step sequences** on page forms (the Rust SDK refuses them `unavailable`).
-3. **Aggregates** in query panels (the Rust SDK drops such a panel, `aggregates_unsupported`).
-4. **Guard fleet**: several hooks and runtimes, retries if any, cancellation (`cancelled`).
-5. **Log events**: if the event names and fields become part of the contract, an expectation
-   member for them (the TS runner already records them: `Observed.logs`).
+Nothing is left to do for host SDKs. These are deliberately not pinned:
+
+- **Log events.** Event names and fields are not part of the contract (the TS runner records
+  them as `Observed.logs`, and nothing compares them). If they ever are, add an expectation
+  member for them.
+- **Timing and retries.** Latency budgets are the timing suite's (`mise run test:timing`), not
+  this one's; the SDKs do not retry guard calls, so there is nothing to pin.
+- **`visible` callbacks on menu entries.** A TS-only host callback (arbitrary host code, not
+  data); the Rust SDK filters entries by roles only.
+- **Waiting for a pending warm-up.** TS guards wait for it (at most 1 s, before their deadline);
+  the Rust SDK's guards do not. The cases pin the probe's request, not the wait.
