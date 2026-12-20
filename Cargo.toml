@@ -17,9 +17,9 @@ eachform-server = { path = "crates/server-sdk" }
 # Shared: serde/serde_json are used by protocol and management alike.
 # Protocol (WP-C): schema validation, RFC 8785 canonical JSON, sha256 digests.
 # jsonschema: default features off = no HTTP/file `$ref` retrieval (schemas are embedded).
-jsonschema = { version = "=0.63.2", default-features = false }
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+jsonschema = { version = "=0.66.1", default-features = false }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
 serde_json_canonicalizer = "=0.4.1"
 sha2 = "=0.11.3"
 # Signed runtime requests (Phase 1, P1-P): HMAC-SHA256 with constant-time verification. Already in
@@ -33,15 +33,15 @@ base64 = "=0.23.1"
 # the NIST ACVP results and the fips205 fallback). It reuses the sha2/hmac/digest 0.11 stack above;
 # new in the tree: slh-dsa, sha3 0.11 and keccak 0.2. rand_core/getrandom/zeroize were already in
 # Cargo.lock: the OS RNG for key generation and hedged signing, and wiping private key bytes.
-slh-dsa = { version = "=0.2.0-rc.5", features = ["zeroize"] }
+slh-dsa = { version = "=0.2.0", features = ["zeroize"] }
 rand_core = { version = "=0.10.1", default-features = false }
-getrandom = { version = "=0.4.3", default-features = false }
+getrandom = { version = "=0.4.4", default-features = false }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 # Time zones for the values port (`now.today`, an instant's day in a zone; DF-5a). Already in the
 # tree via laravel-rust at this version, with the IANA database it bundles (jiff-tzdb, tzdata
 # 2026f): the protocol crate reads only that bundled copy, never the host's zoneinfo, so every
 # machine computes the same day.
-jiff = { version = "=1.1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
+jiff = { version = "=1.1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 
 # apps/management (Laravel Rust control plane). laravel-rust is beta: pinned exactly and bumped
 # by hand only after re-running the Phase 0 smoke tests (spec §3: no untested beta upgrades).
@@ -51,9 +51,9 @@ mimalloc = "0.1.52"
 # X25519MLKEM768) as the process default. rustls is already in the tree via laravel-rust at this
 # version; the `aws-lc-rs` feature adds aws-lc-rs/aws-lc-sys (C sources, built with the system C
 # compiler through the `cc` crate; no cmake, clang or nasm on Linux x86_64).
-rustls = { version = "=0.23.47", default-features = false, features = ["aws-lc-rs", "std"] }
-tokio = "=1.54.1"
-tracing = "=0.1.44"
+rustls = { version = "=0.23.49", default-features = false, features = ["aws-lc-rs", "std"] }
+tokio = "=1.54.2"
+tracing = "=0.1.45"
 # Feature storage on Postgres in the Rust host SDK (DF-5): the host hands in its own pool. Already
 # in the tree via laravel-rust at this version (its database layer); default features off, the SDK
 # names only `postgres` and `runtime-tokio`, so the tree gains no new crates.
@@ -73,7 +73,7 @@ wat = "=1.264.0"
 # the shape pre-check parses exactly what the compiler will parse (no second copy in the tree).
 # rustix (already in the tree via Wasmtime) sets rlimits/prctl on the compile-probe child with a
 # safe API, since `unsafe_code` is forbidden here.
-wasmparser = { version = "=0.263.0", default-features = false, features = ["std"] }
+wasmparser = { version = "=0.264.0", default-features = false, features = ["std"] }
 rustix = { version = "=1.1.6", default-features = false, features = ["std", "process", "thread"] }
 
 # Runtime private API (P1-C): a plain hyper HTTP/1.1 server (no web framework, no HTTP/2, no
@@ -81,14 +81,14 @@ rustix = { version = "=1.1.6", default-features = false, features = ["std", "pro
 # structured logs.
 # Every crate here was already in Cargo.lock (no new code in the tree); tempfile is tests only.
 http-body-util = "=0.1.5"
-hyper = { version = "=1.13.0", default-features = false, features = ["http1", "server"] }
-hyper-util = { version = "=0.1.21", default-features = false, features = [
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = [
   "http1",
   "server",
   "server-graceful",
   "tokio",
 ] }
-tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+tracing-subscriber = { version = "=0.3.24", default-features = false, features = [
   "fmt",
   "json",
   "std",
